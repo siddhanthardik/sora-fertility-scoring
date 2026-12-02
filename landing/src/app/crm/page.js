@@ -39,35 +39,29 @@ export default function CRMLanding() {
           <div className={styles.heroVisual}>
             <div className={styles.heroImageWrapper}>
               <Image src="/crm-hero-dashboard.png" alt="Sora CRM Interface" width={600} height={500} className={styles.heroImage} priority />
-              <div className={styles.hipaaBadge}>
-                <ShieldCheck size={16} /> HIPAA Compliant
-              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* ROI SECTION */}
+      {/* PLATFORM PILLARS SECTION */}
       <section className={styles.roiSection}>
         <div className={styles.roiHeader}>
-          <h2 className={styles.roiTitle}>Why Sora CRM Drives ROI</h2>
-          <p className={styles.roiSubtitle}>Tangible clinical and financial impact for modern fertility enterprises.</p>
+          <h2 className={styles.roiTitle}>Built for IVF Clinic Operations</h2>
+          <p className={styles.roiSubtitle}>Structured lead intake, clinical workflow coordination, and patient communication in one workspace.</p>
         </div>
         <div className={styles.roiGrid}>
           <div className={styles.roiCard}>
-            <div className={styles.roiValue} style={{ color: "#db2777" }}>35%</div>
-            <h3 className={styles.roiCardTitle}>Increased Conversion</h3>
-            <p className={styles.roiCardDesc}>Through automated lead nurturing and faster intake response times.</p>
+            <h3 className={styles.roiCardTitle}>Structured Lead Intake</h3>
+            <p className={styles.roiCardDesc}>Organise incoming patient inquiries and consultation follow-ups in one pipeline.</p>
           </div>
           <div className={styles.roiCard}>
-            <div className={styles.roiValue} style={{ color: "#ec4899" }}>20h</div>
-            <h3 className={styles.roiCardTitle}>Saved Weekly</h3>
-            <p className={styles.roiCardDesc}>Per clinician by eliminating manual clinical data entry and workflow friction.</p>
+            <h3 className={styles.roiCardTitle}>Coordinated Workflows</h3>
+            <p className={styles.roiCardDesc}>Keep scan schedules, lab milestones, and team notes aligned across cycles.</p>
           </div>
           <div className={styles.roiCard}>
-            <div className={styles.roiValue} style={{ color: "#e11d48" }}>98%</div>
-            <h3 className={styles.roiCardTitle}>Patient Retention</h3>
-            <p className={styles.roiCardDesc}>Driven by the frictionless Patient Portal and self-service financial tools.</p>
+            <h3 className={styles.roiCardTitle}>Patient Engagement</h3>
+            <p className={styles.roiCardDesc}>Share clear pre-consultation summaries and mobile-friendly portal touchpoints.</p>
           </div>
         </div>
       </section>
@@ -89,15 +83,12 @@ export default function CRMLanding() {
               <ul className={styles.featureBulletList}>
                 <li>
                   <strong>Intelligent Funnel Tracking:</strong> Real-time visibility into your inquiry-to-consult pipeline.
-                  <span className={styles.bulletBenefit}>REVENUE BENEFIT: 35% INCREASE IN LEAD THROUGHPUT</span>
                 </li>
                 <li>
                   <strong>Automated Lead Nurturing:</strong> Triggered follow-ups and educational drip campaigns.
-                  <span className={styles.bulletBenefit}>REVENUE BENEFIT: REDUCED CHURN IN EARLY STAGES</span>
                 </li>
                 <li>
-                  <strong>Integrated Call Tracking:</strong> Attribute every appointment back to the marketing source.
-                  <span className={styles.bulletBenefit}>REVENUE BENEFIT: OPTIMIZED MARKETING SPEND</span>
+                  <strong>Integrated Call Tracking:</strong> Attribute appointments back to their inquiry source.
                 </li>
               </ul>
             </div>
@@ -120,12 +111,10 @@ export default function CRMLanding() {
               </p>
               <ul className={styles.featureBulletList}>
                 <li>
-                  <strong>One-Click Clinical Scheduling:</strong> Coordinate scan intervals, bloodwork, and procedures in a single click.
-                  <span className={styles.bulletBenefit}>OPS BENEFIT: 20% REDUCTION IN SCHEDULING ERRORS</span>
+                  <strong>One-Click Clinical Scheduling:</strong> Coordinate scan intervals, bloodwork, and procedures in one timeline.
                 </li>
                 <li>
                   <strong>Interactive Cycle Tracking:</strong> Dashboards showing stimulation graphs, hormone levels, and follicle growth charts.
-                  <span className={styles.bulletBenefit}>CLINICAL BENEFIT: DATA-DRIVEN TREATMENT MODIFICATIONS</span>
                 </li>
               </ul>
             </div>
@@ -152,14 +141,12 @@ export default function CRMLanding() {
               <div className={styles.featureCard}>
                 <div className={styles.cardHeaderIcon}><ShieldCheck size={20} /></div>
                 <h4>Audit-Ready Reporting</h4>
-                <p>Automated compliance exports for SART and national registries.</p>
-                <div className={styles.cardFooter}>OPS BENEFIT: 100% DATA INTEGRITY</div>
+                <p>Structured exports and reporting logs for clinic administration.</p>
               </div>
               <div className={styles.featureCard}>
                 <div className={styles.cardHeaderIcon}><ShieldCheck size={20} /></div>
-                <h4>HIPAA/GDPR Core</h4>
-                <p>Enterprise-grade encryption and access controls.</p>
-                <div className={styles.cardFooter}>SECURITY BENEFIT: CLINICAL RISK MITIGATION</div>
+                <h4>Security &amp; Access Controls</h4>
+                <p>Role-scoped clinic authentication and access controls.</p>
               </div>
             </div>
           </div>
@@ -179,7 +166,6 @@ export default function CRMLanding() {
                   <li><Check size={16} color="#10b981" /> Digital consent and document signing</li>
                   <li><Check size={16} color="#10b981" /> Integrated medication reminders</li>
                 </ul>
-                <div className={styles.portalPill}>PATIENT BENEFIT: 50% DECREASE IN CALL VOLUME</div>
               </div>
               <div className={styles.portalVisual}>
                 <Image 
@@ -201,7 +187,7 @@ export default function CRMLanding() {
         <div className={styles.ctaInner}>
           <h2 className={styles.ctaTitle}>Ready to Transform Your Clinic Operations?</h2>
           <p className={styles.ctaDesc}>
-            Join the world's leading fertility networks scaling with Sora's unified CRM platform.
+            Explore how SORA&apos;s clinic CRM can organise your team&apos;s inquiry and cycle workflows.
           </p>
           <div className={styles.ctaActions}>
             <button onClick={() => setIsDemoModalOpen(true)} className={styles.btnCtaPrimary}>

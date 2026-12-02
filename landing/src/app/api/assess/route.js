@@ -64,7 +64,7 @@ export async function POST(request) {
   if (!access.ok) {
     return NextResponse.json(
       { success: false, message: access.message },
-      { status: 403, headers }
+      { status: access.status || 403, headers }
     );
   }
 
@@ -155,8 +155,10 @@ export async function POST(request) {
       }
     }
 
-    // Record usage counter
-    await recordAssessment(access.clinic?.clinicId || access.clinic?.clinic_id);
+    // Record usage counter only for authenticated clinic/widget assessments
+    if (access.clinic) {
+      await recordAssessment(access.clinic.clinicId || access.clinic.clinic_id);
+    }
 
     return NextResponse.json(
       {
@@ -205,16 +207,68 @@ function corsHeaders(request) {
   return {
     "Access-Control-Allow-Origin": allowedOrigin,
     "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, X-Sora-Clinic-Id, X-Sora-Widget-Token",
-    "Vary": "Origin",
+    "Access-Control-Allow-Headers":
+      "Content-Type, X-Sora-Clinic-Id, X-Sora-Widget-Token, X-Sora-Access-Mode",
+    Vary: "Origin",
   };
+}
+
+const PUBLIC_ASSESS_WINDOW_MS = 60_000;
+const PUBLIC_ASSESS_MAX_REQUESTS = 20;
+const publicAssessIpLog = new Map();
+
+function checkPublicRateLimit(request) {
+  const forwardedFor = request.headers.get("x-forwarded-for") || "";
+  const ip = forwardedFor.split(",")[0].trim() || request.headers.get("x-real-ip") || "unknown";
+  const now = Date.now();
+  const timestamps = (publicAssessIpLog.get(ip) || []).filter(
+    (ts) => now - ts < PUBLIC_ASSESS_WINDOW_MS
+  );
+  if (timestamps.length >= PUBLIC_ASSESS_MAX_REQUESTS) {
+    publicAssessIpLog.set(ip, timestamps);
+    return false;
+  }
+  timestamps.push(now);
+  publicAssessIpLog.set(ip, timestamps);
+  if (publicAssessIpLog.size > 5000) {
+    for (const [key, list] of publicAssessIpLog.entries()) {
+      if (list.length === 0 || now - list[list.length - 1] >= PUBLIC_ASSESS_WINDOW_MS) {
+        publicAssessIpLog.delete(key);
+      }
+    }
+  }
+  return true;
+}
+
+function isSameOriginPublicRequest(request) {
+  const origin = request.headers.get("origin");
+  if (!origin) return true;
+
+  const host = request.headers.get("host") || "";
+  if (host && (origin === `https://${host}` || origin === `http://${host}`)) {
+    return true;
+  }
+
+  return isAllowedDemoOrigin(request);
 }
 
 async function verifyClinicAccess(request) {
   const origin = request.headers.get("origin");
   const clinicId = request.headers.get("x-sora-clinic-id");
   const widgetToken = request.headers.get("x-sora-widget-token");
-  
+  const accessMode = request.headers.get("x-sora-access-mode");
+
+  // Explicit, rate-limited, same-origin public consumer path (no clinic records read or written)
+  if (!clinicId && !widgetToken && accessMode === "public-consumer") {
+    if (!isSameOriginPublicRequest(request)) {
+      return { ok: false, message: "Cross-origin public assessment requests are not permitted." };
+    }
+    if (!checkPublicRateLimit(request)) {
+      return { ok: false, status: 429, message: "Too many assessment requests. Please wait a minute and try again." };
+    }
+    return { ok: true, mode: "public", clinic: null };
+  }
+
   const allowPublicDemo = process.env.SORA_ALLOW_PUBLIC_DEMO_ASSESSMENT === "true" || process.env.NODE_ENV !== "production";
 
   if (!clinicId && !widgetToken && allowPublicDemo && isAllowedDemoOrigin(request)) {

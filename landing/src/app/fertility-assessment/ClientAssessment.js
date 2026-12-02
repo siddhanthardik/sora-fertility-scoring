@@ -66,7 +66,7 @@ export default function Home() {
 
   return (
     <div className={styles.container}>
-      <Navbar onCtaClick={handleStartAssessment} ctaText="Start fertility test" ctaColor="#e11d48" />
+      <Navbar />
 
       {/* HERO SECTION */}
       <section className={styles.hero}>
@@ -267,7 +267,7 @@ export default function Home() {
               <X width={20} height={20} />
             </button>
             <ChunkErrorBoundary>
-              <QuizWizard clinicId="clinic_sora_ivf_clinic_613110" />
+              <QuizWizard publicMode={true} />
             </ChunkErrorBoundary>
           </div>
         </div>

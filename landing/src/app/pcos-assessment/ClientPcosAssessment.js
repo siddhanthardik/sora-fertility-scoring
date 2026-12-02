@@ -66,7 +66,7 @@ export default function ClientPcosAssessment() {
 
   return (
     <div className={styles.container}>
-      <Navbar onCtaClick={handleStartAssessment} ctaText="Start PCOS Assessment" ctaColor="#e11d48" />
+      <Navbar />
 
       {/* HERO SECTION */}
       <section className={styles.hero}>
@@ -77,7 +77,7 @@ export default function ClientPcosAssessment() {
               <span>Evidence-based screening.</span>
             </h1>
             <p className={styles.heroSubtitle}>
-              A private, clinical-grade assessment to identify signs of Polycystic Ovary Syndrome (PCOS). Free. 5 minutes. Receive a personalized report.
+              A private, structured symptom-awareness assessment to identify signs associated with Polycystic Ovary Syndrome (PCOS). Free. 5 minutes. Receive a personalized summary.
             </p>
             <button type="button" className={`${styles.btnPrimary} ${styles.btnHighlight}`} onClick={handleStartAssessment}>
               Start My Free Assessment <ArrowRight size={20} />

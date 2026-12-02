@@ -7,13 +7,17 @@
  * Pixel ID is driven by NEXT_PUBLIC_META_PIXEL_ID so we never hard-code it.
  */
 
+import { isPrivateRoute } from "./tracking-routes.js";
+
 export const META_PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID;
 
 /**
- * SSR guard — returns true only when fbq is available on the window.
+ * SSR & privacy guard — returns true only on public routes when fbq is available.
  */
 function isPixelReady() {
-  return typeof window !== "undefined" && typeof window.fbq === "function";
+  if (typeof window === "undefined") return false;
+  if (isPrivateRoute(window.location.pathname)) return false;
+  return typeof window.fbq === "function";
 }
 
 /**

@@ -440,7 +440,7 @@ const getCombinedReadableValue = (items) => (
     .join("; ")
 );
 
-export default function QuizWizard({ clinicId = CLINIC_ID, reportSettings = {} }) {
+export default function QuizWizard({ clinicId = CLINIC_ID, reportSettings = {}, publicMode = false }) {
   const leadStepIndex = steps.length;
   const checkoutStepIndex = steps.length + 1;
   const resultStepIndex = steps.length + 2;
@@ -564,12 +564,15 @@ export default function QuizWizard({ clinicId = CLINIC_ID, reportSettings = {} }
 
   // Assessment is calculated server-side so scoring rules are not shipped to the browser.
   const requestAssessment = async () => {
+    const headers = {
+      "Content-Type": "application/json",
+      ...(publicMode || !clinicId
+        ? { "X-Sora-Access-Mode": "public-consumer" }
+        : { "X-Sora-Clinic-Id": clinicId }),
+    };
     const response = await fetch("/api/assess", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Sora-Clinic-Id": clinicId
-      },
+      headers,
       body: JSON.stringify({ ...formData, reportType, paymentStatus, razorpayOrderId }),
     });
     const result = await response.json().catch(() => null);
