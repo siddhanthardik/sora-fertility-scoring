@@ -3,34 +3,41 @@ import { createClient } from "@supabase/supabase-js";
 export default async function sitemap() {
   const baseUrl = "https://sorafertility.com";
 
-  // Define your core static routes
+  // Public consumer & B2B landing routes (excludes private /clinic, /superadmin, /widget, /my-journey, /my-account, /checkout)
   const staticRoutes = [
     "",
     "/about",
     "/blog",
-    "/clinic",
     "/contact",
     "/cookie-policy",
-    "/crm",
     "/fertility-assessment",
+    "/ivf-clinics",
     "/pcos-assessment",
+    "/pcos-assessment/sample",
     "/privacy-policy",
     "/sample-report",
     "/terms-of-service",
-    "/tools"
+    "/tools",
+    "/tools/bmi-calculator",
+    "/tools/due-date-calculator",
+    "/tools/egg-freezing-planner",
+    "/tools/ovulation-calculator",
+    "/tools/period-calculator",
   ].map((route) => ({
     url: `${baseUrl}${route}`,
     lastModified: new Date().toISOString(),
-    changeFrequency: route === "" ? 'weekly' : 'monthly',
+    changeFrequency: route === "" ? "weekly" : "monthly",
     priority: route === "" ? 1 : 0.8,
   }));
 
-  // Fetch dynamic routes (e.g., published blog posts)
+  // Fetch dynamic routes (published blog posts)
   let dynamicRoutes = [];
   try {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    
+    const supabaseKey =
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
     if (supabaseUrl && supabaseKey) {
       const supabase = createClient(supabaseUrl, supabaseKey);
       const { data: posts } = await supabase
@@ -42,7 +49,7 @@ export default async function sitemap() {
         dynamicRoutes = posts.map((post) => ({
           url: `${baseUrl}/blog/${post.slug}`,
           lastModified: new Date(post.updated_at || new Date()).toISOString(),
-          changeFrequency: 'weekly',
+          changeFrequency: "weekly",
           priority: 0.7,
         }));
       }

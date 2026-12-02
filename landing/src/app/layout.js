@@ -2,12 +2,15 @@ import "./globals.css";
 import Script from "next/script";
 
 export const metadata = {
-  title: "SORA Fertility | Private Fertility Risk Awareness Tool",
-  description: "Take a private, evidence-aligned fertility risk awareness check and receive clear fertility signals, referral guidance, and optional ovarian reserve context.",
-  keywords: "fertility test, fertility assessment, fertility risk check, FertiSTAT, ovarian reserve, AMH, FSH, AFC, pregnancy planning",
+  title: "SORA Fertility | Your Reproductive-Health Companion",
+  description:
+    "Understand your reproductive health, explore free fertility planning tools, and keep your personal fertility journey organised in one place.",
+  keywords:
+    "fertility journey, fertility assessment, PCOS assessment, ovulation calculator, period calculator, egg freezing planner, reproductive health companion",
   openGraph: {
-    title: "SORA Fertility | Private Fertility Risk Awareness Tool",
-    description: "Confidential fertility risk awareness with private server-side scoring.",
+    title: "SORA Fertility | Your Reproductive-Health Companion",
+    description:
+      "Free fertility planning tools, PCOS and fertility awareness assessments, and reproductive-health education.",
     type: "website",
   },
 };

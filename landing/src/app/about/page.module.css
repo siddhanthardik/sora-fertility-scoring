@@ -2,212 +2,195 @@
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background-color: #fafafa;
+  background-color: var(--color-ivory, #faf7f2);
 }
 
-/* Hero Section */
 .hero {
-  background: linear-gradient(135deg, #fff0f5 0%, #ffe4e6 100%);
-  padding: 100px 24px;
+  background: var(--color-ivory-soft, #f4efe8);
+  padding: 72px 24px;
   text-align: center;
-  border-bottom: 1px solid #fce7f3;
+  border-bottom: 1px solid var(--color-border, #e9e2d9);
 }
 
 .heroTitle {
-  font-size: 3.5rem;
-  font-weight: 800;
-  color: #0f172a;
-  margin-bottom: 24px;
+  font-size: clamp(2.1rem, 4vw, 3rem);
+  font-weight: 700;
+  color: var(--color-charcoal, #242124);
+  margin-bottom: 16px;
   font-family: var(--font-display);
 }
 
 .heroDesc {
-  font-size: 1.25rem;
-  color: #475569;
-  max-width: 700px;
+  font-size: 1.15rem;
+  color: var(--color-charcoal-muted, #5c5658);
+  max-width: 680px;
   margin: 0 auto;
-  line-height: 1.6;
+  line-height: 1.65;
 }
 
-/* Main Content Area */
 .main {
   flex: 1;
-  max-width: 1200px;
+  max-width: 1120px;
   margin: 0 auto;
-  padding: 80px 24px;
+  padding: 72px 24px;
   width: 100%;
 }
 
-/* Mission Section */
 .missionSection {
   text-align: center;
-  margin-bottom: 100px;
+  margin-bottom: 72px;
 }
 
 .missionSection h2 {
-  font-size: 2.5rem;
-  font-weight: 800;
-  color: #0f172a;
-  margin-bottom: 24px;
+  font-size: clamp(1.75rem, 3vw, 2.25rem);
+  font-weight: 700;
+  color: var(--color-charcoal, #242124);
+  margin-bottom: 20px;
   font-family: var(--font-display);
 }
 
 .missionSection p {
-  font-size: 1.15rem;
-  color: #475569;
-  max-width: 800px;
+  font-size: 1.08rem;
+  color: var(--color-charcoal-muted, #5c5658);
+  max-width: 780px;
   margin: 0 auto;
-  line-height: 1.8;
+  line-height: 1.75;
 }
 
-/* Values Section */
 .valuesSection {
-  margin-bottom: 100px;
+  margin-bottom: 72px;
 }
 
 .valuesSection h2 {
-  font-size: 2.5rem;
-  font-weight: 800;
-  color: #0f172a;
-  margin-bottom: 48px;
+  font-size: clamp(1.75rem, 3vw, 2.25rem);
+  font-weight: 700;
+  color: var(--color-charcoal, #242124);
+  margin-bottom: 40px;
   text-align: center;
   font-family: var(--font-display);
 }
 
 .valuesGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 32px;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 24px;
 }
 
 .valueCard {
-  background: white;
-  padding: 40px 32px;
-  border-radius: 20px;
-  box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);
-  border: 1px solid #f1f5f9;
+  background: #ffffff;
+  padding: 32px 28px;
+  border-radius: 18px;
+  box-shadow: var(--shadow-subtle);
+  border: 1px solid var(--color-border, #e9e2d9);
   text-align: center;
-  transition: transform 0.3s ease, box-shadow 0.3s ease;
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
 }
 
 .valueCard:hover {
-  transform: translateY(-5px);
-  box-shadow: 0 12px 24px -4px rgba(0,0,0,0.1);
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-premium);
 }
 
 .iconWrapper {
-  width: 64px;
-  height: 64px;
-  background: #fff1f2;
+  width: 60px;
+  height: 60px;
+  background: var(--color-rose-tint, #f8ecee);
   border-radius: 16px;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: 0 auto 24px;
-  color: #f43f5e;
+  margin: 0 auto 20px;
+  color: var(--color-rose, #b85d6f);
 }
 
 .valueCard h3 {
-  font-size: 1.5rem;
+  font-size: 1.3rem;
   font-weight: 700;
-  color: #0f172a;
-  margin-bottom: 16px;
+  color: var(--color-charcoal, #242124);
+  margin-bottom: 12px;
 }
 
 .valueCard p {
-  color: #475569;
+  color: var(--color-charcoal-muted, #5c5658);
   line-height: 1.6;
+  font-size: 0.95rem;
 }
 
-/* CTA Section */
 .ctaSection {
-  background: #0f172a;
-  border-radius: 32px;
-  padding: 80px 40px;
+  background: #ffffff;
+  border: 1px solid var(--color-border, #e9e2d9);
+  border-radius: 24px;
+  padding: 56px 32px;
   text-align: center;
-  color: white;
-  margin-bottom: 60px;
+  color: var(--color-charcoal, #242124);
+  box-shadow: var(--shadow-subtle);
 }
 
 .ctaSection h2 {
-  font-size: 2.5rem;
-  font-weight: 800;
-  margin-bottom: 24px;
+  font-size: clamp(1.65rem, 3vw, 2.15rem);
+  font-weight: 700;
+  margin-bottom: 16px;
   font-family: var(--font-display);
 }
 
 .ctaSection p {
-  font-size: 1.15rem;
-  color: #94a3b8;
+  font-size: 1.05rem;
+  color: var(--color-charcoal-muted, #5c5658);
   max-width: 600px;
-  margin: 0 auto 40px;
+  margin: 0 auto 32px;
   line-height: 1.6;
 }
 
 .ctaButtons {
   display: flex;
-  gap: 16px;
+  gap: 14px;
   justify-content: center;
   flex-wrap: wrap;
 }
 
 .primaryCta {
-  background: #f43f5e;
-  color: white;
-  padding: 16px 32px;
-  border-radius: 100px;
-  font-weight: 700;
-  font-size: 1.1rem;
+  background: var(--color-rose, #b85d6f);
+  color: #ffffff;
+  padding: 14px 28px;
+  border-radius: 9999px;
+  font-weight: 600;
+  font-size: 1rem;
   text-decoration: none;
-  transition: all 0.2s;
-  border: 2px solid #f43f5e;
+  transition: background-color 0.2s ease;
+  border: 1px solid var(--color-rose, #b85d6f);
 }
 
 .primaryCta:hover {
-  background: #e11d48;
-  border-color: #e11d48;
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(244, 63, 94, 0.3);
+  background: var(--color-rose-hover, #a24b5d);
 }
 
 .secondaryCta {
-  background: transparent;
-  color: white;
-  padding: 16px 32px;
-  border-radius: 100px;
-  font-weight: 700;
-  font-size: 1.1rem;
+  background: #ffffff;
+  color: var(--color-charcoal, #242124);
+  padding: 14px 28px;
+  border-radius: 9999px;
+  font-weight: 600;
+  font-size: 1rem;
   text-decoration: none;
-  border: 2px solid rgba(255, 255, 255, 0.2);
-  transition: all 0.2s;
+  border: 1px solid var(--color-border-strong, #d6ccc0);
+  transition: background-color 0.2s ease;
 }
 
 .secondaryCta:hover {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(255, 255, 255, 0.4);
+  background: var(--color-ivory-soft, #f4efe8);
 }
 
 @media (max-width: 768px) {
-  .heroTitle {
-    font-size: 2.5rem;
-  }
-  
-  .missionSection h2,
-  .valuesSection h2,
-  .ctaSection h2 {
-    font-size: 2rem;
-  }
-  
   .ctaSection {
-    padding: 60px 24px;
-    border-radius: 24px;
+    padding: 40px 20px;
   }
-  
+
   .ctaButtons {
     flex-direction: column;
   }
-  
-  .primaryCta, .secondaryCta {
+
+  .primaryCta,
+  .secondaryCta {
     width: 100%;
   }
 }

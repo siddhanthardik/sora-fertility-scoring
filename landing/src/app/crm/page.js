@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import Navbar from "../components/Navbar";
+import ClinicNavbar from "../components/ClinicNavbar";
 import Footer from "../components/Footer";
 import DemoModal from "../components/DemoModal";
 import styles from "./page.module.css";
@@ -15,7 +15,7 @@ export default function CRMLanding() {
     <div className={styles.container}>
       <DemoModal isOpen={isDemoModalOpen} onClose={() => setIsDemoModalOpen(false)} />
       
-      <Navbar />
+      <ClinicNavbar onBookDemo={() => setIsDemoModalOpen(true)} />
 
       {/* HERO SECTION */}
       <section className={styles.heroSection}>

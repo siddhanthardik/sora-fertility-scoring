@@ -2,17 +2,12 @@
  * robots.js — Next.js App Router metadata file
  *
  * Next.js automatically serves this as /robots.txt at build time.
- * See: https://nextjs.org/docs/app/api-reference/file-conventions/metadata/robots
- *
- * Rules:
- *  - Allow all public-facing marketing & tool pages
- *  - Block private/internal paths: /api, /superadmin, /crm, /clinic (dashboard), /widget
+ * Note: robots.txt only provides crawler directives and is NOT an access-control mechanism.
  */
 export default function robots() {
   return {
     rules: [
       {
-        // General crawlers — allow everything except internal routes
         userAgent: "*",
         allow: [
           "/",
@@ -20,7 +15,9 @@ export default function robots() {
           "/blog/",
           "/contact",
           "/fertility-assessment",
+          "/ivf-clinics",
           "/pcos-assessment",
+          "/pcos-assessment/sample",
           "/tools/",
           "/tools/due-date-calculator",
           "/tools/egg-freezing-planner",
@@ -35,11 +32,14 @@ export default function robots() {
         ],
         disallow: [
           "/api/",
+          "/my-journey/",
+          "/my-account/",
+          "/checkout",
           "/superadmin/",
           "/crm/",
-          "/clinic/",    // clinic dashboard (login, settings, billing)
-          "/widget/",    // embeddable widget pages
-          "/_next/",     // Next.js internals
+          "/clinic/",
+          "/widget/",
+          "/_next/",
         ],
       },
     ],

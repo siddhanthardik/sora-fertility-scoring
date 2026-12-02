@@ -1,186 +1,297 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
-import Link from 'next/link';
-import { Search, ChevronRight, Calculator, CalendarDays, Snowflake, FileText, Activity, CalendarHeart, Scale, Baby, CheckCircle2, Star } from 'lucide-react';
-import Navbar from '../components/Navbar';
-import Footer from '../components/Footer';
-import AdsterraAd from '../components/AdsterraAd';
+import React, { useState } from "react";
+import Link from "next/link";
+import {
+  Activity,
+  Baby,
+  CalendarDays,
+  CalendarHeart,
+  CheckCircle2,
+  ChevronRight,
+  Clock,
+  HeartPulse,
+  Scale,
+  Search,
+  Snowflake,
+} from "lucide-react";
+import Navbar from "../components/Navbar";
+import Footer from "../components/Footer";
+import AdsterraAd from "../components/AdsterraAd";
+
+const TOOL_CATEGORIES = [
+  "Fertility Assessment",
+  "PCOS & Hormonal Health",
+  "Cycle & Ovulation",
+  "Fertility Planning",
+  "Pregnancy Planning",
+];
 
 const ALL_TOOLS = [
   {
     id: "fertility-assessment",
     title: "Fertility Assessment",
-    description: "Understand your reproductive health through a personalized risk assessment based on clinical guidelines.",
-    category: "Trying to Conceive",
+    description:
+      "Understand your reproductive health through a structured risk-awareness check covering cycle history, medical background, and lifestyle factors.",
+    category: "Fertility Assessment",
     href: "/fertility-assessment",
-    icon: <Activity size={32} color="#ff2a5f" />,
-    users: "18,500+",
-    time: "5 min",
-    features: ["Free", "No Login", "Instant Report"]
-  },
-  {
-    id: "period-calculator",
-    title: "Period Calculator",
-    description: "Calculate your next period, ovulation estimate, and fertile window.",
-    category: "Trying to Conceive",
-    href: "/tools/period-calculator",
-    icon: <Activity size={32} color="#ff2a5f" />,
-    users: "14,100+",
-    time: "1 min",
-    features: ["Free", "No Login", "Instant Results"]
-  },
-  {
-    id: "ovulation-calculator",
-    title: "Ovulation Calculator",
-    description: "Estimate your fertile window and ovulation date to optimize your chances of conceiving.",
-    category: "Trying to Conceive",
-    href: "/tools/ovulation-calculator",
-    icon: <CalendarHeart size={32} color="#ff2a5f" />,
-    users: "12,000+",
-    time: "2 min",
-    features: ["Free", "No Login", "Visual Calendar"]
-  },
-  {
-    id: "due-date-calculator",
-    title: "Due Date Calculator",
-    description: "Calculate your estimated due date for natural pregnancy, IUI, and IVF.",
-    category: "Pregnancy",
-    href: "/tools/due-date-calculator",
-    icon: <Baby size={32} color="#ff2a5f" />,
-    users: "24,000+",
-    time: "1 min",
-    features: ["Free", "No Login", "IVF & IUI Support"]
-  },
-  {
-    id: "egg-freezing-planner",
-    title: "Egg Freezing Planner™",
-    description: "Understand how age influences fertility preservation and explore your clinical timeline options.",
-    category: "Future Planning",
-    href: "/tools/egg-freezing-planner",
-    icon: <Snowflake size={32} color="#ff2a5f" />,
-    users: "8,200+",
-    time: "4 min",
-    features: ["Free", "No Login", "Download PDF"]
+    icon: HeartPulse,
+    time: "Approx. 5 min",
+    features: ["Free", "No Login Required", "Instant Summary"],
   },
   {
     id: "pcos-assessment",
     title: "PCOS Risk Assessment",
-    description: "Evaluate your symptoms against clinical criteria for Polycystic Ovary Syndrome (PCOS).",
-    category: "Hormonal Health",
+    description:
+      "Evaluate menstrual, hormonal, and metabolic symptom patterns to support informed conversations with a healthcare provider.",
+    category: "PCOS & Hormonal Health",
     href: "/pcos-assessment",
-    icon: <Activity size={32} color="#ff2a5f" />,
-    users: "15,300+",
-    time: "3 min",
-    features: ["Free", "No Login", "Detailed Analysis"]
+    icon: Activity,
+    time: "Approx. 3 min",
+    features: ["Free", "No Login Required", "Symptom Breakdown"],
   },
   {
     id: "bmi-calculator",
     title: "BMI Fertility Calculator",
-    description: "Check your Body Mass Index and understand its specific implications on your hormonal health.",
-    category: "Hormonal Health",
+    description:
+      "Calculate your Body Mass Index and review balanced context on how weight metrics relate to hormonal health and their limitations.",
+    category: "PCOS & Hormonal Health",
     href: "/tools/bmi-calculator",
-    icon: <Scale size={32} color="#ff2a5f" />,
-    users: "5,400+",
-    time: "1 min",
-    features: ["Free", "No Login", "Clinical Guidance"]
-  }
+    icon: Scale,
+    time: "Approx. 1 min",
+    features: ["Free", "No Login Required", "Educational Context"],
+  },
+  {
+    id: "period-calculator",
+    title: "Period Calculator",
+    description:
+      "Estimate your upcoming period dates and projected cycle windows based on your typical cycle length.",
+    category: "Cycle & Ovulation",
+    href: "/tools/period-calculator",
+    icon: CalendarDays,
+    time: "Approx. 1 min",
+    features: ["Free", "No Login Required", "Cycle Estimates"],
+  },
+  {
+    id: "ovulation-calculator",
+    title: "Ovulation Calculator",
+    description:
+      "Estimate your fertile window and likely ovulation days to help plan around your cycle.",
+    category: "Cycle & Ovulation",
+    href: "/tools/ovulation-calculator",
+    icon: CalendarHeart,
+    time: "Approx. 2 min",
+    features: ["Free", "No Login Required", "Visual Calendar"],
+  },
+  {
+    id: "egg-freezing-planner",
+    title: "Egg Freezing Planner",
+    description:
+      "Explore how age and timeline considerations relate to fertility preservation, with an optional downloadable PDF summary.",
+    category: "Fertility Planning",
+    href: "/tools/egg-freezing-planner",
+    icon: Snowflake,
+    time: "Approx. 4 min",
+    features: ["Free", "No Login Required", "Optional PDF"],
+  },
+  {
+    id: "due-date-calculator",
+    title: "Due Date Calculator",
+    description:
+      "Estimate pregnancy due dates and weekly milestones for natural conception, IUI, or IVF transfer dates.",
+    category: "Pregnancy Planning",
+    href: "/tools/due-date-calculator",
+    icon: Baby,
+    time: "Approx. 1 min",
+    features: ["Free", "No Login Required", "Natural, IUI & IVF"],
+  },
 ];
 
 export default function ToolsHub() {
-  const [soraId, setSoraId] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
 
-  useEffect(() => {
-    let savedId = localStorage.getItem("soraId");
-    if (!savedId) {
-      savedId = "SRA-" + Math.random().toString(36).substr(2, 6).toUpperCase();
-      localStorage.setItem("soraId", savedId);
-    }
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSoraId(savedId);
-  }, []);
-
-  const filteredTools = ALL_TOOLS.filter(tool => 
-    tool.title.toLowerCase().includes(searchTerm.toLowerCase()) || 
-    tool.description.toLowerCase().includes(searchTerm.toLowerCase())
+  const filteredTools = ALL_TOOLS.filter(
+    (tool) =>
+      tool.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      tool.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      tool.category.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  const categories = ["Trying to Conceive", "Pregnancy", "Future Planning", "Hormonal Health"];
-
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: '#fafafa', fontFamily: 'system-ui, -apple-system, sans-serif' }}>
+    <div
+      style={{
+        minHeight: "100vh",
+        display: "flex",
+        flexDirection: "column",
+        background: "#faf7f2",
+        color: "#242124",
+      }}
+    >
       <Navbar />
-      
-      <div style={{ background: 'linear-gradient(135deg, #fff0f5 0%, #ffe4e6 100%)', borderBottom: '1px solid #fce7f3' }} className="tools-hub-hero">
-        <div style={{ maxWidth: '800px', margin: '0 auto', textAlign: 'center' }}>
-          <h1 style={{ fontSize: '32px', color: '#0f172a', fontWeight: '800', margin: '0 0 16px 0', letterSpacing: '-0.02em' }}>SORA Fertility Hub</h1>
-          <p style={{ fontSize: '16px', color: '#475569', margin: '0 0 32px 0', lineHeight: '1.6' }}>
-            Private, evidence-based assessments and calculators to help you navigate every stage of your reproductive journey.
+
+      <section
+        style={{
+          background: "#f4efe8",
+          borderBottom: "1px solid #e9e2d9",
+        }}
+        className="tools-hub-hero"
+      >
+        <div style={{ maxWidth: "760px", margin: "0 auto", textAlign: "center" }}>
+          <span
+            style={{
+              display: "inline-block",
+              background: "#f8ecee",
+              color: "#b85d6f",
+              border: "1px solid #e8c9cf",
+              fontSize: "12px",
+              fontWeight: 600,
+              padding: "6px 14px",
+              borderRadius: "9999px",
+              marginBottom: "16px",
+            }}
+          >
+            Free Reproductive-Health Tools
+          </span>
+          <h1
+            style={{
+              fontFamily: "var(--font-display)",
+              fontSize: "clamp(1.85rem, 4vw, 2.6rem)",
+              color: "#242124",
+              fontWeight: 700,
+              margin: "0 0 14px 0",
+              letterSpacing: "-0.02em",
+            }}
+          >
+            SORA Fertility Tools Directory
+          </h1>
+          <p
+            style={{
+              fontSize: "1.05rem",
+              color: "#5c5658",
+              margin: "0 0 28px 0",
+              lineHeight: 1.6,
+            }}
+          >
+            Private, free assessments and calculators designed to help you explore your cycle, hormonal health, and fertility timeline.
           </p>
-          
-          <div style={{ position: 'relative', maxWidth: '600px', margin: '0 auto' }}>
-            <Search size={20} color="#94a3b8" style={{ position: 'absolute', left: '20px', top: '50%', transform: 'translateY(-50%)' }} />
-            <input 
-              type="text" 
-              placeholder="Search fertility tools..." 
+
+          <div style={{ position: "relative", maxWidth: "560px", margin: "0 auto" }}>
+            <Search
+              size={19}
+              color="#7d7678"
+              aria-hidden="true"
+              style={{
+                position: "absolute",
+                left: "18px",
+                top: "50%",
+                transform: "translateY(-50%)",
+              }}
+            />
+            <input
+              type="text"
+              aria-label="Search fertility tools"
+              placeholder="Search tools by name or topic..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               style={{
-                width: '100%',
-                padding: '20px 20px 20px 52px',
-                borderRadius: '16px',
-                border: '1px solid #e2e8f0',
-                fontSize: '18px',
-                boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.05)',
-                outline: 'none',
-                transition: 'border-color 0.2s',
-                boxSizing: 'border-box'
+                width: "100%",
+                padding: "16px 18px 16px 48px",
+                borderRadius: "14px",
+                border: "1px solid #d6ccc0",
+                background: "#ffffff",
+                color: "#242124",
+                fontSize: "1rem",
+                boxShadow: "0 4px 16px rgba(36, 33, 36, 0.04)",
+                outline: "none",
+                boxSizing: "border-box",
               }}
             />
           </div>
         </div>
-      </div>
+      </section>
 
-      <div className="toolsLayout tool-page-wrapper">
+      <main className="toolsLayout tool-page-wrapper" style={{ flex: 1 }}>
         <div className="toolsContent">
-          {categories.map((category, index) => {
-            const categoryTools = filteredTools.filter(t => t.category === category);
+          {TOOL_CATEGORIES.map((category, index) => {
+            const categoryTools = filteredTools.filter(
+              (t) => t.category === category
+            );
             if (categoryTools.length === 0) return null;
 
             return (
-              <div key={category} style={{ marginBottom: '64px' }}>
-                <h2 style={{ fontSize: '24px', fontWeight: '800', color: '#0f172a', margin: '0 0 24px 0', borderBottom: '2px solid #e2e8f0', paddingBottom: '12px' }}>
+              <section key={category} style={{ marginBottom: "52px" }}>
+                <h2
+                  style={{
+                    fontFamily: "var(--font-display)",
+                    fontSize: "1.45rem",
+                    fontWeight: 700,
+                    color: "#242124",
+                    margin: "0 0 20px 0",
+                    borderBottom: "1px solid #e9e2d9",
+                    paddingBottom: "10px",
+                  }}
+                >
                   {category}
                 </h2>
                 <div className="tools-card-grid">
-                  {categoryTools.map(tool => (
+                  {categoryTools.map((tool) => (
                     <ToolCard key={tool.id} tool={tool} />
                   ))}
                 </div>
-                {/* Insert ad after the first category */}
                 {index === 0 && (
-                  <div style={{ marginTop: '64px' }}>
+                  <div style={{ marginTop: "40px" }}>
                     <AdsterraAd size="728x90" className="ad-desktop-only" />
                     <AdsterraAd size="300x250" className="ad-mobile-only" />
                   </div>
                 )}
-              </div>
+              </section>
             );
           })}
-          
+
           {filteredTools.length === 0 && (
-            <div style={{ textAlign: 'center', padding: '60px', color: '#64748b' }}>
-              <Search size={48} color="#cbd5e1" style={{ margin: '0 auto 16px' }} />
-              <p style={{ fontSize: '18px' }}>No tools found matching &quot;{searchTerm}&quot;</p>
+            <div
+              style={{
+                textAlign: "center",
+                padding: "56px 24px",
+                background: "#ffffff",
+                borderRadius: "18px",
+                border: "1px solid #e9e2d9",
+                color: "#5c5658",
+              }}
+            >
+              <Search
+                size={40}
+                color="#7d7678"
+                aria-hidden="true"
+                style={{ margin: "0 auto 14px" }}
+              />
+              <p style={{ fontSize: "1.05rem", margin: 0 }}>
+                No tools found matching &quot;{searchTerm}&quot;
+              </p>
             </div>
           )}
+
+          <div
+            style={{
+              background: "#ffffff",
+              border: "1px solid #e9e2d9",
+              borderRadius: "16px",
+              padding: "20px 24px",
+              fontSize: "0.85rem",
+              color: "#5c5658",
+              lineHeight: 1.6,
+            }}
+          >
+            <strong style={{ color: "#242124" }}>Informational Note:</strong>{" "}
+            Estimates and awareness summaries generated by these tools are for educational planning only and are not a substitute for clinical diagnosis or medical advice.
+          </div>
         </div>
-        
+
         <aside>
           <AdsterraAd size="300x250" />
         </aside>
-      </div>
+      </main>
+
       <Footer />
     </div>
   );
@@ -188,78 +299,161 @@ export default function ToolsHub() {
 
 function ToolCard({ tool }) {
   const [isHovered, setIsHovered] = useState(false);
+  const Icon = tool.icon;
 
   return (
-    <Link href={tool.href} style={{ textDecoration: 'none', display: 'block' }}>
-      <div style={{ 
-        background: '#fff', 
-        borderRadius: '20px', 
-        padding: '32px', 
-        display: 'flex', 
-        flexDirection: 'column',
-        boxShadow: isHovered ? '0 12px 24px -4px rgba(0,0,0,0.1)' : '0 4px 6px -1px rgba(0, 0, 0, 0.05)',
-        transform: isHovered ? 'translateY(-4px)' : 'none',
-        transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-        cursor: 'pointer',
-        border: '1px solid',
-        borderColor: isHovered ? '#fbcfe8' : '#f1f5f9',
-        height: '100%',
-        boxSizing: 'border-box'
-      }}
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
+    <Link
+      href={tool.href}
+      style={{ textDecoration: "none", display: "block", height: "100%" }}
+    >
+      <article
+        style={{
+          background: "#ffffff",
+          borderRadius: "18px",
+          padding: "26px",
+          display: "flex",
+          flexDirection: "column",
+          boxShadow: isHovered
+            ? "0 12px 28px rgba(36, 33, 36, 0.08)"
+            : "0 4px 16px rgba(36, 33, 36, 0.04)",
+          transform: isHovered ? "translateY(-3px)" : "none",
+          transition: "all 0.25s ease",
+          cursor: "pointer",
+          border: "1px solid",
+          borderColor: isHovered ? "#e8c9cf" : "#e9e2d9",
+          height: "100%",
+          boxSizing: "border-box",
+        }}
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
       >
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '20px', marginBottom: '24px' }}>
-          <div style={{ width: '64px', height: '64px', background: '#fff1f2', borderRadius: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-            {tool.icon}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "16px",
+            marginBottom: "16px",
+          }}
+        >
+          <div
+            style={{
+              width: "52px",
+              height: "52px",
+              background: "#f8ecee",
+              color: "#b85d6f",
+              borderRadius: "14px",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              flexShrink: 0,
+            }}
+          >
+            <Icon size={26} aria-hidden="true" />
           </div>
           <div>
-            <h3 style={{ fontSize: '20px', fontWeight: '800', color: '#0f172a', margin: '0 0 8px 0' }}>{tool.title}</h3>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', color: '#f59e0b', fontWeight: '700' }}>
-              <div style={{ display: 'flex' }}>
-                <Star size={14} fill="#f59e0b" color="#f59e0b" />
-                <Star size={14} fill="#f59e0b" color="#f59e0b" />
-                <Star size={14} fill="#f59e0b" color="#f59e0b" />
-                <Star size={14} fill="#f59e0b" color="#f59e0b" />
-                <Star size={14} fill="#f59e0b" color="#f59e0b" />
-              </div>
-              <span style={{ color: '#64748b', fontWeight: '500' }}>Used by {tool.users} women</span>
-            </div>
+            <h3
+              style={{
+                fontFamily: "var(--font-display)",
+                fontSize: "1.15rem",
+                fontWeight: 700,
+                color: "#242124",
+                margin: "0 0 4px 0",
+              }}
+            >
+              {tool.title}
+            </h3>
+            <span
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "5px",
+                fontSize: "0.78rem",
+                color: "#5e7c6b",
+                fontWeight: 600,
+              }}
+            >
+              <Clock size={13} aria-hidden="true" /> {tool.time}
+            </span>
           </div>
         </div>
-        
-        <p style={{ margin: '0 0 24px 0', color: '#475569', fontSize: '15px', lineHeight: '1.6', flex: 1 }}>
+
+        <p
+          style={{
+            margin: "0 0 20px 0",
+            color: "#5c5658",
+            fontSize: "0.92rem",
+            lineHeight: 1.6,
+            flex: 1,
+          }}
+        >
           {tool.description}
         </p>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', marginBottom: '32px' }}>
-          {tool.features.map((feature, idx) => (
-            <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '14px', color: '#1e293b', fontWeight: '500' }}>
-              <CheckCircle2 size={16} color="#10b981" /> {feature}
-            </div>
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: "8px",
+            marginBottom: "22px",
+          }}
+        >
+          {tool.features.map((feature) => (
+            <span
+              key={feature}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "5px",
+                fontSize: "0.78rem",
+                color: "#395745",
+                background: "#edf2ee",
+                padding: "4px 10px",
+                borderRadius: "9999px",
+                fontWeight: 500,
+              }}
+            >
+              <CheckCircle2 size={13} aria-hidden="true" /> {feature}
+            </span>
           ))}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid #f1f5f9', paddingTop: '20px', marginTop: 'auto' }}>
-          <div style={{ display: 'flex', gap: '12px', color: '#64748b', fontSize: '14px', fontWeight: '600' }}>
-            <span>⏱ {tool.time}</span>
-          </div>
-          <div style={{ 
-            color: isHovered ? '#fff' : '#f43f5e', 
-            background: isHovered ? 'linear-gradient(135deg, #ec4899 0%, #f43f5e 100%)' : '#fff1f2',
-            padding: '10px 20px', 
-            borderRadius: '10px', 
-            fontWeight: '700', 
-            fontSize: '14px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            transition: 'all 0.3s'
-          }}>
-            Use Tool <ChevronRight size={16} />
-          </div>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            borderTop: "1px solid #f4efe8",
+            paddingTop: "16px",
+            marginTop: "auto",
+          }}
+        >
+          <span
+            style={{
+              fontSize: "0.84rem",
+              fontWeight: 600,
+              color: "#7d7678",
+            }}
+          >
+            {tool.category}
+          </span>
+          <span
+            style={{
+              color: isHovered ? "#ffffff" : "#b85d6f",
+              background: isHovered ? "#b85d6f" : "#f8ecee",
+              padding: "8px 16px",
+              borderRadius: "10px",
+              fontWeight: 600,
+              fontSize: "0.86rem",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "6px",
+              transition: "all 0.2s ease",
+            }}
+          >
+            Use Tool <ChevronRight size={15} aria-hidden="true" />
+          </span>
         </div>
-      </div>
+      </article>
     </Link>
   );
 }

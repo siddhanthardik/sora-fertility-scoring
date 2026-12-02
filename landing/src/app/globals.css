@@ -2,41 +2,61 @@
 @import "tailwindcss";
 
 :root {
-  /* Color Tokens - Premium Clinical Spa Theme (Sage, Blush, Warm Gold, Charcoal) */
-  --color-primary: hsl(140, 16%, 36%); /* Premium Sage Green */
-  --color-primary-light: hsl(140, 16%, 45%);
-  --color-primary-dark: hsl(144, 20%, 15%); /* Deep Forest Charcoal */
-  --color-accent-blush: hsl(9, 44%, 93%); /* Rose Quartz Blush */
-  --color-accent-blush-light: hsl(9, 44%, 97%);
-  --color-gold: hsl(38, 52%, 72%); /* Warm Champagne Gold */
-  --color-gold-dark: hsl(38, 45%, 55%);
+  /* Color Tokens - Warm Clinical Consumer Theme (Warm Ivory, White, Muted Rose, Calm Sage, Deep Charcoal) */
+  --color-ivory: #faf7f2;
+  --color-ivory-soft: #f4efe8;
+  --color-surface: #ffffff;
+  --color-surface-elevated: #fdfbf7;
+
+  --color-rose: #b85d6f;
+  --color-rose-hover: #a24b5d;
+  --color-rose-tint: #f8ecee;
+  --color-rose-border: #e8c9cf;
+
+  --color-sage: #5e7c6b;
+  --color-sage-hover: #4c6858;
+  --color-sage-tint: #edf2ee;
+  --color-sage-border: #c5d5ca;
+
+  --color-charcoal: #242124;
+  --color-charcoal-muted: #5c5658;
+  --color-charcoal-subtle: #7d7678;
+
+  /* Backwards-compatible semantic tokens */
+  --color-primary: #5e7c6b; /* Calm Sage Green */
+  --color-primary-light: #769584;
+  --color-primary-dark: #242124; /* Deep Warm Charcoal */
+  --color-accent-blush: #f8ecee; /* Muted Rose Tint */
+  --color-accent-blush-light: #fdf7f8;
+  --color-gold: #c9a87c; /* Warm Sand Gold */
+  --color-gold-dark: #9e7d50;
   
-  --color-bg-light: hsl(140, 20%, 98%); /* Soft Alabaster White */
-  --color-bg-pure: hsl(0, 0%, 100%);
-  --color-text-main: hsl(144, 20%, 15%);
-  --color-text-muted: hsl(140, 10%, 45%);
-  --color-text-light: hsl(140, 10%, 95%);
+  --color-bg-light: #faf7f2; /* Warm Ivory */
+  --color-bg-pure: #ffffff;
+  --color-text-main: #242124;
+  --color-text-muted: #5c5658;
+  --color-text-light: #faf7f2;
   
-  --color-border: hsl(140, 12%, 88%);
-  --color-border-hover: hsl(140, 16%, 75%);
+  --color-border: #e9e2d9;
+  --color-border-hover: #d6ccc0;
   
   /* Risk Levels */
-  --color-risk-green-bg: hsl(135, 30%, 93%);
-  --color-risk-green-text: hsl(135, 45%, 25%);
-  --color-risk-amber-bg: hsl(38, 70%, 92%);
-  --color-risk-amber-text: hsl(38, 65%, 30%);
-  --color-risk-red-bg: hsl(4, 55%, 93%);
-  --color-risk-red-text: hsl(4, 55%, 35%);
+  --color-risk-green-bg: #edf2ee;
+  --color-risk-green-text: #395745;
+  --color-risk-amber-bg: #fbf2e3;
+  --color-risk-amber-text: #82551b;
+  --color-risk-red-bg: #fae8ea;
+  --color-risk-red-text: #913443;
   
   /* Layout Metrics */
   --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
   --font-display: 'Outfit', sans-serif;
   --font-serif: 'Playfair Display', Georgia, serif;
   
-  --transition-smooth: all 0.35s cubic-bezier(0.25, 0.8, 0.25, 1);
-  --shadow-subtle: 0 4px 20px rgba(31, 43, 34, 0.04);
-  --shadow-premium: 0 16px 40px rgba(31, 43, 34, 0.08);
-  --shadow-glass: 0 8px 32px 0 rgba(31, 43, 34, 0.06);
+  --transition-smooth: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+  --shadow-subtle: 0 4px 20px rgba(36, 33, 36, 0.04);
+  --shadow-premium: 0 12px 32px rgba(36, 33, 36, 0.07);
+  --shadow-glass: 0 8px 24px rgba(36, 33, 36, 0.05);
 }
 
 /* Base Styles */
