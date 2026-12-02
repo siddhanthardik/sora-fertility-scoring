@@ -88,8 +88,8 @@ export default function Navbar() {
             Learn
           </Link>
 
-          <Link href="/#membership" className={styles.navLink}>
-            Guides &amp; Membership
+          <Link href="/products" className={styles.navLink}>
+            Digital Guides
           </Link>
         </nav>
 
@@ -131,8 +131,8 @@ export default function Navbar() {
           <Link href="/blog" className={styles.mobileNavLink} onClick={closeMobile}>
             Learn
           </Link>
-          <Link href="/#membership" className={styles.mobileNavLink} onClick={closeMobile}>
-            Guides &amp; Membership
+          <Link href="/products" className={styles.mobileNavLink} onClick={closeMobile}>
+            Digital Guides
           </Link>
           <div className={styles.mobileCtaWrapper}>
             <Link href="/#personal-journey" className={styles.btnNavCtaMobile} onClick={closeMobile}>

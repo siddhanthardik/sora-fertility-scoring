@@ -35,6 +35,7 @@ export default function robots() {
           "/my-journey/",
           "/my-account/",
           "/checkout",
+          "/order/",
           "/superadmin/",
           "/crm/",
           "/clinic/",

@@ -15,6 +15,7 @@ export default async function sitemap() {
     "/pcos-assessment",
     "/pcos-assessment/sample",
     "/privacy-policy",
+    "/products",
     "/sample-report",
     "/terms-of-service",
     "/tools",
