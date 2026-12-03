@@ -94,8 +94,8 @@ export default function Navbar() {
         </nav>
 
         <div className={styles.desktopCta}>
-          <Link href="/#personal-journey" className={styles.btnNavCta}>
-            My Journey (Coming Soon)
+          <Link href="/my-journey" className={styles.btnNavCta}>
+            My Journey
           </Link>
         </div>
 
@@ -135,8 +135,8 @@ export default function Navbar() {
             Digital Guides
           </Link>
           <div className={styles.mobileCtaWrapper}>
-            <Link href="/#personal-journey" className={styles.btnNavCtaMobile} onClick={closeMobile}>
-              My Journey (Coming Soon)
+            <Link href="/my-journey" className={styles.btnNavCtaMobile} onClick={closeMobile}>
+              My Journey
             </Link>
           </div>
         </nav>

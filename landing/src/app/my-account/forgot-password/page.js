@@ -1,0 +1,85 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import styles from "../account.module.css";
+
+export default function ConsumerForgotPasswordPage() {
+  const [email, setEmail] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (loading) return;
+    setError("");
+    setMessage("");
+    setLoading(true);
+    try {
+      const res = await fetch("/api/my-account/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || "Unable to send reset email.");
+      }
+      setMessage(data.message);
+    } catch (err) {
+      setError(err.message || "Request failed.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <section className={styles.card}>
+      <span className={styles.badge}>Account Recovery</span>
+      <h1 className={styles.title}>Reset Your Password</h1>
+      <p className={styles.subtitle}>
+        Enter the email address associated with your SORA account to receive a password reset link.
+      </p>
+
+      {error && (
+        <div className={styles.errorBanner} role="alert">
+          {error}
+        </div>
+      )}
+      {message && (
+        <div className={styles.successBanner} role="status">
+          {message}
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit}>
+        <div className={styles.formGroup}>
+          <label htmlFor="email" className={styles.label}>
+            Email Address
+          </label>
+          <input
+            id="email"
+            type="email"
+            required
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className={styles.input}
+            placeholder="you@example.com"
+          />
+        </div>
+
+        <button type="submit" disabled={loading} className={styles.submitBtn}>
+          {loading ? "Sending Link..." : "Send Reset Link"}
+        </button>
+      </form>
+
+      <div className={styles.footerLinks}>
+        <Link href="/my-account/login" className={styles.link}>
+          Back to Sign In
+        </Link>
+      </div>
+    </section>
+  );
+}
