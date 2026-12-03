@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
-import { listPublishedProducts } from "@/lib/commerce/catalog";
+import {
+  listPublishedProducts,
+  toPublicProductDTO,
+} from "@/lib/commerce/catalog";
 
 export async function GET(request) {
   try {
@@ -9,18 +12,21 @@ export async function GET(request) {
 
     return NextResponse.json({
       success: true,
-      products: products.map((p) => ({
-        id: p.id,
-        slug: p.slug,
-        title: p.title,
-        short_description: p.short_description,
-        category: p.category,
-        product_type: p.product_type,
-        price_paise: p.price_paise,
-        currency: p.currency,
-        cover_image_url: p.cover_image_url,
-        is_sample: Boolean(p.metadata?.is_sample),
-      })),
+      products: products.map((p) => {
+        const dto = toPublicProductDTO(p);
+        return {
+          id: dto.id,
+          slug: dto.slug,
+          title: dto.title,
+          short_description: dto.short_description,
+          category: dto.category,
+          product_type: dto.product_type,
+          price_paise: dto.price_paise,
+          currency: dto.currency,
+          cover_image_url: dto.cover_image_url,
+          is_sample: dto.is_sample,
+        };
+      }),
     });
   } catch (error) {
     console.error("List products error:", error);

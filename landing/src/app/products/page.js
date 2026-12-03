@@ -1,5 +1,8 @@
 import ClientProducts from "./ClientProducts";
-import { listPublishedProducts } from "@/lib/commerce/catalog";
+import {
+  listPublishedProducts,
+  toPublicProductDTO,
+} from "@/lib/commerce/catalog";
 import { buildMetadata } from "@/lib/seo";
 
 export const revalidate = 0;
@@ -14,5 +17,5 @@ export async function generateMetadata() {
 
 export default async function ProductsPage() {
   const products = await listPublishedProducts();
-  return <ClientProducts initialProducts={products} />;
+  return <ClientProducts initialProducts={products.map(toPublicProductDTO)} />;
 }

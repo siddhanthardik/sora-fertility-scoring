@@ -1,5 +1,8 @@
 import ClientCheckout from "./ClientCheckout";
-import { getPublishedProductBySlug } from "@/lib/commerce/catalog";
+import {
+  getPublishedProductBySlug,
+  toPublicProductDTO,
+} from "@/lib/commerce/catalog";
 
 export const revalidate = 0;
 
@@ -14,5 +17,5 @@ export default async function CheckoutPage({ searchParams }) {
   const slug = typeof params.product === "string" ? params.product : "";
   const product = slug ? await getPublishedProductBySlug(slug) : null;
 
-  return <ClientCheckout product={product} />;
+  return <ClientCheckout product={toPublicProductDTO(product)} />;
 }

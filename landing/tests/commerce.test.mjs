@@ -2,9 +2,11 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "crypto";
 import {
+  allowSampleCatalogFallback,
   DEV_SAMPLE_PRODUCTS,
   getPublishedProductBySlug,
   listPublishedProducts,
+  toPublicProductDTO,
 } from "../src/lib/commerce/catalog.js";
 import {
   verifyRazorpayCheckoutSignature,
@@ -95,6 +97,64 @@ describe("Phase 2 Digital Commerce — Products", () => {
     });
     assert.equal(res.ok, false);
     assert.equal(res.status, 404);
+  });
+
+  it("returns empty catalogue when database has zero published products", async () => {
+    const mockEmptySupabase = {
+      from() {
+        return {
+          select() { return this; },
+          eq() { return this; },
+          order: async () => ({ data: [], error: null }),
+        };
+      },
+    };
+    const result = await listPublishedProducts({
+      supabaseClient: mockEmptySupabase,
+      env: {
+        NODE_ENV: "development",
+        SORA_ENABLE_DEV_SAMPLE_CATALOG: "true",
+        NEXT_PUBLIC_SUPABASE_URL: "https://ivkxtuoaxbcerrckbwwt.supabase.co",
+      },
+    });
+    assert.deepEqual(result, []);
+  });
+
+  it("disables sample products by default and blocks them in staging and production", () => {
+    assert.equal(allowSampleCatalogFallback({ NODE_ENV: "development" }), false);
+    assert.equal(
+      allowSampleCatalogFallback({
+        NODE_ENV: "development",
+        SORA_ENABLE_DEV_SAMPLE_CATALOG: "true",
+        NEXT_PUBLIC_SUPABASE_URL: "https://ivkxtuoaxbcerrckbwwt.supabase.co",
+      }),
+      false
+    );
+    assert.equal(
+      allowSampleCatalogFallback({
+        NODE_ENV: "production",
+        SORA_ENABLE_DEV_SAMPLE_CATALOG: "true",
+      }),
+      false
+    );
+    assert.equal(
+      allowSampleCatalogFallback({
+        NODE_ENV: "development",
+        SORA_ENABLE_DEV_SAMPLE_CATALOG: "true",
+      }),
+      true
+    );
+  });
+
+  it("never exposes storage_object_path or storage_bucket in public product DTO", () => {
+    const dto = toPublicProductDTO({
+      ...DEV_SAMPLE_PRODUCTS[0],
+      storage_object_path: "guides/secret-paid-guide.pdf",
+      storage_bucket: "consumer-products",
+    });
+    assert.equal("storage_object_path" in dto, false);
+    assert.equal("storage_bucket" in dto, false);
+    assert.equal("metadata" in dto, false);
   });
 });
 

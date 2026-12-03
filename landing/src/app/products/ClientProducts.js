@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, BookOpen, Sparkles } from "lucide-react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import {
@@ -17,6 +17,7 @@ export default function ClientProducts({ initialProducts = [] }) {
   const [selectedCategory, setSelectedCategory] = useState("All");
 
   const categories = ["All", ...PRODUCT_CATEGORIES];
+  const hasAnyProducts = initialProducts.length > 0;
   const visibleProducts = initialProducts.filter(
     (p) => selectedCategory === "All" || p.category === selectedCategory
   );
@@ -36,22 +37,24 @@ export default function ClientProducts({ initialProducts = [] }) {
       </section>
 
       <main className={styles.main}>
-        <div className={styles.filterRow} role="tablist" aria-label="Product categories">
-          {categories.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              role="tab"
-              aria-selected={selectedCategory === cat}
-              onClick={() => setSelectedCategory(cat)}
-              className={`${styles.filterBtn} ${
-                selectedCategory === cat ? styles.filterBtnActive : ""
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
-        </div>
+        {hasAnyProducts && (
+          <div className={styles.filterRow} role="tablist" aria-label="Product categories">
+            {categories.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                role="tab"
+                aria-selected={selectedCategory === cat}
+                onClick={() => setSelectedCategory(cat)}
+                className={`${styles.filterBtn} ${
+                  selectedCategory === cat ? styles.filterBtnActive : ""
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+        )}
 
         {visibleProducts.length > 0 ? (
           <div className={styles.grid}>
@@ -65,7 +68,7 @@ export default function ClientProducts({ initialProducts = [] }) {
                     height={300}
                     className={styles.cardImage}
                   />
-                  {product.metadata?.is_sample && (
+                  {(product.is_sample || product.metadata?.is_sample) && (
                     <span className={styles.sampleTag}>Development Sample</span>
                   )}
                 </div>
@@ -91,20 +94,45 @@ export default function ClientProducts({ initialProducts = [] }) {
               </article>
             ))}
           </div>
+        ) : hasAnyProducts ? (
+          <div className={styles.emptyState}>
+            <h2 className={styles.emptyTitle}>No guides in {selectedCategory} yet</h2>
+            <p className={styles.emptyDesc}>
+              We are expanding this category. You can browse all available guides or explore our free interactive fertility tools.
+            </p>
+            <div className={styles.emptyActions}>
+              <button
+                type="button"
+                onClick={() => setSelectedCategory("All")}
+                className={styles.primaryCta}
+              >
+                View All Categories
+              </button>
+              <Link href="/tools" className={styles.secondaryCta}>
+                Explore Free Tools
+              </Link>
+            </div>
+          </div>
         ) : (
           <div className={styles.emptyState}>
-            <h2>No published products in this category yet</h2>
-            <p>
-              Our digital guides and structured programmes are being prepared for release. Meanwhile, explore our{" "}
-              <Link href="/tools" style={{ color: "#b85d6f", fontWeight: 600 }}>
-                free fertility tools
-              </Link>{" "}
-              or{" "}
-              <Link href="/blog" style={{ color: "#b85d6f", fontWeight: 600 }}>
-                learning articles
-              </Link>
-              .
+            <div className={styles.emptyIconWrap}>
+              <BookOpen size={28} aria-hidden="true" />
+            </div>
+            <span className={styles.sagePill}>
+              <Sparkles size={13} aria-hidden="true" /> In Preparation
+            </span>
+            <h2 className={styles.emptyTitle}>Digital Guides Are Being Prepared</h2>
+            <p className={styles.emptyDesc}>
+              Our team is carefully preparing evidence-aligned digital guides and structured programmes for fertility awareness, PCOS, and IVF preparation. While our catalogue is being finalised, all of SORA&apos;s calculators, assessments, and articles remain freely available.
             </p>
+            <div className={styles.emptyActions}>
+              <Link href="/tools" className={styles.primaryCta}>
+                Explore Free Tools <ArrowRight size={16} aria-hidden="true" />
+              </Link>
+              <Link href="/blog" className={styles.secondaryCta}>
+                Visit Learning Hub
+              </Link>
+            </div>
           </div>
         )}
 

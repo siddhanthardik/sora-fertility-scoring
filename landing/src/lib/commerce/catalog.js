@@ -1,9 +1,12 @@
 import { supabaseAdmin } from "../../app/lib/supabaseClient.js";
 
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
- * Clearly labelled development sample records used ONLY when the
- * consumer_products table is unavailable or empty in non-production environments.
- * Never used as live production pricing.
+ * Clearly labelled development sample records used ONLY in local isolated
+ * development when explicitly opted in via SORA_ENABLE_DEV_SAMPLE_CATALOG=true
+ * and NOT connected to staging or production Supabase.
  */
 export const DEV_SAMPLE_PRODUCTS = [
   {
@@ -38,7 +41,7 @@ export const DEV_SAMPLE_PRODUCTS = [
     short_description:
       "Development sample walkthrough of IVF cycle stages, terminology, and appointment preparation.",
     description:
-      "This is a development sample digital product record demonstrating the IVF Preparation category in local/staging environments.",
+      "This is a development sample digital product record demonstrating the IVF Preparation category in local development.",
     category: "IVF Preparation",
     product_type: "programme",
     price_paise: 99900,
@@ -99,23 +102,62 @@ export const DEV_SAMPLE_PRODUCTS = [
   },
 ];
 
-function allowSampleCatalogFallback() {
-  return (
-    process.env.NODE_ENV !== "production" ||
-    process.env.SORA_ENABLE_DEV_SAMPLE_CATALOG === "true"
-  );
+export function isStagingOrProductionSupabase(env = process.env) {
+  const url = (env.NEXT_PUBLIC_SUPABASE_URL || env.SUPABASE_URL || "").toLowerCase();
+  if (!url) return false;
+  // Never allow sample products when connected to any hosted Supabase project (staging or production)
+  return url.includes(".supabase.co") || url.includes(".supabase.in");
 }
 
-export async function listPublishedProducts({ category, productsOverride } = {}) {
+export function allowSampleCatalogFallback(env = process.env) {
+  if (env.NODE_ENV !== "development") return false;
+  if (env.SORA_ENABLE_DEV_SAMPLE_CATALOG !== "true") return false;
+  if (isStagingOrProductionSupabase(env)) return false;
+  return true;
+}
+
+/**
+ * Strips private storage paths and internal fields before sending product data
+ * to public APIs or client components.
+ */
+export function toPublicProductDTO(product) {
+  if (!product) return null;
+  return {
+    id: product.id,
+    slug: product.slug,
+    title: product.title,
+    short_description: product.short_description,
+    description: product.description,
+    category: product.category,
+    product_type: product.product_type,
+    price_paise: product.price_paise,
+    currency: product.currency,
+    cover_image_url: product.cover_image_url || null,
+    what_you_receive: Array.isArray(product.what_you_receive)
+      ? product.what_you_receive
+      : [],
+    intended_audience: product.intended_audience || null,
+    is_sample: Boolean(product.metadata?.is_sample),
+  };
+}
+
+export async function listPublishedProducts({
+  category,
+  productsOverride,
+  supabaseClient = supabaseAdmin,
+  env = process.env,
+} = {}) {
   if (Array.isArray(productsOverride)) {
     return productsOverride.filter(
-      (p) => p.status === "published" && (!category || category === "All" || p.category === category)
+      (p) =>
+        p.status === "published" &&
+        (!category || category === "All" || p.category === category)
     );
   }
 
-  if (supabaseAdmin) {
+  if (supabaseClient) {
     try {
-      let query = supabaseAdmin
+      let query = supabaseClient
         .from("consumer_products")
         .select("*")
         .eq("status", "published")
@@ -126,24 +168,29 @@ export async function listPublishedProducts({ category, productsOverride } = {})
       }
 
       const { data, error } = await query;
-      if (!error && Array.isArray(data) && data.length > 0) {
+      if (!error && Array.isArray(data)) {
         return data;
       }
     } catch {
-      // Fall through to dev sample fallback if table is not yet migrated
+      // Fall through only if local dev sample fallback is explicitly permitted
     }
   }
 
-  if (allowSampleCatalogFallback()) {
+  if (allowSampleCatalogFallback(env)) {
     return DEV_SAMPLE_PRODUCTS.filter(
-      (p) => p.status === "published" && (!category || category === "All" || p.category === category)
+      (p) =>
+        p.status === "published" &&
+        (!category || category === "All" || p.category === category)
     );
   }
 
   return [];
 }
 
-export async function getPublishedProductBySlug(slug, { productsOverride } = {}) {
+export async function getPublishedProductBySlug(
+  slug,
+  { productsOverride, supabaseClient = supabaseAdmin, env = process.env } = {}
+) {
   if (!slug || typeof slug !== "string") return null;
 
   if (Array.isArray(productsOverride)) {
@@ -153,24 +200,24 @@ export async function getPublishedProductBySlug(slug, { productsOverride } = {})
     );
   }
 
-  if (supabaseAdmin) {
+  if (supabaseClient) {
     try {
-      const { data, error } = await supabaseAdmin
+      const { data, error } = await supabaseClient
         .from("consumer_products")
         .select("*")
         .eq("slug", slug)
         .eq("status", "published")
         .maybeSingle();
 
-      if (!error && data) {
-        return data;
+      if (!error) {
+        return data || null;
       }
     } catch {
-      // Fall through to dev sample fallback
+      // Fall through only if local dev sample fallback is permitted
     }
   }
 
-  if (allowSampleCatalogFallback()) {
+  if (allowSampleCatalogFallback(env)) {
     return (
       DEV_SAMPLE_PRODUCTS.find((p) => p.slug === slug && p.status === "published") ||
       null
@@ -180,38 +227,46 @@ export async function getPublishedProductBySlug(slug, { productsOverride } = {})
   return null;
 }
 
-export async function getPublishedProductByIdOrSlug(identifier, { productsOverride } = {}) {
+export async function getPublishedProductByIdOrSlug(
+  identifier,
+  { productsOverride, supabaseClient = supabaseAdmin, env = process.env } = {}
+) {
   if (!identifier || typeof identifier !== "string") return null;
 
   if (Array.isArray(productsOverride)) {
     return (
       productsOverride.find(
-        (p) => (p.id === identifier || p.slug === identifier) && p.status === "published"
+        (p) =>
+          (p.id === identifier || p.slug === identifier) &&
+          p.status === "published"
       ) || null
     );
   }
 
-  if (supabaseAdmin) {
+  if (supabaseClient) {
     try {
-      const { data, error } = await supabaseAdmin
+      const column = UUID_REGEX.test(identifier) ? "id" : "slug";
+      const { data, error } = await supabaseClient
         .from("consumer_products")
         .select("*")
         .eq("status", "published")
-        .or(`id.eq.${identifier},slug.eq.${identifier}`)
+        .eq(column, identifier)
         .maybeSingle();
 
-      if (!error && data) {
-        return data;
+      if (!error) {
+        return data || null;
       }
     } catch {
-      // Fall through
+      // Fall through only if local dev sample fallback is permitted
     }
   }
 
-  if (allowSampleCatalogFallback()) {
+  if (allowSampleCatalogFallback(env)) {
     return (
       DEV_SAMPLE_PRODUCTS.find(
-        (p) => (p.id === identifier || p.slug === identifier) && p.status === "published"
+        (p) =>
+          (p.id === identifier || p.slug === identifier) &&
+          p.status === "published"
       ) || null
     );
   }

@@ -32,6 +32,10 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+.env.staging.local
+.env.staging.*
+!.env.example
+!.env.staging.local.example
 
 # local development registry data; production uses Supabase
 /data/*.json

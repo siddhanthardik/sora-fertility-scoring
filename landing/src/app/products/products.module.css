@@ -223,10 +223,99 @@
 .emptyState {
   background: #ffffff;
   border: 1px solid var(--color-border, #e9e2d9);
-  border-radius: 18px;
-  padding: 48px 24px;
+  border-radius: 22px;
+  padding: 56px 28px;
   text-align: center;
+  max-width: 720px;
+  margin: 0 auto;
+  box-shadow: var(--shadow-subtle);
+}
+
+.emptyIconWrap {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: var(--color-rose-tint, #f8ecee);
+  color: var(--color-rose, #b85d6f);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+
+.sagePill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--color-sage-tint, #edf2ee);
+  color: var(--color-sage, #5e7c6b);
+  border: 1px solid var(--color-sage-border, #c5d5ca);
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 9999px;
+  margin: 0 auto 14px;
+}
+
+.emptyTitle {
+  font-family: var(--font-display);
+  font-size: clamp(1.45rem, 3vw, 1.85rem);
+  font-weight: 700;
+  color: var(--color-charcoal, #242124);
+  margin: 0 0 12px 0;
+}
+
+.emptyDesc {
+  font-size: 1rem;
+  line-height: 1.65;
   color: var(--color-charcoal-muted, #5c5658);
+  max-width: 560px;
+  margin: 0 auto 28px;
+}
+
+.emptyActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+.primaryCta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--color-rose, #b85d6f);
+  color: #ffffff;
+  border: none;
+  padding: 13px 24px;
+  border-radius: 12px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.primaryCta:hover {
+  background: var(--color-rose-hover, #a24b5d);
+}
+
+.secondaryCta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #ffffff;
+  color: var(--color-charcoal, #242124);
+  border: 1px solid var(--color-border-strong, #d6ccc0);
+  padding: 13px 22px;
+  border-radius: 12px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.secondaryCta:hover {
+  background: var(--color-ivory-soft, #f4efe8);
 }
 
 .disclaimerBox {
