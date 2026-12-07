@@ -14,7 +14,7 @@ export default function Footer() {
               <Image
                 src="/sora-logo.png"
                 alt="SORA Fertility"
-                width={116}
+                width={95}
                 height={34}
                 className={styles.logoImage}
               />

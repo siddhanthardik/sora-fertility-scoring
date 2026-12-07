@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
+import HeroCarousel from "./components/HeroCarousel";
 import styles from "./page.module.css";
 
 const OFFERINGS = [
@@ -137,41 +138,8 @@ export default function ClientHome({ featuredPosts = [] }) {
       <Navbar />
 
       <main>
-        {/* SECTION 1: HERO */}
-        <section className={styles.heroSection}>
-          <div className={styles.heroInner}>
-            <div className={styles.heroContent}>
-              <span className={styles.pillBadge}>Reproductive Health Companion</span>
-              <h1 className={styles.heroTitle}>
-                Understand your fertility with calm, clinical clarity
-              </h1>
-              <p className={styles.heroDesc}>
-                Navigate cycle tracking, hormonal health, and family planning with evidence-based calculators and a private, judgment-free workspace designed for your pace.
-              </p>
-              <div className={styles.heroActions}>
-                <Link href="/fertility-assessment" className={styles.btnPrimary}>
-                  Start Fertility Assessment
-                </Link>
-                <Link href="/tools" className={styles.heroTextLink}>
-                  Explore Free Tools <ArrowRight size={16} aria-hidden="true" />
-                </Link>
-              </div>
-            </div>
-
-            <div className={styles.heroVisual}>
-              <div className={styles.heroImageCard}>
-                <Image
-                  src="/hero-fertility.jpg"
-                  alt="Calm, supportive reproductive-health guidance with SORA"
-                  width={560}
-                  height={440}
-                  className={styles.heroImage}
-                  priority
-                />
-              </div>
-            </div>
-          </div>
-        </section>
+        {/* SECTION 1: 4-SLIDE EDITORIAL HERO CAROUSEL */}
+        <HeroCarousel />
 
         {/* SECTION 2: FOUR OFFERINGS (ALTERNATING EDITORIAL ROWS) */}
         <section id="offerings" className={styles.offeringsSection}>

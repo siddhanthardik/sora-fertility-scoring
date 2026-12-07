@@ -17,14 +17,37 @@ export default function Navbar() {
   const pathname = usePathname();
   const headerRef = useRef(null);
   const triggerRefs = useRef({});
+  const closeTimerRef = useRef(null);
   const [openDropdown, setOpenDropdown] = useState(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [openMobileGroup, setOpenMobileGroup] = useState("fertility-journey");
 
+  const clearCloseTimer = () => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  };
+
+  const openGroup = (groupId) => {
+    clearCloseTimer();
+    setOpenDropdown(groupId);
+  };
+
+  const scheduleCloseGroup = (groupId) => {
+    clearCloseTimer();
+    closeTimerRef.current = setTimeout(() => {
+      setOpenDropdown((prev) => (prev === groupId ? null : prev));
+    }, 100);
+  };
+
   const closeAll = () => {
+    clearCloseTimer();
     setOpenDropdown(null);
     setIsMobileMenuOpen(false);
   };
+
+  useEffect(() => () => clearCloseTimer(), []);
 
   // Close menus on outside pointer click or Escape key
   useEffect(() => {
@@ -62,8 +85,8 @@ export default function Navbar() {
           <Image
             src="/sora-logo.png"
             alt="SORA Fertility"
-            width={148}
-            height={42}
+            width={106}
+            height={38}
             className={styles.logoImage}
             priority
           />
@@ -78,8 +101,13 @@ export default function Navbar() {
               <div
                 key={group.id}
                 className={styles.dropdownContainer}
-                onMouseEnter={() => setOpenDropdown(group.id)}
-                onMouseLeave={() => setOpenDropdown((prev) => (prev === group.id ? null : prev))}
+                onMouseEnter={() => openGroup(group.id)}
+                onMouseLeave={() => scheduleCloseGroup(group.id)}
+                onBlur={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget)) {
+                    setOpenDropdown((prev) => (prev === group.id ? null : prev));
+                  }
+                }}
               >
                 <button
                   ref={(el) => {
@@ -90,7 +118,16 @@ export default function Navbar() {
                   aria-expanded={isOpen}
                   aria-haspopup="menu"
                   aria-controls={`nav-menu-${group.id}`}
-                  onClick={() => setOpenDropdown((prev) => (prev === group.id ? null : group.id))}
+                  onClick={() => {
+                    clearCloseTimer();
+                    setOpenDropdown((prev) => (prev === group.id ? null : group.id));
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "ArrowDown") {
+                      e.preventDefault();
+                      openGroup(group.id);
+                    }
+                  }}
                 >
                   <span>{group.label}</span>
                   <ChevronDown
@@ -101,33 +138,35 @@ export default function Navbar() {
                 </button>
 
                 {isOpen && (
-                  <div
-                    id={`nav-menu-${group.id}`}
-                    role="menu"
-                    className={styles.dropdownMenu}
-                  >
-                    {group.items.map((item) => {
-                      const itemActive = isNavItemActive(item.href, pathname);
-                      return (
-                        <Link
-                          key={`${group.id}-${item.href}`}
-                          href={item.href}
-                          role="menuitem"
-                          className={`${styles.dropdownItem} ${itemActive ? styles.dropdownItemActive : ""}`}
-                          onClick={closeAll}
-                        >
-                          <div className={styles.dropdownItemRow}>
-                            <span>{item.label}</span>
-                            {item.badge && (
-                              <span className={styles.comingSoonBadge}>{item.badge}</span>
+                  <div className={styles.dropdownMenuWrap}>
+                    <div
+                      id={`nav-menu-${group.id}`}
+                      role="menu"
+                      className={styles.dropdownMenu}
+                    >
+                      {group.items.map((item) => {
+                        const itemActive = isNavItemActive(item.href, pathname);
+                        return (
+                          <Link
+                            key={`${group.id}-${item.href}`}
+                            href={item.href}
+                            role="menuitem"
+                            className={`${styles.dropdownItem} ${itemActive ? styles.dropdownItemActive : ""}`}
+                            onClick={closeAll}
+                          >
+                            <div className={styles.dropdownItemRow}>
+                              <span>{item.label}</span>
+                              {item.badge && (
+                                <span className={styles.comingSoonBadge}>{item.badge}</span>
+                              )}
+                            </div>
+                            {item.description && (
+                              <span className={styles.dropdownItemDesc}>{item.description}</span>
                             )}
-                          </div>
-                          {item.description && (
-                            <span className={styles.dropdownItemDesc}>{item.description}</span>
-                          )}
-                        </Link>
-                      );
-                    })}
+                          </Link>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
               </div>

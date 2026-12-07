@@ -53,8 +53,8 @@ export default function JourneyShell({ userEmail, children }) {
             <Image
               src="/sora-logo.png"
               alt="SORA Fertility"
-              width={116}
-              height={32}
+              width={95}
+              height={34}
               className={styles.logoImage}
               priority
             />
@@ -96,8 +96,8 @@ export default function JourneyShell({ userEmail, children }) {
             <Image
               src="/sora-logo.png"
               alt="SORA Fertility"
-              width={106}
-              height={30}
+              width={89}
+              height={32}
               className={styles.logoImage}
               priority
             />
