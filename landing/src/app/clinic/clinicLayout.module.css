@@ -1,35 +1,34 @@
 .layoutContainer {
   display: flex;
   min-height: 100vh;
-  background-color: #f1f5f9; /* sleek grey background for the app */
+  background-color: #faf7f2; /* sleek grey background for the app */
   font-family: 'Inter', system-ui, sans-serif;
 }
 
 .sidebar {
   width: 260px;
   background: #ffffff; /* light mode sidebar */
-  color: #0f172a;
+  color: #242124;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  border-right: 1px solid #e2e8f0;
+  border-right: 1px solid #e6ddd3;
   box-shadow: 4px 0 24px rgba(0, 0, 0, 0.02);
   z-index: 10;
 }
 
 .brand {
   padding: 1.5rem 1.5rem;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid #e6ddd3;
 }
 
 .brand h2 {
+  font-family: var(--font-display);
   font-size: 1.5rem;
-  font-weight: 800;
+  font-weight: 700;
   margin: 0;
-  background: linear-gradient(to right, #60a5fa, #a78bfa);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  letter-spacing: -0.02em;
+  color: #242124;
+  letter-spacing: -0.01em;
 }
 
 .nav {
@@ -46,22 +45,21 @@
   padding: 0.75rem 1rem;
   font-size: 0.9rem;
   font-weight: 500;
-  color: #64748b;
+  color: #5c5658;
   text-decoration: none;
   border-radius: 8px;
   transition: all 0.2s ease;
 }
 
 .navLink:hover {
-  background: #f1f5f9;
-  color: #0f172a;
+  background: #faf7f2;
+  color: #242124;
 }
 
 .navLinkActive {
-  background: #eff6ff;
-  color: #2563eb;
-  border-left: 3px solid #2563eb;
-  padding-left: calc(1rem - 3px); /* compensate for border */
+  background: #f8ecee;
+  color: #b85d6f;
+  border-radius: 10px;
 }
 
 .navIcon {
@@ -71,12 +69,12 @@
 
 .navLinkActive .navIcon {
   opacity: 1;
-  color: #2563eb;
+  color: #b85d6f;
 }
 
 .footer {
   padding: 1rem;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid #e6ddd3;
 }
 
 .logoutBtn {
@@ -86,7 +84,7 @@
   padding: 0.75rem 1rem;
   font-size: 0.9rem;
   font-weight: 500;
-  color: #fca5a5;
+  color: #913443;
   background: transparent;
   border: none;
   border-radius: 8px;
@@ -96,8 +94,8 @@
 }
 
 .logoutBtn:hover {
-  background: rgba(239, 68, 68, 0.1);
-  color: #f87171;
+  background: #fae8ea;
+  color: #913443;
 }
 
 .logoutIcon {
@@ -124,7 +122,7 @@
   justify-content: space-between;
   padding: 1rem 1.5rem;
   background: #ffffff;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid #e6ddd3;
   z-index: 20;
 }
 
@@ -132,7 +130,7 @@
   font-size: 1.25rem;
   font-weight: 800;
   margin: 0;
-  background: linear-gradient(to right, #60a5fa, #a78bfa);
+  background: linear-gradient(to right, #b85d6f, #5e7c6b);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   letter-spacing: -0.02em;
@@ -141,7 +139,7 @@
 .menuBtn {
   background: none;
   border: none;
-  color: #64748b;
+  color: #5c5658;
   cursor: pointer;
   padding: 0.25rem;
   display: flex;

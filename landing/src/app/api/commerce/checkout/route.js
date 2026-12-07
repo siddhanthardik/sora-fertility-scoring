@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createConsumerCheckout } from "@/lib/commerce/service";
+import { getConsumerSession } from "@/lib/consumer-auth";
 
 export async function POST(request) {
   try {
@@ -11,10 +12,19 @@ export async function POST(request) {
       );
     }
 
+    let userId = null;
+    try {
+      const session = await getConsumerSession();
+      userId = session?.user?.id || null;
+    } catch {
+      // Guest checkout remains supported when no consumer session is present
+    }
+
     const result = await createConsumerCheckout({
       productIdentifier: body.productSlug || body.productId || body.productIdentifier,
       customerEmail: body.customerEmail,
       customerName: body.customerName,
+      userId,
     });
 
     if (!result.ok) {

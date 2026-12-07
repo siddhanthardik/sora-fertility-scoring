@@ -2,6 +2,10 @@
 import React, { useRef } from 'react';
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
+import Link from 'next/link';
+import { Download } from 'lucide-react';
+import Navbar from '../components/Navbar';
+import Footer from '../components/Footer';
 import PremiumReportTemplate from '../components/PremiumReportTemplate';
 
 export default function SampleReportPage() {
@@ -74,30 +78,43 @@ export default function SampleReportPage() {
   };
 
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: '#f3f4f6', padding: '40px' }}>
-      <div style={{ maxWidth: '800px', margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-        <div>
-          <h1 style={{ fontSize: '24px', fontWeight: 'bold' }}>Sample Premium Report Generator</h1>
-          <p style={{ color: '#6b7280' }}>Review the new premium design and dynamic pagination with mock data.</p>
+    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--color-ivory, #faf7f2)' }}>
+      <Navbar />
+      <main style={{ flex: 1, width: '100%', maxWidth: '880px', margin: '0 auto', padding: '40px 20px 72px' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '16px', marginBottom: '24px' }}>
+          <div>
+            <div style={{ fontSize: '0.8rem', color: '#7d7678', marginBottom: '6px' }}>
+              <Link href="/fertility-assessment" style={{ color: '#7d7678', textDecoration: 'none' }}>Fertility Assessment</Link> / Sample Report
+            </div>
+            <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(1.75rem, 3.5vw, 2.25rem)', fontWeight: 500, color: '#242124', margin: '0 0 6px 0' }}>
+              Sample Fertility Report
+            </h1>
+            <p style={{ color: '#5c5658', margin: 0, fontSize: '0.95rem' }}>
+              Illustrative clinical summary preview with dynamic pagination and PDF export.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleDownloadPdf}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '11px 20px', backgroundColor: '#b85d6f', color: 'white', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: 600, fontSize: '0.92rem' }}
+          >
+            <Download size={16} aria-hidden="true" />
+            Download PDF Sample
+          </button>
         </div>
-        <button 
-          onClick={handleDownloadPdf}
-          style={{ padding: '12px 24px', backgroundColor: '#5F7D67', color: 'white', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: 'bold' }}
-        >
-          Download PDF Sample
-        </button>
-      </div>
 
-      <div style={{ width: 'fit-content', margin: '0 auto', boxShadow: '0 10px 25px rgba(0,0,0,0.1)' }}>
-        <div ref={printRef} style={{ backgroundColor: '#e5e7eb' }}>
-          <PremiumReportTemplate 
-            results={mockResults} 
-            formData={mockFormData} 
-            leadName="Jane Doe" 
-            reportSettings={{ whiteLabel: false }} 
-          />
+        <div style={{ overflowX: 'auto', borderRadius: '12px', border: '1px solid #e6ddd3', background: '#ffffff', padding: '16px' }}>
+          <div ref={printRef} style={{ width: 'fit-content', margin: '0 auto' }}>
+            <PremiumReportTemplate
+              results={mockResults}
+              formData={mockFormData}
+              leadName="Jane Doe"
+              reportSettings={{ whiteLabel: false }}
+            />
+          </div>
         </div>
-      </div>
+      </main>
+      <Footer />
     </div>
   );
 }

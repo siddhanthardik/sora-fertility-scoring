@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   Building2,
   Copy,
   LogOut,
+  Menu,
   Plus,
   RefreshCw,
   Search,
@@ -26,6 +28,9 @@ import {
   LineChart,
   Mail,
   Sparkles,
+  Package,
+  TrendingUp,
+  Globe,
 } from "lucide-react";
 import Image from "next/image";
 import RichTextEditor from "../components/RichTextEditor";
@@ -45,6 +50,7 @@ const emptyForm = {
 
 export default function SuperadminPage() {
   const [authenticated, setAuthenticated] = useState(false);
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [clinics, setClinics] = useState([]);
   const [summary, setSummary] = useState(null);
@@ -89,6 +95,12 @@ export default function SuperadminPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
   const [activeTab, setActiveTab] = useState("clinics");
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  const selectTab = (tab) => {
+    setActiveTab(tab);
+    setMobileNavOpen(false);
+  };
 
   const filteredClinics = useMemo(() => {
     let result = clinics || [];
@@ -174,14 +186,12 @@ export default function SuperadminPage() {
   }, [authenticated, dateRange, loadAnalytics]);
 
   const loadSubscribers = useCallback(async () => {
-    const response = await fetch("/api/superadmin/subscribers", {
-      headers: { "Authorization": `Bearer ${password}` }
-    });
+    const response = await fetch("/api/superadmin/subscribers");
     if (response.ok) {
       const result = await response.json();
       setSubscribers(result.subscribers || []);
     }
-  }, [password]);
+  }, []);
 
   const checkSession = useCallback(async () => {
     const response = await fetch("/api/superadmin/session");
@@ -209,7 +219,7 @@ export default function SuperadminPage() {
     const response = await fetch("/api/superadmin/session", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password }),
+      body: JSON.stringify({ email, password }),
     });
     const result = await response.json();
     if (!response.ok) {
@@ -272,15 +282,16 @@ export default function SuperadminPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ newPassword }),
     });
+    const result = await response.json().catch(() => ({}));
     if (response.ok) {
-      setSettingsMessage("Password updated successfully.");
+      setSettingsMessage(result.message || "Settings updated successfully.");
       setNewPassword("");
       setTimeout(() => {
         setSettingsOpen(false);
         setSettingsMessage("");
       }, 2000);
     } else {
-      setSettingsMessage("Could not update password.");
+      setSettingsMessage(result.message || "Could not update settings.");
     }
   }
 
@@ -442,14 +453,43 @@ export default function SuperadminPage() {
     return (
       <div className={styles.loginContainer}>
         <div className={styles.loginCard}>
-          <div className={styles.loginHeader}>
-            <Image src="/sora-logo.png" alt="SORA Logo" width={210} height={68} style={{ width: "auto", height: "auto", objectFit: "contain", marginBottom: "1rem" }} priority />
-            <p>Restricted Access. Superadmins only.</p>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "22px" }}>
+            <Image src="/sora-logo.png" alt="SORA Logo" width={116} height={36} style={{ width: "auto", height: "30px", objectFit: "contain" }} priority />
+            <span style={{ fontSize: "0.72rem", fontWeight: 600, color: "#5c5658", background: "#faf7f2", border: "1px solid #e6ddd3", padding: "3px 10px", borderRadius: "999px" }}>
+              Superadmin Console
+            </span>
+          </div>
+          <div style={{ marginBottom: "20px" }}>
+            <h1 style={{ fontSize: "1.35rem", fontWeight: 600, color: "#242124", margin: "0 0 6px" }}>
+              Superadmin Access
+            </h1>
+            <p style={{ color: "#5c5658", fontSize: "0.86rem", lineHeight: 1.5, margin: 0 }}>
+              Enter your platform access code to manage SORA Fertility clinics, leads, and system settings.
+            </p>
           </div>
           <form onSubmit={login}>
-            <div>
+            <div style={{ marginBottom: "14px" }}>
+              <label htmlFor="superadmin-email" style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, color: "#242124", marginBottom: "6px" }}>
+                Superadmin Email
+              </label>
               <input
+                id="superadmin-email"
+                type="email"
+                required
+                className={styles.loginInput}
+                placeholder="admin@sorafertility.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </div>
+            <div>
+              <label htmlFor="superadmin-access-code" style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, color: "#242124", marginBottom: "6px" }}>
+                Access Code
+              </label>
+              <input
+                id="superadmin-access-code"
                 type="password"
+                required
                 className={styles.loginInput}
                 placeholder="Enter access code..."
                 value={password}
@@ -461,6 +501,12 @@ export default function SuperadminPage() {
             </button>
             {message && <div className={styles.errorMsg}>{message}</div>}
           </form>
+          <div style={{ marginTop: "20px", paddingTop: "16px", borderTop: "1px solid #efe7de", fontSize: "0.74rem", lineHeight: 1.5, color: "#6b6466", display: "flex", gap: "8px", alignItems: "flex-start" }}>
+            <ShieldCheck size={15} style={{ flexShrink: 0, marginTop: "2px", color: "#5e7c6b" }} aria-hidden="true" />
+            <span>
+              Restricted administrative access. All authentication attempts and session activities are logged for clinical operations security.
+            </span>
+          </div>
         </div>
       </div>
     );
@@ -488,70 +534,93 @@ export default function SuperadminPage() {
 
   return (
     <div className={styles.container}>
+      {/* Mobile Header */}
+      <div className={styles.mobileHeader}>
+        <div className={styles.mobileBrand}>
+          <Image src="/sora-logo.png" alt="SORA Logo" width={110} height={32} style={{ width: "auto", height: "28px", objectFit: "contain" }} />
+          <span className={styles.mobileBadge}>Superadmin</span>
+        </div>
+        <button
+          type="button"
+          className={styles.menuBtn}
+          aria-label="Toggle superadmin navigation"
+          aria-expanded={mobileNavOpen}
+          onClick={() => setMobileNavOpen((prev) => !prev)}
+        >
+          {mobileNavOpen ? <X size={20} /> : <Menu size={20} />}
+        </button>
+      </div>
+
+      <div
+        className={`${styles.overlay} ${mobileNavOpen ? styles.overlayOpen : ""}`}
+        onClick={() => setMobileNavOpen(false)}
+      />
+
       {/* Sidebar */}
-      <aside className={styles.sidebar}>
-        <div className={styles.sidebarHeader}>
-          <Image src="/sora-logo.png" alt="SORA Logo" width={180} height={53} style={{ width: "auto", height: "auto", objectFit: "contain" }} priority />
+      <aside className={`${styles.sidebar} ${mobileNavOpen ? styles.sidebarOpen : ""}`}>
+        <div className={styles.sidebarHeader} style={{ justifyContent: "space-between" }}>
+          <Image src="/sora-logo.png" alt="SORA Logo" width={128} height={38} style={{ width: "auto", height: "32px", objectFit: "contain" }} priority />
+          <span className={styles.mobileBadge}>Superadmin</span>
         </div>
         <nav className={styles.sidebarNav}>
           <button 
-            onClick={() => setActiveTab("clinics")}
+            onClick={() => selectTab("clinics")}
             className={`${styles.navItem} ${activeTab === "clinics" ? styles.active : ""}`}
           >
             <Building2 size={20} />
             Registered Clinics
           </button>
           <button 
-            onClick={() => setActiveTab("leads")}
+            onClick={() => selectTab("leads")}
             className={`${styles.navItem} ${activeTab === "leads" ? styles.active : ""}`}
           >
             <Users size={20} />
             Leads Management
           </button>
           <button 
-            onClick={() => setActiveTab("add")}
+            onClick={() => selectTab("add")}
             className={`${styles.navItem} ${activeTab === "add" ? styles.active : ""}`}
           >
             <Plus size={20} />
             Add New Clinic
           </button>
           <button 
-            onClick={() => setActiveTab("packages")}
+            onClick={() => selectTab("packages")}
             className={`${styles.navItem} ${activeTab === "packages" ? styles.active : ""}`}
           >
             <PackageOpen size={20} />
             Package Manager
           </button>
           <button 
-            onClick={() => setActiveTab("seo")}
+            onClick={() => selectTab("seo")}
             className={`${styles.navItem} ${activeTab === "seo" ? styles.active : ""}`}
           >
             <Search size={20} />
             SEO Management
           </button>
           <button 
-            onClick={() => setActiveTab("blogs")}
+            onClick={() => selectTab("blogs")}
             className={`${styles.navItem} ${activeTab === "blogs" ? styles.active : ""}`}
           >
             <FileText size={20} />
             Blog Management
           </button>
           <button 
-            onClick={() => setActiveTab("analytics")}
+            onClick={() => selectTab("analytics")}
             className={`${styles.navItem} ${activeTab === "analytics" ? styles.active : ""}`}
           >
             <LineChart size={20} />
             Growth Intelligence
           </button>
           <button 
-            onClick={() => setActiveTab("subscribers")}
+            onClick={() => selectTab("subscribers")}
             className={`${styles.navItem} ${activeTab === "subscribers" ? styles.active : ""}`}
           >
             <Mail size={20} />
             Subscribers
           </button>
           <button 
-            onClick={() => setActiveTab("settings")}
+            onClick={() => selectTab("settings")}
             className={`${styles.navItem} ${activeTab === "settings" ? styles.active : ""}`}
           >
             <Settings size={20} />
@@ -559,6 +628,46 @@ export default function SuperadminPage() {
           </button>
         </nav>
         <div className={styles.sidebarFooter}>
+          <Link href="/superadmin/products" className={styles.membershipsLink} onClick={() => setMobileNavOpen(false)}>
+            <Package size={18} />
+            Digital Products
+          </Link>
+          <Link href="/superadmin/orders" className={styles.membershipsLink} onClick={() => setMobileNavOpen(false)}>
+            <TrendingUp size={18} />
+            Orders & Sales
+          </Link>
+          <Link href="/superadmin/delivery" className={styles.membershipsLink} onClick={() => setMobileNavOpen(false)}>
+            <Globe size={18} />
+            Delivery & Downloads
+          </Link>
+          <Link href="/superadmin/memberships" className={styles.membershipsLink} onClick={() => setMobileNavOpen(false)}>
+            <Sparkles size={18} />
+            Consumer Memberships
+          </Link>
+          <Link href="/superadmin/customers" className={styles.membershipsLink} onClick={() => setMobileNavOpen(false)}>
+            <Users size={18} />
+            Customer Directory
+          </Link>
+          <Link href="/superadmin/assessment-analytics" className={styles.membershipsLink} onClick={() => setMobileNavOpen(false)}>
+            <Activity size={18} />
+            Assessment Analytics
+          </Link>
+          <Link href="/superadmin/leads" className={styles.membershipsLink} onClick={() => setMobileNavOpen(false)}>
+            <Users size={18} />
+            Lead Operations
+          </Link>
+          <Link href="/superadmin/growth" className={styles.membershipsLink} onClick={() => setMobileNavOpen(false)}>
+            <TrendingUp size={18} />
+            Growth Intelligence
+          </Link>
+          <Link href="/superadmin/audit" className={styles.membershipsLink} onClick={() => setMobileNavOpen(false)}>
+            <FileText size={18} />
+            Audit History
+          </Link>
+          <Link href="/superadmin/seo" className={styles.membershipsLink} onClick={() => setMobileNavOpen(false)}>
+            <Search size={18} />
+            SEO Command Centre
+          </Link>
           <button onClick={logout} className={styles.logoutBtn}>
             <LogOut size={20} />
             Sign Out
@@ -621,10 +730,10 @@ export default function SuperadminPage() {
                 <span className={styles.metricCardTitle}>Pending Auth</span>
                 <h3 className={styles.metricCardValue} style={{color: '#d97706'}}>{summary?.pendingVerification || 0}</h3>
               </div>
-              <div className={styles.metricCard} style={{background: 'linear-gradient(135deg, #2563eb, #1e40af)', color: 'white', borderColor: 'transparent'}}>
-                <Users size={80} className={styles.metricIcon} color="rgba(255,255,255,0.2)" />
-                <span className={styles.metricCardTitle} style={{color: '#bfdbfe'}}>Assessments</span>
-                <h3 className={styles.metricCardValue} style={{color: 'white'}}>{summary?.totalAssessments || 0}</h3>
+              <div className={styles.metricCard}>
+                <Users size={80} className={styles.metricIcon} color="#b85d6f" />
+                <span className={styles.metricCardTitle}>Assessments</span>
+                <h3 className={styles.metricCardValue} style={{color: '#b85d6f'}}>{summary?.totalAssessments || 0}</h3>
               </div>
             </div>
           )}
@@ -1148,7 +1257,7 @@ export default function SuperadminPage() {
                   <h3 className={styles.metricCardValue}>{analytics.summary.totalVisitors || 0}</h3>
                 </div>
                 <div className={styles.metricCard}>
-                  <span className={styles.metricCardTitle}>Today's Users</span>
+                  <span className={styles.metricCardTitle}>Today&rsquo;s Users</span>
                   <h3 className={styles.metricCardValue}>{analytics.summary.todayUsers || 0}</h3>
                 </div>
                 <div className={styles.metricCard}>

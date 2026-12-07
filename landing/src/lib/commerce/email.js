@@ -1,5 +1,5 @@
-import nodemailer from "nodemailer";
 import { formatPriceMinorUnits } from "./format.js";
+import { sendTransactionalEmail } from "../email/resend.js";
 
 export async function sendOrderConfirmationEmail({
   toEmail,
@@ -10,33 +10,14 @@ export async function sendOrderConfirmationEmail({
   currency,
   accessUrl,
 }) {
-  if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
-    console.warn("SMTP credentials not configured; skipping commerce confirmation email.");
-    return { sent: false, reason: "smtp_not_configured" };
-  }
-
-  const transporter = nodemailer.createTransport({
-    host: process.env.SMTP_HOST || "smtp.gmail.com",
-    port: Number(process.env.SMTP_PORT || 587),
-    secure: process.env.SMTP_SECURE === "true",
-    auth: {
-      user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASS,
-    },
-  });
-
-  const smtpFrom =
-    process.env.SMTP_FROM ||
-    `"SORA Fertility" <${process.env.SMTP_USER || "no-reply@sorafertility.com"}>`;
-
   const formattedTotal = formatPriceMinorUnits(amountPaise, currency);
 
-  try {
-    await transporter.sendMail({
-      from: smtpFrom,
-      to: toEmail,
-      subject: `Your SORA Order Confirmation (${orderRef})`,
-      html: `
+  return sendTransactionalEmail({
+    to: toEmail,
+    subject: `Your SORA Order Confirmation (${orderRef})`,
+    idempotencyKey: orderRef ? `commerce-order-${orderRef}` : undefined,
+    context: "commerce_order",
+    html: `
         <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; background: #faf7f2; color: #242124;">
           <h2 style="margin-top: 0;">Thank you for your purchase${customerName ? `, ${customerName}` : ""}</h2>
           <p>Your payment has been verified and your digital product is ready.</p>
@@ -55,10 +36,5 @@ export async function sendOrderConfirmationEmail({
           </p>
         </div>
       `,
-    });
-    return { sent: true };
-  } catch (err) {
-    console.error("Failed to send commerce confirmation email:", err.message);
-    return { sent: false, reason: "smtp_send_failed" };
-  }
+  });
 }

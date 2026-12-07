@@ -1,16 +1,10 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-
-// Validate session using the superadmin cookie
-function checkAuth(request) {
-  const cookieHeader = request.headers.get("cookie") || "";
-  return cookieHeader.includes("sora_superadmin=authenticated");
-}
+import { authorizeSuperadminRequest } from "../../../lib/superadminAuth";
 
 export async function GET(request) {
-  if (!checkAuth(request)) {
-    return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
-  }
+  const auth = await authorizeSuperadminRequest(request);
+  if (!auth.ok) return auth.response;
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -29,9 +23,8 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
-  if (!checkAuth(request)) {
-    return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
-  }
+  const auth = await authorizeSuperadminRequest(request, { checkOrigin: true });
+  if (!auth.ok) return auth.response;
 
   try {
     const { 

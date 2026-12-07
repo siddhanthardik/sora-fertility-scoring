@@ -3,24 +3,25 @@
   max-width: 1100px;
   margin: 0 auto;
   font-family: 'Inter', system-ui, sans-serif;
-  color: #0f172a;
+  color: #242124;
 }
 
 .header {
-  text-align: center;
-  margin-bottom: 3rem;
+  text-align: left;
+  margin-bottom: 2.25rem;
 }
 
 .header h1 {
-  font-size: 2.25rem;
-  font-weight: 800;
-  margin: 0 0 0.5rem 0;
-  color: #0f172a;
+  font-family: var(--font-display);
+  font-size: 2.15rem;
+  font-weight: 500;
+  margin: 0 0 0.4rem 0;
+  color: #242124;
 }
 
 .header p {
-  color: #64748b;
-  font-size: 1.1rem;
+  color: #5c5658;
+  font-size: 0.98rem;
   margin: 0;
 }
 
@@ -40,7 +41,7 @@
   background: #ffffff;
   border-radius: 16px;
   padding: 2rem;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e6ddd3;
   display: flex;
   flex-direction: column;
   position: relative;
@@ -53,32 +54,28 @@
 }
 
 .cardPopular {
-  border: 2px solid #3b82f6;
-  box-shadow: 0 8px 16px -4px rgba(59, 130, 246, 0.1);
-  transform: scale(1.02);
+  border: 1.5px solid #d7a6b0;
+  box-shadow: 0 8px 20px -4px rgba(184, 93, 111, 0.08);
 }
 
 .cardPopular:hover {
-  transform: scale(1.02) translateY(-4px);
-  box-shadow: 0 16px 32px -4px rgba(59, 130, 246, 0.15);
+  transform: translateY(-4px);
+  box-shadow: 0 12px 24px -4px rgba(184, 93, 111, 0.12);
 }
 
 .popularBadge {
   position: absolute;
-  top: 0;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  background: linear-gradient(135deg, #3b82f6, #60a5fa);
-  color: white;
-  padding: 0.35rem 1rem;
+  top: 1.75rem;
+  right: 1.75rem;
+  background: #f8ecee;
+  color: #a24b5d;
+  border: 1px solid #ead1d6;
+  padding: 0.25rem 0.7rem;
   border-radius: 9999px;
-  font-size: 0.75rem;
+  font-size: 0.7rem;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  box-shadow: 0 4px 6px -1px rgba(59, 130, 246, 0.2);
 }
 
 .popularBadge svg {
@@ -88,7 +85,7 @@
 .cardTitle {
   font-size: 1.25rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #242124;
   margin: 0;
 }
 
@@ -97,13 +94,14 @@
 }
 
 .price {
-  font-size: 2.5rem;
-  font-weight: 800;
-  color: #0f172a;
+  font-family: var(--font-display);
+  font-size: 2.35rem;
+  font-weight: 500;
+  color: #242124;
 }
 
 .period {
-  color: #64748b;
+  color: #5c5658;
   font-weight: 500;
 }
 
@@ -118,7 +116,7 @@
   display: flex;
   align-items: center;
   margin-bottom: 1rem;
-  color: #475569;
+  color: #5c5658;
   font-size: 0.9rem;
 }
 
@@ -143,36 +141,36 @@
 }
 
 .btnCurrent {
-  background: #f1f5f9;
-  color: #64748b;
+  background: #faf7f2;
+  color: #5c5658;
   cursor: not-allowed;
 }
 
 .btnPrimary {
-  background: #2563eb;
+  background: #b85d6f;
   color: #ffffff;
 }
 
 .btnPrimary:hover:not(:disabled) {
-  background: #1d4ed8;
+  background: #a24b5d;
 }
 
 .btnDark {
-  background: #0f172a;
+  background: #242124;
   color: #ffffff;
 }
 
 .btnDark:hover:not(:disabled) {
-  background: #1e293b;
+  background: #242124;
 }
 
 .btnOutline {
-  background: #eff6ff;
-  color: #2563eb;
+  background: #f8ecee;
+  color: #b85d6f;
 }
 
 .btnOutline:hover:not(:disabled) {
-  background: #dbeafe;
+  background: #f8ecee;
 }
 
 .btn:disabled {

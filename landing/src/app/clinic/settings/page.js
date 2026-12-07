@@ -16,24 +16,26 @@ export default function SettingsPage() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    fetchSettings();
-  }, []);
-
-  const fetchSettings = async () => {
-    try {
-      const res = await fetch("/api/clinic/settings");
-      if (res.ok) {
-        const data = await res.json();
-        if (data.settings) {
-          setSettings({ ...data.settings, password: "" });
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch("/api/clinic/settings");
+        if (active && res.ok) {
+          const data = await res.json();
+          if (data.settings) {
+            setSettings({ ...data.settings, password: "" });
+          }
         }
+      } catch (error) {
+        console.error(error);
+      } finally {
+        if (active) setLoading(false);
       }
-    } catch (error) {
-      console.error(error);
-    } finally {
-      setLoading(false);
-    }
-  };
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleSave = async (e) => {
     e.preventDefault();

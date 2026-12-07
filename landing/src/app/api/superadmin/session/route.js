@@ -4,7 +4,7 @@ import {
   requireSameOrigin,
   requireSuperadmin,
   setSuperadminSession,
-  verifyPassword,
+  verifyCredentials,
 } from "../../../lib/superadminAuth";
 
 export async function GET() {
@@ -20,10 +20,10 @@ export async function POST(request) {
   const originCheck = authorizeSameOrigin(request);
   if (originCheck) return originCheck;
 
-  const { password } = await request.json().catch(() => ({}));
-  if (!verifyPassword(password || "")) {
+  const { email, password } = await request.json().catch(() => ({}));
+  if (!verifyCredentials(email || "", password || "")) {
     return NextResponse.json(
-      { success: false, message: "Invalid superadmin password." },
+      { success: false, message: "Invalid superadmin email or password." },
       { status: 401 }
     );
   }

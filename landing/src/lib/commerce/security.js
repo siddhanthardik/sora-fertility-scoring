@@ -83,3 +83,66 @@ export function verifyRazorpayWebhookSignature({
 
   return timingSafeHexEqual(expected, signature);
 }
+
+export function verifyRazorpaySubscriptionSignature({
+  razorpayPaymentId,
+  razorpaySubscriptionId,
+  razorpaySignature,
+  keySecret,
+}) {
+  if (
+    !keySecret ||
+    keySecret === "rzp_secret_placeholder" ||
+    !razorpayPaymentId ||
+    !razorpaySubscriptionId ||
+    !razorpaySignature
+  ) {
+    return false;
+  }
+
+  const expected = crypto
+    .createHmac("sha256", keySecret)
+    .update(`${razorpayPaymentId}|${razorpaySubscriptionId}`)
+    .digest("hex");
+
+  return timingSafeHexEqual(expected, razorpaySignature);
+}
+
+export function validateRazorpayConfig(env = process.env) {
+  const keyId = String(env.RAZORPAY_KEY_ID || "").trim();
+  const keySecret = String(env.RAZORPAY_KEY_SECRET || "").trim();
+  const publicKeyId = String(env.NEXT_PUBLIC_RAZORPAY_KEY_ID || "").trim();
+  const webhookSecret = String(env.RAZORPAY_WEBHOOK_SECRET || "").trim();
+
+  if (
+    !keyId ||
+    !keySecret ||
+    keyId.includes("placeholder") ||
+    keySecret.includes("placeholder")
+  ) {
+    return {
+      ok: false,
+      mode: "unconfigured",
+      message: "Razorpay credentials are not configured.",
+    };
+  }
+
+  const supaUrl = String(env.NEXT_PUBLIC_SUPABASE_URL || env.SUPABASE_URL || "").toLowerCase();
+  const isStagingDb = supaUrl.includes("ivkxtuoaxbcerrckbwwt");
+  const isLiveKey = keyId.startsWith("rzp_live_") || publicKeyId.startsWith("rzp_live_");
+
+  if (isLiveKey && (isStagingDb || env.NODE_ENV !== "production")) {
+    return {
+      ok: false,
+      mode: "live_blocked",
+      message: "Live Razorpay keys are blocked in staging/development.",
+    };
+  }
+
+  return {
+    ok: true,
+    mode: keyId.startsWith("rzp_test_") ? "test" : "live",
+    hasPublicKey: Boolean(publicKeyId && !publicKeyId.includes("placeholder")),
+    hasWebhookSecret: Boolean(webhookSecret && !webhookSecret.includes("placeholder")),
+  };
+}

@@ -3,6 +3,7 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { Eye, EyeOff } from "lucide-react";
 import styles from "../account.module.css";
 
 function ResetPasswordForm() {
@@ -11,6 +12,8 @@ function ResetPasswordForm() {
 
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -59,7 +62,7 @@ function ResetPasswordForm() {
 
   return (
     <section className={styles.card}>
-      <span className={styles.badge}>Account Recovery</span>
+      <span className={`${styles.badge} ${styles.badgeRose}`}>Account Recovery</span>
       <h1 className={styles.title}>Choose a New Password</h1>
       <p className={styles.subtitle}>
         Enter a new password (minimum 8 characters, including a letter and a number).
@@ -81,30 +84,52 @@ function ResetPasswordForm() {
           <label htmlFor="password" className={styles.label}>
             New Password
           </label>
-          <input
-            id="password"
-            type="password"
-            required
-            autoComplete="new-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className={styles.input}
-          />
+          <div className={styles.passwordWrap}>
+            <input
+              id="password"
+              type={showPassword ? "text" : "password"}
+              required
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className={styles.input}
+              placeholder="Enter new password"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              className={styles.eyeBtn}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+            >
+              {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
+          </div>
         </div>
 
         <div className={styles.formGroup}>
           <label htmlFor="confirmPassword" className={styles.label}>
             Confirm New Password
           </label>
-          <input
-            id="confirmPassword"
-            type="password"
-            required
-            autoComplete="new-password"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            className={styles.input}
-          />
+          <div className={styles.passwordWrap}>
+            <input
+              id="confirmPassword"
+              type={showConfirmPassword ? "text" : "password"}
+              required
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              className={styles.input}
+              placeholder="Re-enter new password"
+            />
+            <button
+              type="button"
+              onClick={() => setShowConfirmPassword((prev) => !prev)}
+              className={styles.eyeBtn}
+              aria-label={showConfirmPassword ? "Hide password" : "Show password"}
+            >
+              {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
+          </div>
         </div>
 
         <button type="submit" disabled={loading} className={styles.submitBtn}>
@@ -112,7 +137,7 @@ function ResetPasswordForm() {
         </button>
       </form>
 
-      <div className={styles.footerLinks}>
+      <div className={`${styles.footerLinks} ${styles.footerLinksCentered}`}>
         <Link href="/my-account/login" className={styles.link}>
           Go to Sign In
         </Link>

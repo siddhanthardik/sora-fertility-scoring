@@ -3,6 +3,7 @@ import Razorpay from "razorpay";
 import { cookies } from "next/headers";
 import { supabaseAdmin } from "@/app/lib/supabaseClient";
 import { getPackage } from "@/app/lib/settingsRegistry";
+import { getVerifiedClinicId } from "@/lib/clinic-session";
 
 const razorpay = new Razorpay({
   key_id: process.env.RAZORPAY_KEY_ID || "rzp_test_placeholder",
@@ -12,7 +13,7 @@ const razorpay = new Razorpay({
 export async function POST(request) {
   try {
     const cookieStore = await cookies();
-    const clinicId = cookieStore.get("sora_clinic_session")?.value;
+    const clinicId = await getVerifiedClinicId(cookieStore);
 
     if (!clinicId) return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
 

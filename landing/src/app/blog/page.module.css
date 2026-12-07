@@ -2,59 +2,65 @@
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background-color: #fafafa;
-  font-family: system-ui, -apple-system, sans-serif;
+  background-color: var(--color-ivory, #faf7f2);
+  font-family: var(--font-sans);
 }
 
 .blogHero {
-  background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
-  color: white;
-  padding: 80px 20px;
-  text-align: center;
+  background: var(--color-ivory, #faf7f2);
+  color: var(--color-charcoal, #242124);
+  padding: 56px 24px 32px;
+  border-bottom: 1px solid var(--color-border, #e6ddd3);
+  text-align: left;
+  max-width: 1200px;
+  width: 100%;
+  margin: 0 auto;
 }
 
 .heroTitle {
-  font-size: 48px;
-  font-family: Georgia, serif;
-  margin: 0 0 16px 0;
-  color: #f8fafc;
+  font-size: clamp(2rem, 4vw, 2.75rem);
+  font-family: var(--font-display);
+  margin: 0 0 12px 0;
+  color: var(--color-charcoal, #242124);
 }
 
 .heroDesc {
-  font-size: 20px;
-  color: #cbd5e1;
-  max-width: 600px;
-  margin: 0 auto;
+  font-size: 1.05rem;
+  color: var(--color-charcoal-muted, #5c5658);
+  max-width: 640px;
+  margin: 0;
   line-height: 1.6;
 }
 
 .categoryPills {
   display: flex;
-  justify-content: center;
-  gap: 12px;
-  margin-top: 32px;
+  justify-content: flex-start;
+  gap: 16px;
+  margin-top: 24px;
   flex-wrap: wrap;
 }
 
 .pill {
-  padding: 8px 16px;
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.1);
-  color: white;
-  font-size: 14px;
-  font-weight: 600;
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  padding: 8px 4px;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-charcoal-muted, #5c5658);
+  font-size: 0.92rem;
+  font-weight: 500;
+  border: none;
+  border-bottom: 2px solid transparent;
   cursor: pointer;
   transition: all 0.2s;
 }
 
 .pill:hover {
-  background: rgba(255, 255, 255, 0.2);
+  color: var(--color-charcoal, #242124);
 }
 
 .pillActive {
-  background: #ff2a5f;
-  border-color: #ff2a5f;
+  color: var(--color-rose, #b85d6f);
+  border-bottom-color: var(--color-rose, #b85d6f);
+  font-weight: 600;
 }
 
 .contentWrapper {
@@ -185,7 +191,7 @@
 .readMore {
   font-size: 15px;
   font-weight: 600;
-  color: #2563eb;
+  color: #b85d6f;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -224,7 +230,7 @@
 }
 
 .newsletterBtn {
-  background: #2563eb;
+  background: #b85d6f;
   color: white;
   border: none;
   padding: 12px 24px;
@@ -397,7 +403,7 @@
 }
 
 .ctaBannerBtn {
-  background: #e11d48;
+  background: #b85d6f;
   color: white;
   padding: 12px 24px;
   border-radius: 12px;
@@ -417,7 +423,7 @@
 }
 
 .subscribeBtn {
-  background: #e11d48;
+  background: #b85d6f;
   color: white;
   padding: 12px;
   border-radius: 8px;
@@ -480,4 +486,45 @@
   line-height: 1.6;
   margin: 0;
   white-space: pre-wrap;
+}
+
+.articleLayout {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 36px;
+  align-items: start;
+}
+
+@media (min-width: 960px) {
+  .articleLayout {
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 48px;
+  }
+}
+
+.articleMain {
+  min-width: 0;
+}
+
+.articleSidebar {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+@media (min-width: 960px) {
+  .articleSidebar {
+    width: 320px;
+    position: sticky;
+    top: 100px;
+  }
+}
+
+.blogContent p,
+.blogContent h1,
+.blogContent h2,
+.blogContent h3,
+.blogContent li {
+  text-align: left !important;
 }

@@ -94,7 +94,7 @@ export function createMemoryCommerceStore(initial = {}) {
       return created;
     },
 
-    async grantEntitlement({ orderId, productId, customerEmail, accessType = "one_time" }) {
+    async grantEntitlement({ orderId, productId, customerEmail, userId = null, accessType = "one_time" }) {
       for (const e of entitlements.values()) {
         if (e.order_id === orderId && e.product_id === productId) {
           return { ...e };
@@ -103,7 +103,7 @@ export function createMemoryCommerceStore(initial = {}) {
       const now = new Date().toISOString();
       const created = {
         id: crypto.randomUUID(),
-        user_id: null,
+        user_id: userId || null,
         customer_email: customerEmail,
         order_id: orderId,
         product_id: productId,
@@ -281,7 +281,7 @@ export function createSupabaseCommerceStore() {
       return data;
     },
 
-    async grantEntitlement({ orderId, productId, customerEmail, accessType = "one_time" }) {
+    async grantEntitlement({ orderId, productId, customerEmail, userId = null, accessType = "one_time" }) {
       const { data: existing } = await supabaseAdmin
         .from("consumer_entitlements")
         .select("*")
@@ -294,6 +294,7 @@ export function createSupabaseCommerceStore() {
         .from("consumer_entitlements")
         .insert([
           {
+            user_id: userId || null,
             order_id: orderId,
             product_id: productId,
             customer_email: customerEmail,

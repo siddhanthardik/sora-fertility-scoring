@@ -15,39 +15,42 @@ export default function ClinicDashboardPage() {
   const itemsPerPage = 10;
 
   useEffect(() => {
-    fetchData();
-  }, []);
+    let active = true;
+    (async () => {
+      try {
+        const [leadsRes, settingsRes] = await Promise.all([
+          fetch("/api/clinic/leads"),
+          fetch("/api/clinic/settings")
+        ]);
+        if (!active) return;
 
-  const fetchData = async () => {
-    try {
-      const [leadsRes, settingsRes] = await Promise.all([
-        fetch("/api/clinic/leads"),
-        fetch("/api/clinic/settings")
-      ]);
-
-      if (leadsRes.ok) {
-        const data = await leadsRes.json();
-        setLeads(data.leads || []);
-      }
-
-      if (settingsRes.ok) {
-        const data = await settingsRes.json();
-        let fullName = data.settings?.owner_name || data.settings?.name || "";
-        if (fullName) {
-          const parts = fullName.trim().split(" ");
-          let displayName = parts[0];
-          if ((displayName.toLowerCase() === "dr." || displayName.toLowerCase() === "dr") && parts.length > 1) {
-            displayName = `${parts[0]} ${parts[1]}`;
-          }
-          setFirstName(displayName);
+        if (leadsRes.ok) {
+          const data = await leadsRes.json();
+          setLeads(data.leads || []);
         }
+
+        if (settingsRes.ok) {
+          const data = await settingsRes.json();
+          const fullName = data.settings?.owner_name || data.settings?.name || "";
+          if (fullName) {
+            const parts = fullName.trim().split(" ");
+            let displayName = parts[0];
+            if ((displayName.toLowerCase() === "dr." || displayName.toLowerCase() === "dr") && parts.length > 1) {
+              displayName = `${parts[0]} ${parts[1]}`;
+            }
+            setFirstName(displayName);
+          }
+        }
+      } catch (err) {
+        console.error(err);
+      } finally {
+        if (active) setLoading(false);
       }
-    } catch (error) {
-      console.error(error);
-    } finally {
-      setLoading(false);
-    }
-  };
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const updateStatus = async (assessmentId, status) => {
     try {

@@ -3,7 +3,7 @@
   max-width: 800px;
   margin: 0 auto;
   font-family: 'Inter', system-ui, sans-serif;
-  color: #0f172a;
+  color: #242124;
 }
 
 .header {
@@ -11,13 +11,14 @@
 }
 
 .header h1 {
-  font-size: 1.75rem;
-  font-weight: 700;
+  font-family: var(--font-display);
+  font-size: 2rem;
+  font-weight: 500;
   margin: 0 0 0.25rem 0;
 }
 
 .header p {
-  color: #64748b;
+  color: #5c5658;
   margin: 0;
   font-size: 0.95rem;
 }
@@ -25,7 +26,7 @@
 .card {
   background: #ffffff;
   border-radius: 16px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e6ddd3;
   box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
   overflow: hidden;
 }
@@ -47,15 +48,15 @@
   font-weight: 700;
   display: flex;
   align-items: center;
-  color: #0f172a;
+  color: #242124;
   margin: 0 0 1.25rem 0;
   padding-bottom: 0.75rem;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid #e6ddd3;
 }
 
 .sectionTitle svg {
   margin-right: 0.5rem;
-  color: #64748b;
+  color: #5c5658;
 }
 
 .formGrid {
@@ -78,36 +79,36 @@
 .label {
   font-size: 0.875rem;
   font-weight: 600;
-  color: #334155;
+  color: #242124;
   margin-bottom: 0.5rem;
 }
 
 .hint {
   font-size: 0.75rem;
-  color: #94a3b8;
+  color: #7d7678;
   margin-top: 0.35rem;
 }
 
 .input {
   width: 100%;
   padding: 0.6rem 0.75rem;
-  border: 1px solid #cbd5e1;
+  border: 1px solid #cfc3b6;
   border-radius: 8px;
   font-size: 0.9rem;
-  color: #0f172a;
+  color: #242124;
   transition: all 0.2s ease;
   box-sizing: border-box;
 }
 
 .input:focus {
   outline: none;
-  border-color: #3b82f6;
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+  border-color: #b85d6f;
+  box-shadow: 0 0 0 3px rgba(184, 93, 111, 0.1);
 }
 
 .input:disabled {
-  background-color: #f8fafc;
-  color: #64748b;
+  background-color: #faf7f2;
+  color: #5c5658;
   cursor: not-allowed;
 }
 
@@ -115,7 +116,7 @@
   display: flex;
   justify-content: flex-end;
   padding-top: 1rem;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid #e6ddd3;
   margin-top: 2rem;
 }
 
@@ -123,7 +124,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: #2563eb;
+  background: #b85d6f;
   color: white;
   padding: 0.75rem 1.5rem;
   border-radius: 8px;
@@ -135,7 +136,7 @@
 }
 
 .saveBtn:hover:not(:disabled) {
-  background: #1d4ed8;
+  background: #a24b5d;
 }
 
 .saveBtn:disabled {

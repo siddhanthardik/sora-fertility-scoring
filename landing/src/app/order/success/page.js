@@ -147,8 +147,33 @@ function OrderSuccessContent() {
             ) : (
               <div className={styles.errorBanner} style={{ marginTop: "20px" }}>
                 Active entitlement is not available for this order status.
+                {state.order.status === "pending" && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await fetch("/api/commerce/reconcile", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ orderRef: state.order.orderRef }),
+                      });
+                      window.location.reload();
+                    }}
+                    style={{ marginLeft: "12px", padding: "6px 12px", borderRadius: "8px", border: "1px solid #3C1628", background: "#fff", cursor: "pointer", fontWeight: 600 }}
+                  >
+                    Refresh Payment Status
+                  </button>
+                )}
               </div>
             )}
+
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", marginTop: "20px" }}>
+              <Link href="/my-journey/library" className={styles.backLink}>
+                Open in My Library
+              </Link>
+              <Link href="/products" className={styles.backLink}>
+                Browse More Guides
+              </Link>
+            </div>
           </div>
         )}
       </div>

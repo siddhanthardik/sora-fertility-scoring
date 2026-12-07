@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useSyncExternalStore } from 'react';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip,
   PieChart, Pie, Cell, AreaChart, Area
@@ -21,14 +21,14 @@ const PAGE_STYLE = {
   padding: '0'
 };
 
+const emptySubscribe = () => () => {};
+
 const Header = ({ pageNum, title, reportSettings, totalPages = 5 }) => {
-  const [baseUrl, setBaseUrl] = useState('');
-  
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      setBaseUrl(window.location.origin);
-    }
-  }, []);
+  const baseUrl = useSyncExternalStore(
+    emptySubscribe,
+    () => window.location.origin,
+    () => ''
+  );
 
   const isWhiteLabel = reportSettings?.whiteLabel;
   // Use absolute URL to guarantee html2canvas can fetch the image without CORS/relative path issues
@@ -41,7 +41,7 @@ const Header = ({ pageNum, title, reportSettings, totalPages = 5 }) => {
         {logoUrl ? (
           <img src={logoUrl} alt={clinicName} style={{ height: '80px', objectFit: 'contain' }} crossOrigin="anonymous" />
         ) : (
-          <h1 style={{ fontSize: '30px', fontFamily: 'Georgia, serif', color: '#191c1e', fontWeight: 'bold', margin: 0 }}>{clinicName}</h1>
+          <div style={{ fontSize: '30px', fontFamily: 'Georgia, serif', color: '#191c1e', fontWeight: 'bold', margin: 0 }}>{clinicName}</div>
         )}
       </div>
       <div style={{ textAlign: 'right' }}>
@@ -418,7 +418,7 @@ export default function PremiumReportTemplate({ results, formData, leadName, rep
               <BookOpen style={{ width: '32px', height: '32px', color: '#fca5a5', flexShrink: 0 }} />
               <div>
                 <h4 style={{ fontSize: '18px', fontWeight: 'bold', color: '#fca5a5', margin: '0 0 8px 0' }}>The Menstrual Cycle & Ovulation</h4>
-                <p style={{ fontSize: '14px', margin: 0, lineHeight: '1.6', color: '#f1f5f9' }}>A typical cycle lasts 28 days, though 21-35 days is considered normal. Ovulation usually occurs around day 14. An egg survives for only 12-24 hours after release, making the "fertile window" (the 5 days before and the day of ovulation) critical for conception.</p>
+                <p style={{ fontSize: '14px', margin: 0, lineHeight: '1.6', color: '#f1f5f9' }}>A typical cycle lasts 28 days, though 21-35 days is considered normal. Ovulation usually occurs around day 14. An egg survives for only 12-24 hours after release, making the &ldquo;fertile window&rdquo; (the 5 days before and the day of ovulation) critical for conception.</p>
               </div>
             </div>
 
@@ -513,7 +513,7 @@ export default function PremiumReportTemplate({ results, formData, leadName, rep
             </div>
             <div style={{ backgroundColor: '#ffffff', padding: '24px', borderRadius: '16px', border: '1px solid #e2e8f0', boxShadow: '0 4px 12px rgba(0,0,0,0.02)' }}>
               <h4 style={{ fontWeight: 'bold', color: '#ff2a5f', margin: 0, fontSize: '16px' }}>Ovarian Reserve</h4>
-              <p style={{ fontSize: '15px', color: '#475569', margin: '8px 0 0 0', lineHeight: '1.6' }}>A term used to describe the reproductive potential left in a woman's two ovaries based on the number and quality of remaining eggs.</p>
+              <p style={{ fontSize: '15px', color: '#475569', margin: '8px 0 0 0', lineHeight: '1.6' }}>A term used to describe the reproductive potential left in a woman&rsquo;s two ovaries based on the number and quality of remaining eggs.</p>
             </div>
           </div>
         </div>

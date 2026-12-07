@@ -19,9 +19,10 @@ export async function generateMetadata({ params }) {
   if (!product) {
     return { title: "Product Not Found | SORA Fertility" };
   }
+  const meta = product.metadata && typeof product.metadata === "object" ? product.metadata : {};
   return {
-    title: `${product.title} | SORA Fertility`,
-    description: product.short_description,
+    title: meta.seo_title || `${product.title} | SORA Fertility`,
+    description: meta.seo_description || product.short_description,
   };
 }
 
@@ -33,9 +34,11 @@ export default async function ProductDetailPage({ params }) {
     notFound();
   }
 
+  const meta = product.metadata && typeof product.metadata === "object" ? product.metadata : {};
   const receiveList = Array.isArray(product.what_you_receive)
     ? product.what_you_receive
     : [];
+  const benefitsList = Array.isArray(meta.benefits) ? meta.benefits : [];
 
   return (
     <div className={styles.container}>
@@ -70,8 +73,18 @@ export default async function ProductDetailPage({ params }) {
             </div>
 
             <h1 className={styles.detailTitle}>{product.title}</h1>
+            {meta.subtitle && (
+              <p className={styles.detailDesc} style={{ marginTop: "-6px", opacity: 0.85 }}>
+                {meta.subtitle}
+              </p>
+            )}
             <p className={styles.detailPrice}>
               {formatPriceMinorUnits(product.price_paise, product.currency)}
+              {Number.isInteger(meta.compare_at_paise) && meta.compare_at_paise > product.price_paise && (
+                <span style={{ marginLeft: "10px", fontSize: "0.95rem", textDecoration: "line-through", opacity: 0.55 }}>
+                  {formatPriceMinorUnits(meta.compare_at_paise, product.currency)}
+                </span>
+              )}
             </p>
 
             <p className={styles.detailDesc}>{product.description}</p>
@@ -85,6 +98,24 @@ export default async function ProductDetailPage({ params }) {
                   ))}
                 </ul>
               </>
+            )}
+
+            {benefitsList.length > 0 && (
+              <>
+                <h2 className={styles.sectionHeading}>Key benefits</h2>
+                <ul className={styles.receiveList}>
+                  {benefitsList.map((item, idx) => (
+                    <li key={idx}>{item}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+
+            {meta.preview_content && (
+              <div className={styles.disclaimerBox} style={{ marginBottom: "18px" }}>
+                <strong>Inside Preview:</strong>
+                <p style={{ margin: "6px 0 0", whiteSpace: "pre-line" }}>{meta.preview_content}</p>
+              </div>
             )}
 
             {product.intended_audience && (
@@ -102,7 +133,18 @@ export default async function ProductDetailPage({ params }) {
             </Link>
 
             <div className={styles.disclaimerBox} style={{ marginTop: "24px" }}>
-              <strong>Educational Disclaimer:</strong> This digital resource is for informational awareness and personal organization only. It does not replace a consultation with a qualified reproductive-health clinician.
+              <strong>Frequently Asked Questions</strong>
+              <ul style={{ margin: "10px 0 0", paddingLeft: "18px", lineHeight: 1.55 }}>
+                <li>
+                  <strong>How do I receive this guide?</strong> After verified Razorpay payment, you receive an instant download link and permanent access inside your SORA account&apos;s <em>My Library</em>.
+                </li>
+                <li>
+                  <strong>Is this a recurring subscription?</strong> No. Digital guides are a one-time INR purchase, separate from SORA+ memberships.
+                </li>
+                <li>
+                  <strong>Medical scope:</strong> This digital resource is for informational awareness and personal organization only and does not replace a consultation with a qualified reproductive-health clinician.
+                </li>
+              </ul>
             </div>
           </div>
         </div>

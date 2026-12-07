@@ -2,6 +2,7 @@ import "server-only";
 
 import crypto from "crypto";
 import { cookies } from "next/headers";
+import { NextResponse } from "next/server";
 
 const COOKIE_NAME = "sora_superadmin";
 const SESSION_AGE_SECONDS = 60 * 60 * 8;
@@ -12,6 +13,30 @@ export async function requireSuperadmin() {
   if (!isValidSessionToken(token)) {
     throw new Error("Unauthorized");
   }
+}
+
+export async function authorizeSuperadminRequest(request, { checkOrigin = false } = {}) {
+  try {
+    await requireSuperadmin();
+  } catch {
+    return {
+      ok: false,
+      response: NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 }),
+    };
+  }
+
+  if (checkOrigin) {
+    try {
+      requireSameOrigin(request);
+    } catch {
+      return {
+        ok: false,
+        response: NextResponse.json({ success: false, message: "Invalid request origin." }, { status: 403 }),
+      };
+    }
+  }
+
+  return { ok: true };
 }
 
 export function requireSameOrigin(request) {
@@ -61,7 +86,19 @@ export async function clearSuperadminSession() {
 export function verifyPassword(password) {
   const configured = (process.env.SORA_SUPERADMIN_PASSWORD || "").trim();
   if (!configured) return false;
-  return timingSafeEqual(password.trim(), configured);
+  return timingSafeEqual(String(password || "").trim(), configured);
+}
+
+export function verifyEmail(email) {
+  const configuredEmail = (process.env.SORA_SUPERADMIN_EMAIL || "").trim().toLowerCase();
+  if (!configuredEmail) return true;
+  const candidate = String(email || "").trim().toLowerCase();
+  if (!candidate) return false;
+  return timingSafeEqual(candidate, configuredEmail);
+}
+
+export function verifyCredentials(email, password) {
+  return verifyEmail(email) && verifyPassword(password);
 }
 
 function createSessionToken() {

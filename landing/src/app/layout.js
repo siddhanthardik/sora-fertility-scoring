@@ -2,6 +2,7 @@ import "./globals.css";
 import MarketingScripts from "./components/MarketingScripts";
 
 export const metadata = {
+  metadataBase: new URL("https://www.sorafertility.com"),
   title: "SORA Fertility | Your Reproductive-Health Companion",
   description:
     "Understand your reproductive health, explore free fertility planning tools, and keep your personal fertility journey organised in one place.",
@@ -11,7 +12,15 @@ export const metadata = {
     title: "SORA Fertility | Your Reproductive-Health Companion",
     description:
       "Free fertility planning tools, PCOS and fertility awareness assessments, and reproductive-health education.",
+    url: "https://www.sorafertility.com",
+    siteName: "SORA Fertility",
     type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "SORA Fertility | Your Reproductive-Health Companion",
+    description:
+      "Free fertility planning tools, PCOS and fertility awareness assessments, and reproductive-health education.",
   },
 };
 

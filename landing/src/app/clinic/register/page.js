@@ -337,32 +337,34 @@ export default function ClinicRegisterPage() {
         )}
 
         <form onSubmit={handleSubmit}>
-          <div className={styles.formGroup}>
-            <label htmlFor="doctorName">Doctor's Name</label>
-            <input
-              type="text"
-              id="doctorName"
-              name="doctorName"
-              className={styles.input}
-              placeholder="e.g. Dr. Jane Smith"
-              value={formData.doctorName}
-              onChange={handleChange}
-              required
-            />
-          </div>
+          <div className={styles.formRowTwo}>
+            <div className={styles.formGroup}>
+              <label htmlFor="doctorName">Doctor&apos;s Name</label>
+              <input
+                type="text"
+                id="doctorName"
+                name="doctorName"
+                className={styles.input}
+                placeholder="e.g. Dr. Jane Smith"
+                value={formData.doctorName}
+                onChange={handleChange}
+                required
+              />
+            </div>
 
-          <div className={styles.formGroup}>
-            <label htmlFor="clinicName">Clinic Name</label>
-            <input
-              type="text"
-              id="clinicName"
-              name="clinicName"
-              className={styles.input}
-              placeholder="e.g. SORA Fertility Center"
-              value={formData.clinicName}
-              onChange={handleChange}
-              required
-            />
+            <div className={styles.formGroup}>
+              <label htmlFor="clinicName">Clinic Name</label>
+              <input
+                type="text"
+                id="clinicName"
+                name="clinicName"
+                className={styles.input}
+                placeholder="e.g. SORA Fertility Center"
+                value={formData.clinicName}
+                onChange={handleChange}
+                required
+              />
+            </div>
           </div>
 
           <div className={styles.formGroup}>
@@ -394,31 +396,33 @@ export default function ClinicRegisterPage() {
             </div>
           </div>
 
-          <div className={styles.formGroup}>
-            <label htmlFor="website">Clinic Website</label>
-            <input
-              type="url"
-              id="website"
-              name="website"
-              className={styles.input}
-              placeholder="https://example.com"
-              value={formData.website}
-              onChange={handleChange}
-            />
-          </div>
+          <div className={styles.formRowTwo}>
+            <div className={styles.formGroup}>
+              <label htmlFor="website">Clinic Website</label>
+              <input
+                type="url"
+                id="website"
+                name="website"
+                className={styles.input}
+                placeholder="https://example.com"
+                value={formData.website}
+                onChange={handleChange}
+              />
+            </div>
 
-          <div className={styles.formGroup}>
-            <label htmlFor="city">City</label>
-            <input
-              type="text"
-              id="city"
-              name="city"
-              className={styles.input}
-              placeholder="e.g. New York"
-              value={formData.city}
-              onChange={handleChange}
-              required
-            />
+            <div className={styles.formGroup}>
+              <label htmlFor="city">City</label>
+              <input
+                type="text"
+                id="city"
+                name="city"
+                className={styles.input}
+                placeholder="e.g. New York"
+                value={formData.city}
+                onChange={handleChange}
+                required
+              />
+            </div>
           </div>
 
           <div className={styles.formGroup}>
@@ -443,7 +447,7 @@ export default function ClinicRegisterPage() {
                 id="password"
                 name="password"
                 className={styles.input}
-                placeholder="••••••••"
+                placeholder="Minimum 8 characters"
                 value={formData.password}
                 onChange={handleChange}
                 required
@@ -458,6 +462,9 @@ export default function ClinicRegisterPage() {
                 {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
               </button>
             </div>
+            <p style={{ margin: "6px 0 0", fontSize: "0.78rem", color: "#7c7577" }}>
+              Must be at least 8 characters long.
+            </p>
           </div>
 
           <button 

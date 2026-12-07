@@ -6,6 +6,7 @@ import styles from "../journey.module.css";
 
 export default function AppointmentsPage() {
   const [appointments, setAppointments] = useState([]);
+  const [filter, setFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -88,81 +89,108 @@ export default function AppointmentsPage() {
     await loadAppointments();
   };
 
+  const filteredAppointments = appointments.filter((a) =>
+    filter === "all" ? true : a.status === filter
+  );
+
   return (
     <div>
       <header className={styles.pageHeader}>
-        <h1 className={styles.pageTitle}>Appointment Records</h1>
+        <h1 className={styles.pageTitle}>Appointments</h1>
         <p className={styles.pageSubtitle}>
-          Keep track of specialist consultations, locations or video links, and personal discussion notes.
+          Organise upcoming clinic visits, tele-consults, and preparation questions in one place.
         </p>
       </header>
 
-      <section className={styles.card}>
-        <h2 className={styles.cardTitle}>Add Appointment</h2>
-        {error && <div className={styles.errorBanner} role="alert">{error}</div>}
-        <form onSubmit={handleCreate}>
-          <div className={styles.formRow}>
-            <div>
+      <div className={styles.twoColSplit}>
+        <section className={styles.card}>
+          <div className={styles.cardTitle} style={{ flexWrap: "wrap" }}>
+            <span>Upcoming &amp; Past Appointments</span>
+            <div style={{ display: "inline-flex", background: "#faf7f2", border: "1px solid #e6ddd3", borderRadius: "8px", padding: "3px", gap: "2px" }}>
+              {["all", "upcoming", "completed"].map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setFilter(tab)}
+                  style={{
+                    border: "none",
+                    borderRadius: "6px",
+                    padding: "5px 10px",
+                    fontSize: "0.78rem",
+                    fontWeight: filter === tab ? 600 : 500,
+                    background: filter === tab ? "#ffffff" : "transparent",
+                    color: filter === tab ? "#242124" : "#5c5658",
+                    cursor: "pointer",
+                    textTransform: "capitalize",
+                  }}
+                >
+                  {tab}
+                </button>
+              ))}
+            </div>
+          </div>
+          {loading ? (
+            <p className={styles.emptyText}>Loading appointments...</p>
+          ) : filteredAppointments.length === 0 ? (
+            <p className={styles.emptyText}>No appointments recorded yet.</p>
+          ) : (
+            filteredAppointments.map((a) => (
+              <div key={a.id} className={styles.listItem}>
+                <div>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                    <strong>{a.doctor_or_clinic}</strong>
+                    <span style={{ fontSize: "0.74rem", fontWeight: 600, padding: "2px 8px", borderRadius: "9999px", background: a.status === "upcoming" ? "#f8ecee" : "#edf2ee", color: a.status === "upcoming" ? "#b85d6f" : "#395745", textTransform: "capitalize" }}>
+                      {a.status}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: "0.84rem", color: "#5c5658", marginTop: "4px" }}>
+                    {new Date(a.appointment_at).toLocaleString()}
+                    {a.location_or_link ? ` • ${a.location_or_link}` : ""}
+                  </div>
+                  {a.notes && <div style={{ fontSize: "0.86rem", marginTop: "4px" }}>{a.notes}</div>}
+                </div>
+                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                  {a.status === "upcoming" && (
+                    <button type="button" onClick={() => updateStatus(a.id, "completed")} className={styles.btnSecondary}>
+                      Mark Completed
+                    </button>
+                  )}
+                  <button type="button" onClick={() => handleDelete(a.id)} className={styles.btnDanger} aria-label="Delete appointment">
+                    <Trash2 size={14} aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </section>
+
+        <section className={styles.card}>
+          <h2 className={styles.cardTitle}>Add Appointment</h2>
+          {error && <div className={styles.errorBanner} role="alert">{error}</div>}
+          <form onSubmit={handleCreate}>
+            <div style={{ marginBottom: "14px" }}>
               <label htmlFor="apptAt" className={styles.label}>Date &amp; Time *</label>
               <input id="apptAt" type="datetime-local" required value={appointmentAt} onChange={(e) => setAppointmentAt(e.target.value)} className={styles.input} />
             </div>
-            <div>
-              <label htmlFor="doctorClinic" className={styles.label}>Doctor or Clinic Name *</label>
-              <input id="doctorClinic" type="text" required value={doctorOrClinic} onChange={(e) => setDoctorOrClinic(e.target.value)} className={styles.input} placeholder="e.g. Dr. Mehta — Fertility Clinic" />
+            <div style={{ marginBottom: "14px" }}>
+              <label htmlFor="doctorClinic" className={styles.label}>Clinician or Clinic *</label>
+              <input id="doctorClinic" type="text" required value={doctorOrClinic} onChange={(e) => setDoctorOrClinic(e.target.value)} className={styles.input} placeholder="e.g., Dr. Elena Vance · Follow-up" />
             </div>
-          </div>
-
-          <div className={styles.formRow}>
-            <div>
+            <div style={{ marginBottom: "14px" }}>
               <label htmlFor="locationLink" className={styles.label}>Location or Video Link</label>
-              <input id="locationLink" type="text" value={locationOrLink} onChange={(e) => setLocationOrLink(e.target.value)} className={styles.input} placeholder="Clinic address or meeting URL" />
+              <input id="locationLink" type="text" value={locationOrLink} onChange={(e) => setLocationOrLink(e.target.value)} className={styles.input} placeholder="e.g., Video Consult or Clinic Suite 400" />
             </div>
-            <div>
-              <label htmlFor="apptNotes" className={styles.label}>Discussion Notes</label>
-              <input id="apptNotes" type="text" value={notes} onChange={(e) => setNotes(e.target.value)} className={styles.input} placeholder="Questions to ask" />
+            <div style={{ marginBottom: "16px" }}>
+              <label htmlFor="apptNotes" className={styles.label}>Questions &amp; Notes</label>
+              <textarea id="apptNotes" value={notes} onChange={(e) => setNotes(e.target.value)} className={styles.textarea} style={{ minHeight: "84px" }} placeholder="Preparation questions, lab results to review..." />
             </div>
-          </div>
 
-          <button type="submit" disabled={saving} className={styles.btnPrimary}>
-            {saving ? "Saving..." : "Save Appointment"}
-          </button>
-        </form>
-      </section>
-
-      <section className={styles.card}>
-        <h2 className={styles.cardTitle}>Your Appointments</h2>
-        {loading ? (
-          <p className={styles.emptyText}>Loading appointments...</p>
-        ) : appointments.length === 0 ? (
-          <p className={styles.emptyText}>No appointments recorded yet.</p>
-        ) : (
-          appointments.map((a) => (
-            <div key={a.id} className={styles.listItem}>
-              <div>
-                <strong>{a.doctor_or_clinic}</strong>{" "}
-                <span style={{ fontSize: "0.78rem", padding: "2px 8px", borderRadius: "9999px", background: a.status === "upcoming" ? "#edf2ee" : "#f4efe8" }}>
-                  {a.status}
-                </span>
-                <div style={{ fontSize: "0.84rem", color: "#5c5658", marginTop: "4px" }}>
-                  {new Date(a.appointment_at).toLocaleString()}
-                  {a.location_or_link ? ` • ${a.location_or_link}` : ""}
-                </div>
-                {a.notes && <div style={{ fontSize: "0.86rem", marginTop: "4px" }}>{a.notes}</div>}
-              </div>
-              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                {a.status === "upcoming" && (
-                  <button type="button" onClick={() => updateStatus(a.id, "completed")} className={styles.btnSecondary}>
-                    Mark Completed
-                  </button>
-                )}
-                <button type="button" onClick={() => handleDelete(a.id)} className={styles.btnDanger}>
-                  <Trash2 size={14} aria-hidden="true" /> Delete
-                </button>
-              </div>
-            </div>
-          ))
-        )}
-      </section>
+            <button type="submit" disabled={saving} className={styles.btnPrimary} style={{ width: "100%", justifyContent: "center" }}>
+              {saving ? "Saving..." : "Save Appointment"}
+            </button>
+          </form>
+        </section>
+      </div>
     </div>
   );
 }

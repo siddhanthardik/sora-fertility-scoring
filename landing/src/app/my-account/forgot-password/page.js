@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import styles from "../account.module.css";
 
 export default function ConsumerForgotPasswordPage() {
@@ -36,7 +37,7 @@ export default function ConsumerForgotPasswordPage() {
 
   return (
     <section className={styles.card}>
-      <span className={styles.badge}>Account Recovery</span>
+      <span className={`${styles.badge} ${styles.badgeRose}`}>Account Recovery</span>
       <h1 className={styles.title}>Reset Your Password</h1>
       <p className={styles.subtitle}>
         Enter the email address associated with your SORA account to receive a password reset link.
@@ -75,9 +76,10 @@ export default function ConsumerForgotPasswordPage() {
         </button>
       </form>
 
-      <div className={styles.footerLinks}>
-        <Link href="/my-account/login" className={styles.link}>
-          Back to Sign In
+      <div className={`${styles.footerLinks} ${styles.footerLinksCentered}`}>
+        <Link href="/my-account/login" className={styles.backLink}>
+          <ArrowLeft size={15} aria-hidden="true" />
+          <span>Back to Sign In</span>
         </Link>
       </div>
     </section>

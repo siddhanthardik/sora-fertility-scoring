@@ -23,12 +23,11 @@ export async function generateEggFreezingPDF(results, options = {}) {
       }
 
       const colors = {
-        primary: '#E83E8C', // SORA Pink
-        secondary: '#0f172a', // Dark slate
-        background: '#FFF0F5', // Light pink
+        primary: '#b85d6f',
+        secondary: '#242124',
+        background: '#faf7f2',
         textDark: '#333333',
-        textLight: '#666666',
-        highlight: '#fff1f2'
+        textLight: '#5c5658',
       };
 
       const renderFooter = (pageNumber) => {
@@ -44,160 +43,145 @@ export async function generateEggFreezingPDF(results, options = {}) {
       };
 
       // -------------------------------------------------------------
-      // PAGE 1: Planning Snapshot & Timeline
+      // PAGE 1: Educational Planning Summary & Process Overview
       // -------------------------------------------------------------
-      doc.rect(0, 0, doc.page.width, 140).fill(colors.background);
+      doc.rect(0, 0, doc.page.width, 130).fill(colors.background);
       if (clinicName === "SORA Fertility Network") {
         try {
           const soraLogoBuffer = await fetchImageBuffer("https://sora-fertility-scoring.vercel.app/sora-logo.png");
           if (soraLogoBuffer) {
             doc.image(soraLogoBuffer, (doc.page.width - 160) / 2, 20, { width: 160 });
           } else {
-            doc.fillColor(colors.primary).fontSize(28).text(clinicName, 50, 40, { align: 'center', width: doc.page.width - 100 });
+            doc.fillColor(colors.primary).fontSize(26).text(clinicName, 50, 36, { align: 'center', width: doc.page.width - 100 });
           }
-        } catch(e) {
-          doc.fillColor(colors.primary).fontSize(28).text(clinicName, 50, 40, { align: 'center', width: doc.page.width - 100 });
+        } catch {
+          doc.fillColor(colors.primary).fontSize(26).text(clinicName, 50, 36, { align: 'center', width: doc.page.width - 100 });
         }
       } else {
-        doc.fillColor(colors.primary).fontSize(28).text(clinicName, 50, 40, { align: 'center', width: doc.page.width - 100 });
+        doc.fillColor(colors.primary).fontSize(26).text(clinicName, 50, 36, { align: 'center', width: doc.page.width - 100 });
       }
-      doc.fontSize(14).fillColor(colors.secondary).text('Egg Freezing Planner Report™', 50, 80, { align: 'center', width: doc.page.width - 100 });
+      doc.fontSize(13).fillColor(colors.secondary).text('Egg Freezing Planner — Educational Summary', 50, 82, { align: 'center', width: doc.page.width - 100 });
 
-      // Info Cards Row 1
-      let startY = 180;
+      let startY = 160;
       const boxWidth = (doc.page.width - 120) / 2;
       const x2 = 50 + boxWidth + 20;
 
-      // Left Box
-      doc.roundedRect(50, startY, boxWidth, 80, 10).fillOpacity(0.05).fill(colors.textLight);
+      doc.roundedRect(50, startY, boxWidth, 76, 8).fillOpacity(0.05).fill(colors.textLight);
       doc.fillOpacity(1);
-      doc.fontSize(12).fillColor(colors.textLight).text('Current Age', 70, startY + 20);
-      doc.fontSize(20).fillColor(colors.secondary).text(`${results.age} years`, 70, startY + 45);
+      doc.fontSize(11).fillColor(colors.textLight).text('Age Entered', 70, startY + 18);
+      doc.fontSize(18).fillColor(colors.secondary).text(`${results.age} years`, 70, startY + 42);
 
-      // Right Box
-      doc.roundedRect(x2, startY, boxWidth, 80, 10).fillOpacity(0.05).fill(colors.textLight);
+      doc.roundedRect(x2, startY, boxWidth, 76, 8).fillOpacity(0.05).fill(colors.textLight);
       doc.fillOpacity(1);
-      doc.fontSize(12).fillColor(colors.textLight).text('Planning Horizon', x2 + 20, startY + 20);
-      doc.fontSize(16).fillColor(colors.textDark).text(results.timeline === 'Not specified' ? 'Undecided' : `Pregnancy planned ${results.timeline.toLowerCase()}`, x2 + 20, startY + 45, { width: boxWidth - 40 });
+      doc.fontSize(11).fillColor(colors.textLight).text('Family-Building Horizon', x2 + 20, startY + 18);
+      doc.fontSize(15).fillColor(colors.textDark).text(
+        results.timeline === 'Not specified' ? 'Undecided' : String(results.timeline),
+        x2 + 20,
+        startY + 42,
+        { width: boxWidth - 40 }
+      );
 
-      // Category Box
-      startY = 280;
-      doc.roundedRect(50, startY, doc.page.width - 100, 100, 10).fillOpacity(0.05).fill(colors.primary);
+      startY = 254;
+      doc.roundedRect(50, startY, doc.page.width - 100, 126, 8).fillOpacity(0.06).fill(colors.primary);
       doc.fillOpacity(1);
-      doc.fontSize(12).fillColor(colors.primary).text('Planning Category', 70, startY + 20);
-      doc.fontSize(22).fillColor(colors.primary).text(results.category, 70, startY + 40, { width: doc.page.width - 140 });
-      doc.fontSize(12).fillColor(colors.textDark).text(results.categoryDesc, 70, startY + 70, { width: doc.page.width - 140 });
+      doc.fontSize(10).fillColor(colors.primary).text(`Educational Planning Summary · ${results.tag || 'Educational Summary'}`, 70, startY + 16);
+      doc.fontSize(19).fillColor(colors.secondary).text(results.category, 70, startY + 34, { width: doc.page.width - 140 });
+      doc.fontSize(10.5).fillColor(colors.textDark).text(results.categoryDesc, 70, startY + 62, { width: doc.page.width - 140, lineGap: 2 });
 
-      // Journey Timeline
-      startY = 420;
-      doc.fontSize(18).fillColor(colors.secondary).text('Egg Freezing Journey', 50, startY);
-      
+      startY = 408;
+      doc.fontSize(16).fillColor(colors.secondary).text('Typical Egg Freezing Process', 50, startY);
+
       const steps = [
-        { title: '1. Consultation', desc: 'Discuss your goals with a specialist.' },
-        { title: '2. AMH & Ultrasound', desc: 'Testing to estimate your ovarian reserve.' },
-        { title: '3. Treatment Planning', desc: 'Custom protocol & medication timeline.' },
-        { title: '4. Ovarian Stimulation', desc: '10-14 days of hormone injections.' },
-        { title: '5. Egg Retrieval', desc: 'A quick 15-min procedure under sedation.' },
-        { title: '6. Storage', desc: 'Eggs are vitrified (flash-frozen) for the future.' }
+        { title: '1. Consultation & Baseline Assessment', desc: 'Review medical history, AMH (ng/mL), and antral follicle count (AFC) with a specialist.' },
+        { title: '2. Ovarian Stimulation', desc: 'Daily hormone injections over roughly 8–14 days to help multiple follicles mature.' },
+        { title: '3. Clinic Monitoring', desc: 'Ultrasound scans and blood tests track follicle development and adjust dosing.' },
+        { title: '4. Egg Retrieval', desc: 'A minor day procedure under sedation collects fluid from mature follicles.' },
+        { title: '5. Vitrification & Storage', desc: 'Mature eggs are rapidly cooled and stored in liquid nitrogen for potential future use.' },
       ];
 
-      let tY = startY + 30;
-      steps.forEach(step => {
-        doc.circle(60, tY + 6, 4).fillOpacity(1).fill(colors.primary);
-        doc.fontSize(14).fillColor(colors.secondary).text(step.title, 80, tY);
-        doc.fontSize(12).fillColor(colors.textLight).text(step.desc, 80, tY + 16);
-        tY += 45;
+      let tY = startY + 28;
+      steps.forEach((step) => {
+        doc.circle(60, tY + 6, 3.5).fillOpacity(1).fill(colors.primary);
+        doc.fontSize(12).fillColor(colors.secondary).text(step.title, 76, tY);
+        doc.fontSize(10.5).fillColor(colors.textLight).text(step.desc, 76, tY + 15, { width: doc.page.width - 126 });
+        tY += 46;
       });
 
       renderFooter(1);
 
       // -------------------------------------------------------------
-      // PAGE 2: Costs, Eggs, and Discussion Guide
+      // PAGE 2: Ovarian Reserve Context, Cost Checklist & Questions
       // -------------------------------------------------------------
       doc.addPage();
-      
+
       let p2Y = 50;
-      
-      // Costs
-      doc.fontSize(20).fillColor(colors.secondary).text('Estimated Costs (India)', 50, p2Y);
-      p2Y += 30;
 
-      const costs = [
-        { name: 'Initial Consultation', price: '₹500–₹2,000' },
-        { name: 'Hormone Testing', price: '₹1,000–₹5,000' },
-        { name: 'Stimulation Meds', price: '₹40,000–₹80,000' },
-        { name: 'Egg Retrieval Procedure', price: '₹80,000–₹1,50,000' },
-        { name: 'Annual Storage', price: '₹10,000–₹20,000' }
+      doc.fontSize(16).fillColor(colors.secondary).text('Understanding Ovarian Reserve & Egg Numbers', 50, p2Y);
+      p2Y += 24;
+      doc.fontSize(10.5).fillColor(colors.textDark).text(
+        'Ovarian reserve tests—such as AMH (ng/mL) and antral follicle count (AFC)—help fertility specialists estimate how your ovaries may respond to stimulation medication. They cannot independently establish natural fertility, measure egg quality, or guarantee future pregnancy. There is no universal target number of frozen eggs; any goal depends on age at freezing, ovarian reserve, individual medical history, and family-building aims.',
+        50,
+        p2Y,
+        { width: doc.page.width - 100, lineGap: 3 }
+      );
+      p2Y += 86;
+
+      doc.fontSize(16).fillColor(colors.secondary).text('Cost & Practical Planning Checklist', 50, p2Y);
+      p2Y += 22;
+      doc.fontSize(10.5).fillColor(colors.textLight).text(
+        'Clinic fees vary widely by location and protocol. Ask clinics for an itemised written fee schedule covering:',
+        50,
+        p2Y,
+        { width: doc.page.width - 100 }
+      );
+      p2Y += 22;
+
+      const costItems = [
+        'Initial specialist consultation, blood tests (including AMH), and baseline ultrasound',
+        'Ovarian stimulation and trigger medications (often billed separately)',
+        'Monitoring scans, bloodwork, egg retrieval procedure, anaesthesia, and vitrification',
+        'Ongoing annual storage fees and written consent renewal terms',
+        'Future thawing, ICSI fertilisation, embryo culture, and embryo transfer fees',
       ];
 
-      costs.forEach(item => {
-        doc.roundedRect(50, p2Y, doc.page.width - 100, 30, 5).fillOpacity(0.05).fill(colors.textDark);
-        doc.fillOpacity(1);
-        doc.fontSize(12).fillColor(colors.textLight).text(item.name, 70, p2Y + 10);
-        doc.fontSize(12).fillColor(colors.secondary).text(item.price, doc.page.width - 150, p2Y + 10, { align: 'right' });
-        p2Y += 35;
+      costItems.forEach((item) => {
+        doc.circle(60, p2Y + 5, 2.5).fillOpacity(1).fill(colors.primary);
+        doc.fontSize(10.5).fillColor(colors.textDark).text(item, 72, p2Y, { width: doc.page.width - 122 });
+        p2Y += 22;
       });
 
-      doc.fontSize(16).fillColor(colors.primary).text('Total Estimated Range: ₹1.2–₹2.5 lakh', 50, p2Y + 10, { align: 'center', width: doc.page.width - 100 });
-      p2Y += 50;
+      p2Y += 18;
+      doc.fontSize(16).fillColor(colors.secondary).text('Questions to Ask a Fertility Specialist', 50, p2Y);
+      p2Y += 24;
 
-      // Understanding Egg Numbers
-      doc.fontSize(20).fillColor(colors.secondary).text('Understanding Egg Numbers', 50, p2Y);
-      p2Y += 30;
-      doc.fontSize(12).fillColor(colors.textLight).text('Published studies suggest that women in different age groups often discuss different egg number targets with specialists to optimize chances of a future live birth.', 50, p2Y, { width: doc.page.width - 100, lineHeight: 1.5 });
-      p2Y += 50;
-
-      doc.roundedRect(50, p2Y, boxWidth, 60, 5).fillOpacity(0.05).fill(colors.textDark);
-      doc.fillOpacity(1);
-      doc.fontSize(10).fillColor(colors.textLight).text('Age under 35', 70, p2Y + 15);
-      doc.fontSize(14).fillColor(colors.primary).text('15–20 mature eggs', 70, p2Y + 30);
-
-      doc.roundedRect(x2, p2Y, boxWidth, 60, 5).fillOpacity(0.05).fill(colors.textDark);
-      doc.fillOpacity(1);
-      doc.fontSize(10).fillColor(colors.textLight).text('Age 35–37', x2 + 20, p2Y + 15);
-      doc.fontSize(14).fillColor(colors.primary).text('20–25 mature eggs', x2 + 20, p2Y + 30);
-
-      p2Y += 70;
-
-      doc.roundedRect(50, p2Y, boxWidth, 60, 5).fillOpacity(0.05).fill(colors.textDark);
-      doc.fillOpacity(1);
-      doc.fontSize(10).fillColor(colors.textLight).text('Age 38–40', 70, p2Y + 15);
-      doc.fontSize(14).fillColor(colors.primary).text('25–30 mature eggs', 70, p2Y + 30);
-
-      p2Y += 90;
-
-      // Discussion Guide
-      doc.fontSize(20).fillColor(colors.secondary).text('Questions to Ask a Specialist', 50, p2Y);
-      p2Y += 30;
-      
       const qs = [
-        'What ovarian reserve tests would you recommend for me?',
-        'Based on my AMH, how many eggs might I retrieve in one cycle?',
-        'How many stimulation cycles are commonly needed for my age?',
-        'What are the exact expected costs including medication?',
-        'How long can eggs remain frozen at this clinic?'
+        'What ovarian reserve tests do you recommend, and how should I interpret them alongside my age?',
+        'Based on my clinical history, what range of response might be expected from one stimulation cycle?',
+        'What are your clinic\'s egg survival rates after vitrification and warming?',
+        'Which items are included in your quoted cycle fee, and what are the annual storage terms?',
+        'What are the physical risks (such as OHSS) and realistic limitations to keep in mind?',
       ];
 
-      qs.forEach(q => {
-        doc.circle(60, p2Y + 5, 3).fillOpacity(1).fill(colors.textLight);
-        doc.fontSize(12).fillColor(colors.textDark).text(q, 75, p2Y);
-        p2Y += 25;
+      qs.forEach((q) => {
+        doc.circle(60, p2Y + 5, 2.5).fillOpacity(1).fill(colors.textLight);
+        doc.fontSize(10.5).fillColor(colors.textDark).text(q, 72, p2Y, { width: doc.page.width - 122 });
+        p2Y += 24;
       });
 
-      // Disclaimer Footer (Fixed Absolute Positioning)
       const oldBottom = doc.page.margins.bottom;
       doc.page.margins.bottom = 0;
 
       const dY = doc.page.height - 120;
       doc.rect(0, dY, doc.page.width, 120).fill(colors.background);
-      doc.fontSize(12).fillColor(colors.textDark).text('Medical Disclaimer', 50, dY + 30, { align: 'center', width: doc.page.width - 100 });
-      doc.fontSize(10).fillColor(colors.textLight).text(
-        'SORA Egg Freezing Planner™ is intended for educational purposes only and does not provide medical advice, diagnosis, or treatment recommendations. Decisions regarding fertility preservation should always be made in consultation with qualified healthcare professionals.',
-        70, dY + 55, { align: 'center', width: doc.page.width - 140 }
+      doc.fontSize(11).fillColor(colors.secondary).text('Educational Planning Notice', 50, dY + 24, { align: 'center', width: doc.page.width - 100 });
+      doc.fontSize(9.5).fillColor(colors.textLight).text(
+        'This SORA Egg Freezing Planner summary is an educational planning aid, not a medical assessment, clinical prognosis, or personalised medical recommendation. Decisions regarding fertility preservation should always be made with a qualified fertility specialist.',
+        65,
+        dY + 46,
+        { align: 'center', width: doc.page.width - 130 }
       );
 
       doc.page.margins.bottom = oldBottom;
-
       renderFooter(2);
 
       doc.end();

@@ -3,8 +3,13 @@ import assert from "node:assert/strict";
 import fs from "fs";
 import path from "path";
 import {
+  clearConsumerSessionCookies,
+  confirmConsumerAuth,
+  getConfiguredSiteUrl,
   getConsumerSession,
   isValidEmail,
+  sanitizeConsumerRedirectPath,
+  setConsumerSessionCookies,
   validatePasswordStrength,
 } from "../src/lib/consumer-auth.js";
 import {
@@ -173,5 +178,178 @@ describe("Phase 3 — Privacy, Tracking Exclusion & SQL RLS Coverage", () => {
     assert.match(sql, /auth\.uid\(\) = user_id/);
     assert.match(sql, /REVOKE ALL ON[\s\S]*FROM PUBLIC, anon/);
     assert.match(sql, /'consumer-health-docs', 'consumer-health-docs', false/);
+  });
+});
+
+describe("Phase 3 — Email Confirmation Callback & Redirect Security", () => {
+  it("resolves trusted site URL without reading untrusted request headers", () => {
+    assert.equal(
+      getConfiguredSiteUrl({
+        env: {
+          NODE_ENV: "production",
+          NEXT_PUBLIC_SUPABASE_URL: "https://ivkxtuoaxbcerrckbwwt.supabase.co",
+        },
+      }),
+      "http://localhost:3000"
+    );
+    assert.equal(
+      getConfiguredSiteUrl({
+        env: {
+          NODE_ENV: "production",
+          NEXT_PUBLIC_SUPABASE_URL: "https://prod.supabase.co",
+        },
+      }),
+      "https://sorafertility.com"
+    );
+    assert.equal(
+      getConfiguredSiteUrl({
+        env: {
+          NODE_ENV: "production",
+          NEXT_PUBLIC_SITE_URL: "https://app.sorafertility.com/extra",
+        },
+      }),
+      "https://app.sorafertility.com"
+    );
+  });
+
+  it("handles valid PKCE code confirmation and ignores browser-supplied userId", async () => {
+    const upsertedRows = [];
+    const mockAnon = {
+      auth: {
+        async exchangeCodeForSession(code) {
+          if (code === "pkce_valid") {
+            return {
+              data: {
+                user: { id: "real_user_1", email: "real@example.com", user_metadata: { display_name: "Asha" } },
+                session: { access_token: "at_pkce", refresh_token: "rt_pkce", expires_in: 3600 },
+              },
+              error: null,
+            };
+          }
+          return { data: { user: null, session: null }, error: new Error("invalid code") };
+        },
+      },
+    };
+    const mockAuthed = () => ({
+      from: () => ({
+        upsert: async (rows) => {
+          upsertedRows.push(...rows);
+          return { error: null };
+        },
+      }),
+    });
+
+    const ok = await confirmConsumerAuth(
+      { code: "pkce_valid", userId: "spoofed_user_999", user_id: "spoofed_user_999" },
+      { anonClient: mockAnon, createAuthedClient: mockAuthed }
+    );
+    assert.equal(ok.ok, true);
+    assert.equal(ok.user.id, "real_user_1");
+    assert.equal(upsertedRows[0]?.user_id, "real_user_1");
+    assert.equal(ok.redirectTo, "/my-journey");
+  });
+
+  it("handles valid implicit access_token confirmation and sets httpOnly cookies", async () => {
+    const mockAnon = {
+      auth: {
+        async getUser(token) {
+          if (token === "at_implicit_valid") {
+            return {
+              data: { user: { id: "user_implicit", email: "imp@example.com", user_metadata: {} } },
+              error: null,
+            };
+          }
+          return { data: { user: null }, error: new Error("expired") };
+        },
+      },
+    };
+
+    const res = await confirmConsumerAuth(
+      { accessToken: "at_implicit_valid", refreshToken: "rt_implicit", expiresIn: 3600 },
+      { anonClient: mockAnon, createAuthedClient: () => null }
+    );
+    assert.equal(res.ok, true);
+    assert.equal(res.user.id, "user_implicit");
+
+    const cookiesWritten = [];
+    const mockResponse = {
+      cookies: {
+        set(name, value, opts) {
+          cookiesWritten.push({ name, value, opts });
+        },
+      },
+    };
+    setConsumerSessionCookies(mockResponse, res.session);
+    assert.equal(cookiesWritten.length, 2);
+    assert.equal(cookiesWritten[0].name, "sora_consumer_at");
+    assert.equal(cookiesWritten[0].opts.httpOnly, true);
+    assert.equal(cookiesWritten[0].opts.sameSite, "lax");
+    assert.equal(cookiesWritten[1].name, "sora_consumer_rt");
+    assert.equal(cookiesWritten[1].opts.httpOnly, true);
+
+    const cleared = [];
+    clearConsumerSessionCookies({
+      cookies: { set: (name, value, opts) => cleared.push({ name, value, opts }) },
+    });
+    assert.equal(cleared.length, 2);
+    assert.equal(cleared[0].opts.maxAge, 0);
+  });
+
+  it("rejects missing, invalid, or expired confirmation codes and tokens", async () => {
+    const mockAnon = {
+      auth: {
+        async exchangeCodeForSession() {
+          return { data: { user: null, session: null }, error: new Error("expired") };
+        },
+        async getUser() {
+          return { data: { user: null }, error: new Error("invalid") };
+        },
+      },
+    };
+
+    const missing = await confirmConsumerAuth({}, { anonClient: mockAnon });
+    assert.equal(missing.ok, false);
+    assert.equal(missing.status, 400);
+
+    const badCode = await confirmConsumerAuth({ code: "bad" }, { anonClient: mockAnon });
+    assert.equal(badCode.ok, false);
+    assert.equal(badCode.status, 401);
+
+    const badToken = await confirmConsumerAuth({ accessToken: "expired" }, { anonClient: mockAnon });
+    assert.equal(badToken.ok, false);
+    assert.equal(badToken.status, 401);
+  });
+
+  it("rejects open redirect targets and verifies URL hash scrubbing & no token leakage in confirm route/page", () => {
+    assert.equal(sanitizeConsumerRedirectPath("https://evil.com"), "/my-journey");
+    assert.equal(sanitizeConsumerRedirectPath("//evil.com/phish"), "/my-journey");
+    assert.equal(sanitizeConsumerRedirectPath("/\\evil.com"), "/my-journey");
+    assert.equal(sanitizeConsumerRedirectPath("/admin"), "/my-journey");
+    assert.equal(sanitizeConsumerRedirectPath("/my-journey/cycle"), "/my-journey/cycle");
+
+    const baseDir = fs.existsSync(path.join(process.cwd(), "landing"))
+      ? path.join(process.cwd(), "landing")
+      : process.cwd();
+    const confirmPage = fs.readFileSync(
+      path.join(baseDir, "src", "app", "my-account", "confirm", "page.js"),
+      "utf8"
+    );
+    assert.match(confirmPage, /window\.history\.replaceState\(null,\s*"",\s*window\.location\.pathname\)/);
+    assert.doesNotMatch(confirmPage, /\bif\s*\(\s*cancelled\s*\)/);
+    assert.match(confirmPage, /window\.location\.assign/);
+
+    const confirmRoute = fs.readFileSync(
+      path.join(baseDir, "src", "app", "api", "my-account", "confirm", "route.js"),
+      "utf8"
+    );
+    assert.doesNotMatch(confirmRoute, /access_token|refresh_token/);
+    assert.match(confirmRoute, /setConsumerSessionCookies/);
+
+    const registerRoute = fs.readFileSync(
+      path.join(baseDir, "src", "app", "api", "my-account", "register", "route.js"),
+      "utf8"
+    );
+    assert.match(registerRoute, /emailRedirectTo/);
+    assert.doesNotMatch(registerRoute, /headers\.get\(["']host/i);
   });
 });

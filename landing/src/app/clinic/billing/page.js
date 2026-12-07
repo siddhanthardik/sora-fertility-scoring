@@ -11,30 +11,33 @@ export default function BillingPage() {
   const [packages, setPackages] = useState([]);
 
   useEffect(() => {
-    fetchData();
-  }, []);
+    let active = true;
+    (async () => {
+      try {
+        const [settingsRes, packagesRes] = await Promise.all([
+          fetch("/api/clinic/settings"),
+          fetch("/api/packages")
+        ]);
+        if (!active) return;
 
-  const fetchData = async () => {
-    try {
-      const [settingsRes, packagesRes] = await Promise.all([
-        fetch("/api/clinic/settings"),
-        fetch("/api/packages")
-      ]);
-      
-      if (settingsRes.ok) {
-        setCurrentPlan("starter"); 
+        if (settingsRes.ok) {
+          setCurrentPlan("starter");
+        }
+
+        if (packagesRes.ok) {
+          const pData = await packagesRes.json();
+          setPackages(pData.packages || []);
+        }
+      } catch (err) {
+        console.error(err);
+      } finally {
+        if (active) setLoading(false);
       }
-      
-      if (packagesRes.ok) {
-        const pData = await packagesRes.json();
-        setPackages(pData.packages || []);
-      }
-    } catch (error) {
-      console.error(error);
-    } finally {
-      setLoading(false);
-    }
-  };
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleUpgrade = async (plan) => {
     setProcessing(true);
@@ -129,6 +132,10 @@ export default function BillingPage() {
           </div>
         ))}
       </div>
+
+      <p style={{ textAlign: "center", fontSize: "0.85rem", color: "#5c5658", marginTop: "24px" }}>
+        Payments processed securely via Razorpay.
+      </p>
       
       {/* Include Razorpay script */}
       <script src="https://checkout.razorpay.com/v1/checkout.js" async></script>

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { Resend } from "resend";
+import { sendTransactionalEmail } from "../../../lib/email/resend";
 
 export async function POST(request) {
   try {
@@ -48,15 +48,13 @@ export async function POST(request) {
       }
     }
 
-    // 2. Send Welcome Email via Resend
-    if (process.env.RESEND_API_KEY) {
-      try {
-        const resend = new Resend(process.env.RESEND_API_KEY);
-        await resend.emails.send({
-          from: "SORA Fertility <hello@sorafertility.com>", // You must configure this domain in Resend
-          to: email,
-          subject: "Welcome to SORA Fertility \uD83D\uDC9C",
-          html: `
+    // 2. Send Welcome Email via Resend (non-blocking if unconfigured, never falsely reported as sent)
+    const delivery = await sendTransactionalEmail({
+      to: email,
+      subject: "Welcome to SORA Fertility \uD83D\uDC9C",
+      idempotencyKey: `subscribe-${String(email).trim().toLowerCase()}`,
+      context: "newsletter_subscribe",
+      html: `
             <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; color: #333;">
               <h1 style="color: #f43f5e;">Welcome to SORA!</h1>
               <p>Hi there,</p>
@@ -66,14 +64,12 @@ export async function POST(request) {
               <p>Best regards,<br/>The SORA Team</p>
             </div>
           `,
-        });
-      } catch (emailError) {
-        console.error("Resend Email Error:", emailError);
-        // We still return success because the user was saved to the DB
-      }
-    }
+    });
 
-    return NextResponse.json({ success: true, message: "Successfully subscribed!" }, { status: 200 });
+    return NextResponse.json(
+      { success: true, emailSent: delivery.sent, message: "Successfully subscribed!" },
+      { status: 200 }
+    );
 
   } catch (error) {
     console.error("Subscribe Error:", error);

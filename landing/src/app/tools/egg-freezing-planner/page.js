@@ -1,151 +1,170 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from 'react';
-import Link from 'next/link';
-import { ChevronRight, ArrowRight, Snowflake, Download, Mail, Activity, Target, Shield, Clock, Heart, BookOpen, AlertCircle } from 'lucide-react';
-import Navbar from '../../components/Navbar';
-import Footer from '../../components/Footer';
-import AdsterraAd from '../../components/AdsterraAd';
-import { trackEvent } from '../../../lib/analytics';
+import React, { useEffect, useRef, useState } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import {
+  Activity,
+  ArrowRight,
+  CalendarDays,
+  ChevronRight,
+  Clock,
+  Download,
+  HeartPulse,
+  HelpCircle,
+  Mail,
+  ShieldAlert,
+  Snowflake,
+  Stethoscope,
+  TestTube,
+} from "lucide-react";
+import Navbar from "../../components/Navbar";
+import Footer from "../../components/Footer";
+import AdsterraAd from "../../components/AdsterraAd";
+import { trackEvent } from "../../../lib/analytics";
+import { evaluateEggFreezingPlan } from "../../../lib/eggFreezing";
+import styles from "../toolEditorial.module.css";
+import editorial from "./editorial.module.css";
 
-const RadioButton = ({ label, options, state, setState }) => (
-  <div style={{ marginBottom: '24px' }}>
-    <label style={{ display: 'block', marginBottom: '8px', fontWeight: 'bold', color: '#1e293b' }}>{label}</label>
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
-      {options.map(opt => (
-        <button 
-          key={opt.value}
-          type="button" 
-          onClick={() => setState(opt.value)}
-          style={{ 
-            padding: '12px 20px', 
-            borderRadius: '12px', 
-            border: `1px solid ${state === opt.value ? '#ff2a5f' : '#cbd5e1'}`, 
-            background: state === opt.value ? '#fff1f2' : '#fff', 
-            color: state === opt.value ? '#e11d48' : '#475569', 
-            fontWeight: '600', 
-            fontSize: '15px', 
-            cursor: 'pointer', 
-            transition: 'all 0.2s' 
-          }}
-        >
-          {opt.label}
-        </button>
-      ))}
-    </div>
-  </div>
-);
+const TIMELINE_OPTIONS = [
+  { value: "Within 2 years", label: "Within 2 years" },
+  { value: "2–5 years", label: "2–5 years" },
+  { value: "5+ years / Unsure", label: "5+ years / Unsure" },
+];
+
+const FAQS = [
+  {
+    q: "What is the best age to freeze my eggs?",
+    a: "There is no single right age for everyone, though HFEA and ASRM evidence shows that eggs frozen at a younger age—particularly before age 35—generally have higher survival, fertilisation, and live-birth rates than eggs frozen in the late 30s or 40s. The practical decision balances biological timing with your personal circumstances.",
+  },
+  {
+    q: "Does freezing my eggs guarantee a baby later?",
+    a: "No. Both ASRM and HFEA emphasise that egg freezing is not a guarantee or an insurance policy. Some eggs may not survive thawing, some may not fertilise or develop into viable embryos, and not every embryo transfer results in a live birth.",
+  },
+  {
+    q: "How long does one egg freezing cycle take?",
+    a: "From starting ovarian stimulation injections to the egg retrieval procedure typically takes around two to three weeks, following initial consultation, blood tests, and baseline ultrasound checks.",
+  },
+  {
+    q: "Is the egg retrieval procedure painful?",
+    a: "Egg retrieval is performed as a minor day procedure under sedation or light anaesthetic, so you should not feel pain during the collection itself. Mild cramping, bloating, or pelvic soreness for a few days afterward is common.",
+  },
+  {
+    q: "What do AMH and antral follicle count (AFC) actually tell me?",
+    a: "AMH (a blood test) and AFC (an ultrasound count of small resting follicles) help fertility specialists estimate how your ovaries may respond to stimulation medication and how many eggs might be retrieved in a cycle. Neither test measures egg quality or independently predicts whether you can conceive naturally.",
+  },
+  {
+    q: "How many eggs do I need to freeze?",
+    a: "There is no universal number. How many eggs a clinician suggests aiming for depends on your age at freezing, your ovarian reserve, whether more than one cycle is practical, and how many children you hope to have.",
+  },
+  {
+    q: "Will I need more than one cycle of egg freezing?",
+    a: "Possibly. Some people retrieve a number of mature eggs they feel comfortable with in one cycle, while others—especially if ovarian reserve is lower or if freezing at an older age—discuss whether a second cycle makes sense.",
+  },
+  {
+    q: "Can I freeze my eggs if I have PCOS?",
+    a: "Yes. People with PCOS often have a higher antral follicle count and AMH level, which can mean a strong response to stimulation—but it also requires careful medication dosing and monitoring to reduce the risk of ovarian hyperstimulation syndrome (OHSS).",
+  },
+  {
+    q: "How long can frozen eggs be stored?",
+    a: "Modern vitrification preserves eggs in liquid nitrogen without deterioration over time. Legal storage limits and consent renewal rules vary by country and clinic—for example, UK regulations allow storage for up to 55 years with written consent renewed every 10 years.",
+  },
+  {
+    q: "What happens when I am ready to use my frozen eggs?",
+    a: "The eggs are warmed in the laboratory, and surviving mature eggs are usually fertilised using intracytoplasmic sperm injection (ICSI) to create embryos, which are then cultured and transferred into the uterus—or tested if clinically indicated.",
+  },
+  {
+    q: "Are there health risks to babies born from frozen eggs?",
+    a: "Current ASRM and ESHRE evidence indicates that obstetric and neonatal outcomes—such as birth weight, gestational age, and congenital anomaly rates—for pregnancies from vitrified oocytes are comparable to those from fresh IVF/ICSI cycles.",
+  },
+  {
+    q: "Why are thawing and future IVF costs separate from freezing costs?",
+    a: "Initial clinic fees usually cover stimulation monitoring, retrieval, and freezing, while annual storage is billed separately each year. Thawing, ICSI fertilisation, embryo culture, and embryo transfer happen later if and when you return to use the eggs.",
+  },
+  {
+    q: "What if I freeze my eggs and end up conceiving naturally later?",
+    a: "That happens often—HFEA notes that a large proportion of people who freeze eggs never return to use them. Before starting, it helps to ask your clinic about future options for stored eggs if you no longer need them.",
+  },
+];
 
 export default function EggFreezingPlanner() {
-  const [hasStarted, setHasStarted] = useState(false);
-  
-  // Inputs
-  const [age, setAge] = useState(30);
-  const [relationship, setRelationship] = useState('');
-  const [timeline, setTimeline] = useState('');
-  const [amh, setAmh] = useState('');
-  const [pcos, setPcos] = useState('');
-  const [earlyMenopause, setEarlyMenopause] = useState('');
-  const [surgery, setSurgery] = useState('');
-  const [cancer, setCancer] = useState('');
+  const [age, setAge] = useState(32);
+  const [timeline, setTimeline] = useState("2–5 years");
+  const [amh, setAmh] = useState("");
+  const [pcos, setPcos] = useState("no");
+  const [earlyMenopause, setEarlyMenopause] = useState("no");
+  const [surgery, setSurgery] = useState("no");
 
-  // UI State
   const [results, setResults] = useState(null);
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [sendSuccess, setSendSuccess] = useState(false);
-
-  // Scroll ref
+  const [hasTrackedStart, setHasTrackedStart] = useState(false);
   const resultsRef = useRef(null);
 
   useEffect(() => {
     trackEvent({ event: "tool_viewed", tool: "egg_freezing_planner" });
   }, []);
 
-  const handleCalculate = (e) => {
-    if (e) e.preventDefault();
-    
-    // Logic
-    let baseLevel = 0;
-    if (age < 30) baseLevel = 0;
-    else if (age >= 30 && age <= 34) baseLevel = 1;
-    else if (age >= 35 && age <= 37) baseLevel = 2;
-    else if (age >= 38 && age <= 40) baseLevel = 3;
-    else baseLevel = 4;
-
-    if (cancer === 'yes' || surgery === 'yes' || earlyMenopause === 'yes') {
-      baseLevel = Math.max(baseLevel, 4);
-    } else if (amh && parseFloat(amh) < 1.0) {
-      baseLevel = Math.max(baseLevel, 3);
-    } else if (pcos === 'yes') {
-      baseLevel = Math.max(baseLevel, 2);
+  const trackStart = () => {
+    if (!hasTrackedStart) {
+      trackEvent({ event: "tool_started", tool: "egg_freezing_planner" });
+      setHasTrackedStart(true);
     }
+  };
 
-    const categories = [
-      { id: 'info', name: 'Information Gathering Stage', desc: 'Many women use this stage to learn about future fertility options.' },
-      { id: 'favorable', name: 'Favorable Planning Window', desc: 'You are in an optimal age range where egg freezing tends to yield higher numbers of eggs per cycle.' },
-      { id: 'reasonable', name: 'Reasonable Time to Explore Options', desc: 'A great time to evaluate your reserve and discuss proactive preservation.' },
-      { id: 'earlier', name: 'Earlier Discussion May Be Helpful', desc: 'Some women choose to seek specialist advice sooner to better understand available options.' },
-      { id: 'prompt', name: 'Prompt Specialist Discussion Often Considered', desc: 'An earlier fertility consultation may provide clarity regarding available options and timelines.' },
-    ];
-
-    const category = categories[baseLevel];
-
-    setResults({
+  const handleCalculate = (e) => {
+    e.preventDefault();
+    const evaluated = evaluateEggFreezingPlan({
       age,
-      timeline: timeline || 'Not specified',
-      category: category.name,
-      categoryDesc: category.desc,
+      timeline,
       amh,
       pcos,
       earlyMenopause,
       surgery,
-      cancer
     });
 
-    trackEvent({ event: "tool_completed", tool: "egg_freezing_planner" });
+    setResults(evaluated);
     setSendSuccess(false);
+    trackEvent({ event: "tool_completed", tool: "egg_freezing_planner" });
 
     setTimeout(() => {
-      if (resultsRef.current) {
-        resultsRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    }, 100);
+      resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }, 80);
   };
 
   const handleSendPdf = async () => {
-    if (!email) {
-      alert("Please enter an email address to receive the PDF.");
-      return;
-    }
+    if (!email || !results) return;
     setIsSending(true);
     try {
-      const res = await fetch('/api/tools/egg-freezing', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ results, email })
+      const res = await fetch("/api/tools/egg-freezing", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ results, email }),
       });
       if (res.ok) setSendSuccess(true);
     } catch (err) {
       console.error(err);
+    } finally {
+      setIsSending(false);
     }
-    setIsSending(false);
   };
 
   const handleDownloadPdf = async () => {
+    if (!results) return;
     setIsSending(true);
     try {
-      const res = await fetch('/api/tools/egg-freezing', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ results })
+      const res = await fetch("/api/tools/egg-freezing", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ results }),
       });
       if (res.ok) {
         const blob = await res.blob();
         const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
+        const a = document.createElement("a");
         a.href = url;
-        a.download = `SORA_Egg_Freezing_Planner.pdf`;
+        a.download = "SORA_Egg_Freezing_Planner.pdf";
         document.body.appendChild(a);
         a.click();
         a.remove();
@@ -153,351 +172,513 @@ export default function EggFreezingPlanner() {
       }
     } catch (err) {
       console.error(err);
+    } finally {
+      setIsSending(false);
     }
-    setIsSending(false);
   };
 
-
-
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: '#fafafa', fontFamily: 'system-ui, -apple-system, sans-serif' }}>
+    <div className={styles.page}>
       <Navbar />
-      <div className="toolLayout tool-page-wrapper">
-        <div className="toolContent tool-content-inner">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '24px', fontSize: '14px', fontWeight: 'bold' }}>
-            <Link href="/tools" style={{ color: '#64748b', textDecoration: 'none' }}>Tools Hub</Link>
-            <ChevronRight size={14} color="#94a3b8" />
-            <span style={{ color: '#ff2a5f' }}>Egg Freezing Planner</span>
+
+      <main className={styles.wrapper}>
+        <nav className={styles.breadcrumb} aria-label="Breadcrumb">
+          <Link href="/">Home</Link>
+          <ChevronRight size={14} aria-hidden="true" />
+          <Link href="/tools">Tools Hub</Link>
+          <ChevronRight size={14} aria-hidden="true" />
+          <span className={styles.breadcrumbCurrent}>Egg Freezing Planner</span>
+        </nav>
+
+        <section className={editorial.introGrid} aria-label="Egg freezing planner introduction">
+          <div>
+            <span className={editorial.eyebrow}>Egg Freezing Planner</span>
+            <h1 className={editorial.h1}>Thinking about freezing your eggs? Start with a clearer plan.</h1>
+            <p className={editorial.leadText}>
+              Egg freezing (oocyte cryopreservation) involves collecting and rapidly freezing unfertilised eggs so they can be stored for potential future fertility treatment. People consider it for medical reasons—such as before cancer treatment or ovarian surgery—or to keep options open when family building feels further away.
+            </p>
+            <p className={editorial.leadText}>
+              It is not something everyone needs, and it does not guarantee a future pregnancy. This planner helps you organise your age, timeline, and clinical context so a conversation with a fertility specialist feels clearer and less rushed.
+            </p>
           </div>
-
-
-        {!hasStarted ? (
-          <div style={{ textAlign: 'center', marginTop: '40px', marginBottom: '60px' }}>
-            <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '64px', height: '64px', background: '#fff1f2', borderRadius: '16px', marginBottom: '16px' }}>
-              <Snowflake size={32} color="#e11d48" />
-            </div>
-            <h1 style={{ fontSize: '32px', color: '#0f172a', fontWeight: '900', marginBottom: '16px', letterSpacing: '-1px' }}>Egg Freezing Planner™</h1>
-            <p style={{ fontSize: '16px', color: '#475569', maxWidth: '600px', margin: '0 auto 16px' }}>Understand how age influences fertility preservation and explore whether discussing egg freezing with a specialist may be worth considering.</p>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', color: '#94a3b8', fontSize: '14px', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '24px' }}>
-              <Shield size={14} /> Educational • Private • No Signup Required
-            </div>
-
-            <div style={{ marginBottom: '32px' }}>
-              <AdsterraAd size="468x60" className="ad-desktop-only" />
-              <AdsterraAd size="300x250" className="ad-mobile-only" />
-            </div>
-            
-            <div style={{ display: 'flex', justifyContent: 'center', gap: '16px', flexWrap: 'wrap' }}>
-              <button onClick={() => { trackEvent({ event: "tool_started", tool: "egg_freezing_planner" }); setHasStarted(true); }} style={{ padding: '12px 24px', background: '#e11d48', color: '#fff', border: 'none', borderRadius: '12px', fontSize: '16px', fontWeight: '600', cursor: 'pointer', transition: 'background 0.2s', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                Start Planning <ArrowRight size={18} />
-              </button>
-            </div>
+          <div className={editorial.heroImageWrap}>
+            <Image
+              src="/egg-freezing-hero.jpg"
+              alt="Woman sitting calmly at a sunlit desk with a notebook and tea"
+              width={640}
+              height={480}
+              priority
+              className={editorial.heroImage}
+            />
           </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
-            {/* Input Form */}
-            <div style={{ background: '#fff', borderRadius: '24px', padding: '40px', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)', border: '1px solid #f1f5f9' }}>
-              <h2 style={{ fontSize: '24px', fontWeight: 'bold', color: '#0f172a', marginBottom: '16px' }}>Your Information</h2>
-              
-              <div style={{ marginBottom: '32px' }}>
-                <AdsterraAd size="468x60" className="ad-desktop-only" />
-                <AdsterraAd size="300x250" className="ad-mobile-only" />
-              </div>
+        </section>
 
-              <div style={{ marginBottom: '32px' }}>
-                <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-                  <span style={{ fontWeight: 'bold', color: '#1e293b', fontSize: '18px' }}>Age: {age}</span>
-                </label>
-                <input 
-                  type="range" 
-                  min="18" max="45" 
-                  value={age} 
-                  onChange={(e) => setAge(parseInt(e.target.value))}
-                  style={{ width: '100%', accentColor: '#ff2a5f', height: '6px', borderRadius: '8px', background: '#e2e8f0', outline: 'none' }}
-                />
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#94a3b8', fontSize: '12px', marginTop: '8px', fontWeight: 'bold' }}>
-                  <span>18</span><span>45</span>
+        <div className={styles.grid}>
+          <div className={styles.mainCol}>
+            <section
+              className={styles.card}
+              onFocusCapture={trackStart}
+              onClickCapture={trackStart}
+              aria-label="Egg freezing planning tool"
+            >
+              <span className={styles.eyebrowPill}>
+                <Snowflake size={14} aria-hidden="true" /> Fertility Preservation Planner
+              </span>
+              <h2 className={styles.title} style={{ fontSize: "1.5rem" }}>
+                Egg Freezing Planner
+              </h2>
+              <p className={styles.subtitle}>
+                Organize your age, family-building timeline, and clinical history to frame a focused conversation with a reproductive specialist — without quoting guaranteed success rates.
+              </p>
+
+              <form onSubmit={handleCalculate}>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.82rem", fontWeight: 600, color: "#242124", paddingBottom: "8px", borderBottom: "1px solid #f4efe8", marginBottom: "16px" }}>
+                  <span>01 · Age &amp; Timeline</span>
+                  <span style={{ color: "#7d7678", fontWeight: 500 }}>Required</span>
                 </div>
-              </div>
 
-              <RadioButton 
-                label="Planning Pregnancy Timeline (Optional)" 
-                state={timeline} setState={setTimeline}
-                options={[
-                  { label: 'Within 1 year', value: 'Within 1 year' },
-                  { label: '1–2 years', value: '1–2 years' },
-                  { label: '2–5 years', value: '2–5 years' },
-                  { label: 'More than 5 years', value: 'More than 5 years' },
-                  { label: 'Unsure', value: 'Unsure' }
-                ]}
-              />
-
-              <div style={{ background: '#f8fafc', padding: '24px', borderRadius: '16px', marginBottom: '32px' }}>
-                <h3 style={{ fontSize: '16px', fontWeight: 'bold', color: '#0f172a', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}><Activity size={18} color="#ff2a5f"/> Medical History (Optional)</h3>
-                
-                <div style={{ marginBottom: '16px' }}>
-                  <label style={{ display: 'block', marginBottom: '8px', fontWeight: '600', color: '#475569', fontSize: '14px' }}>
-                    Known AMH Value (ng/mL) 
-                    <span title="Anti-Müllerian Hormone (AMH) is one indicator of ovarian reserve." style={{ marginLeft: '6px', cursor: 'help', color: '#94a3b8', borderBottom: '1px dotted #94a3b8' }}>?</span>
-                  </label>
-                  <input 
-                    type="number" step="0.1" placeholder="e.g. 2.5" 
-                    value={amh} onChange={(e) => setAmh(e.target.value)}
-                    style={{ padding: '12px 16px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '15px', outline: 'none', width: '200px' }}
+                <div className={styles.field} style={{ marginBottom: "18px" }}>
+                  <label htmlFor="ef-age" className={styles.label}>Current Age (years)</label>
+                  <input
+                    id="ef-age"
+                    type="number"
+                    min="18"
+                    max="48"
+                    required
+                    value={age}
+                    onChange={(e) => setAge(e.target.value)}
+                    className={styles.input}
+                    style={{ maxWidth: "220px" }}
                   />
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '24px' }}>
-                  <RadioButton label="Known PCOS Diagnosis" state={pcos} setState={setPcos} options={[{ label: 'Yes', value: 'yes' }, { label: 'No', value: 'no' }, { label: 'Unsure', value: 'unsure' }]} />
-                  <RadioButton label="Family History of Early Menopause" state={earlyMenopause} setState={setEarlyMenopause} options={[{ label: 'Yes', value: 'yes' }, { label: 'No', value: 'no' }]} />
-                  <RadioButton label="History of Ovarian Surgery" state={surgery} setState={setSurgery} options={[{ label: 'Yes', value: 'yes' }, { label: 'No', value: 'no' }]} />
-                  <RadioButton label="Cancer Treatment History" state={cancer} setState={setCancer} options={[{ label: 'Yes', value: 'yes' }, { label: 'No', value: 'no' }]} />
+                <div className={styles.field} style={{ marginBottom: "24px" }}>
+                  <span className={styles.label}>Family-Building Timeline</span>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "10px" }}>
+                    {TIMELINE_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => setTimeline(opt.value)}
+                        style={{
+                          padding: "10px 12px",
+                          borderRadius: "8px",
+                          border: timeline === opt.value ? "1px solid #b85d6f" : "1px solid #e6ddd3",
+                          background: timeline === opt.value ? "#f8ecee" : "#ffffff",
+                          color: timeline === opt.value ? "#b85d6f" : "#242124",
+                          fontWeight: timeline === opt.value ? 600 : 500,
+                          fontSize: "0.88rem",
+                          cursor: "pointer",
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
 
-              <button onClick={handleCalculate} style={{ width: '100%', padding: '12px 24px', background: '#e11d48', color: '#fff', border: 'none', borderRadius: '12px', fontSize: '16px', fontWeight: '600', cursor: 'pointer', transition: 'background 0.2s', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
-                View Planner Results
-                <ChevronRight size={18} />
-              </button>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.82rem", fontWeight: 600, color: "#242124", paddingBottom: "8px", borderBottom: "1px solid #f4efe8", marginBottom: "16px" }}>
+                  <span>02 · Clinical Context</span>
+                  <span style={{ color: "#7d7678", fontWeight: 500 }}>Optional</span>
+                </div>
+
+                <div className={styles.field} style={{ marginBottom: "18px" }}>
+                  <label htmlFor="ef-amh" className={styles.label}>Known AMH Level (ng/mL, optional)</label>
+                  <input
+                    id="ef-amh"
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    placeholder="e.g., 2.4"
+                    value={amh}
+                    onChange={(e) => setAmh(e.target.value)}
+                    className={styles.input}
+                    style={{ maxWidth: "220px" }}
+                  />
+                </div>
+
+                {[
+                  { label: "PCOS Diagnosis", value: pcos, setter: setPcos },
+                  { label: "Family History of Early Menopause", value: earlyMenopause, setter: setEarlyMenopause },
+                  { label: "Prior Ovarian Surgery or Cancer Treatment", value: surgery, setter: setSurgery },
+                ].map((row) => (
+                  <div key={row.label} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", padding: "10px 0", borderBottom: "1px solid #f4efe8" }}>
+                    <span style={{ fontSize: "0.9rem", color: "#242124" }}>{row.label}</span>
+                    <div style={{ display: "flex", gap: "6px", flexShrink: 0 }}>
+                      {["yes", "no"].map((ans) => (
+                        <button
+                          key={ans}
+                          type="button"
+                          onClick={() => row.setter(ans)}
+                          style={{
+                            padding: "5px 12px",
+                            borderRadius: "6px",
+                            border: row.value === ans ? "1px solid #b85d6f" : "1px solid #e6ddd3",
+                            background: row.value === ans ? "#f8ecee" : "#ffffff",
+                            color: row.value === ans ? "#b85d6f" : "#5c5658",
+                            fontSize: "0.82rem",
+                            fontWeight: 600,
+                            cursor: "pointer",
+                            textTransform: "capitalize",
+                          }}
+                        >
+                          {ans}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+
+                <div style={{ marginTop: "22px" }}>
+                  <button type="submit" className={styles.primaryBtn}>
+                    View Planning Stage Summary <ArrowRight size={16} aria-hidden="true" />
+                  </button>
+                </div>
+              </form>
+            </section>
+
+            {results && (
+              <section ref={resultsRef} className={styles.card} aria-live="polite">
+                <div className={styles.resultHeader}>
+                  <div>
+                    <span style={{ fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "#7d7678", display: "block", marginBottom: "4px" }}>
+                      Educational Planning Summary
+                    </span>
+                    <h2 className={styles.resultTitle}>{results.category}</h2>
+                  </div>
+                  <span className={styles.resultTag}>{results.tag}</span>
+                </div>
+
+                <p className={styles.subtitle} style={{ marginBottom: "20px" }}>
+                  {results.categoryDesc}
+                </p>
+
+                <div style={{ background: "#faf7f2", border: "1px solid #e6ddd3", borderRadius: "10px", padding: "18px", marginBottom: "16px" }}>
+                  <strong style={{ display: "block", fontSize: "0.92rem", marginBottom: "4px" }}>
+                    Download or Email PDF Summary
+                  </strong>
+                  <p style={{ fontSize: "0.84rem", color: "#5c5658", margin: "0 0 12px" }}>
+                    Receive a structured, printer-friendly summary of your inputs and suggested specialist questions.
+                  </p>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      className={styles.input}
+                      style={{ flex: "1 1 200px" }}
+                    />
+                    <button
+                      type="button"
+                      onClick={handleSendPdf}
+                      disabled={isSending || !email}
+                      className={styles.primaryBtn}
+                      style={{ marginTop: 0 }}
+                    >
+                      <Mail size={15} aria-hidden="true" />
+                      <span>{isSending ? "Sending..." : "Send PDF Summary"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDownloadPdf}
+                      disabled={isSending}
+                      className={styles.secondaryBtn}
+                    >
+                      <Download size={15} aria-hidden="true" />
+                      <span>Download PDF</span>
+                    </button>
+                  </div>
+                  {sendSuccess && (
+                    <p style={{ margin: "10px 0 0", fontSize: "0.84rem", color: "#395745", fontWeight: 600 }}>
+                      Your PDF summary has been sent to {email}.
+                    </p>
+                  )}
+                </div>
+
+                <div className={styles.noteBox}>
+                  <strong>Medical Boundary:</strong> This is an educational planning aid, not a medical assessment, clinical prognosis, or personalised medical recommendation. Ovarian reserve tests such as AMH (ng/mL) and antral follicle count help clinicians assess expected response to ovarian stimulation, but cannot independently establish natural fertility or guarantee future pregnancy.
+                </div>
+              </section>
+            )}
+
+            <article className={editorial.article}>
+              <section className={editorial.section}>
+                <div className={editorial.sectionHeader}>
+                  <CalendarDays size={20} className={editorial.sectionIcon} aria-hidden="true" />
+                  <h2 className={editorial.h2}>How this planner works</h2>
+                </div>
+                <p className={editorial.bodyP}>
+                  The planner takes your current age (18–48) and your general family-building timeline, along with optional clinical context if you have it: a known AMH level, a PCOS diagnosis, a family history of early menopause, or prior ovarian surgery or cancer treatment.
+                </p>
+                <p className={editorial.bodyP}>
+                  Using those inputs, it groups your situation into an educational planning summary—without making a clinical prognosis or medical recommendation—and lets you download or email a PDF summary of your notes.
+                </p>
+                <div className={editorial.calloutNote}>
+                  <strong>What it does not do:</strong> This tool does not estimate how many eggs you would retrieve, predict embryo quality or live-birth probabilities, or provide clinic pricing quotations.
+                </div>
+              </section>
+
+              <section className={editorial.section}>
+                <div className={editorial.sectionHeader}>
+                  <Snowflake size={20} className={editorial.sectionIcon} aria-hidden="true" />
+                  <h2 className={editorial.h2}>What happens during egg freezing</h2>
+                </div>
+                <p className={editorial.bodyP}>
+                  A typical egg freezing cycle mirrors the first half of IVF and usually spans about two to three weeks from starting stimulation medication to collection:
+                </p>
+                <div className={editorial.processGrid} aria-label="Egg freezing process steps">
+                  <div className={editorial.processStep}>
+                    <div className={editorial.stepTitle}>1. Ovarian Stimulation</div>
+                    <div className={editorial.stepDesc}>
+                      Daily hormone injections over roughly 8–14 days encourage multiple follicles to mature at once.
+                    </div>
+                  </div>
+                  <div className={editorial.processStep}>
+                    <div className={editorial.stepTitle}>2. Monitoring</div>
+                    <div className={editorial.stepDesc}>
+                      Short clinic visits for transvaginal ultrasound scans and blood tests track follicle growth and adjust doses.
+                    </div>
+                  </div>
+                  <div className={editorial.processStep}>
+                    <div className={editorial.stepTitle}>3. Egg Retrieval</div>
+                    <div className={editorial.stepDesc}>
+                      A minor day procedure under sedation uses ultrasound guidance to collect fluid from mature follicles.
+                    </div>
+                  </div>
+                  <div className={editorial.processStep}>
+                    <div className={editorial.stepTitle}>4. Vitrification</div>
+                    <div className={editorial.stepDesc}>
+                      Mature eggs are rapidly cooled to sub-zero temperatures and stored in liquid nitrogen tanks.
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <section className={editorial.section}>
+                <div className={editorial.sectionHeader}>
+                  <Clock size={20} className={editorial.sectionIcon} aria-hidden="true" />
+                  <h2 className={editorial.h2}>Age and egg freezing</h2>
+                </div>
+                <p className={editorial.bodyP}>
+                  Both ASRM and HFEA highlight that the single most important factor in egg freezing outcomes is your age at the time the eggs are frozen—not your age when you later return to use them. As age increases, both the number of remaining eggs and the proportion that are chromosomally normal gradually decline.
+                </p>
+                <p className={editorial.bodyP}>
+                  It helps to separate three different kinds of information when reading about age: population-level evidence on eggs frozen in a given age band (for example, higher live-birth rates per cycle for eggs frozen under 35 compared with later 30s or 40s), rough estimates of how many eggs might be needed for a chance at a future birth, and your own individual clinical prognosis. No age guarantees a future baby, and ASRM explicitly notes that current long-term outcome data for planned egg freezing cohorts remain limited because many people have not yet returned to thaw their eggs.
+                </p>
+              </section>
+
+              <section className={editorial.section}>
+                <div className={editorial.sectionHeader}>
+                  <TestTube size={20} className={editorial.sectionIcon} aria-hidden="true" />
+                  <h2 className={editorial.h2}>Ovarian reserve: AMH and antral follicle count</h2>
+                </div>
+                <p className={editorial.bodyP}>
+                  Before starting a cycle, clinics commonly check two ovarian reserve markers: <strong>anti-Müllerian hormone (AMH)</strong> via a blood test and <strong>antral follicle count (AFC)</strong> via a pelvic ultrasound. Together, they help your specialist estimate how your ovaries are likely to respond to stimulation medication and how many eggs might be collected in one cycle.
+                </p>
+                <p className={editorial.bodyP}>
+                  What these tests cannot do is just as important: neither AMH nor AFC measures egg quality, and neither test independently predicts whether you can conceive naturally. A lower AMH does not mean natural pregnancy is impossible, and a higher AMH does not remove age-related changes in egg quality.
+                </p>
+              </section>
+
+              <section className={editorial.section}>
+                <div className={editorial.sectionHeader}>
+                  <Activity size={20} className={editorial.sectionIcon} aria-hidden="true" />
+                  <h2 className={editorial.h2}>How many eggs might be needed</h2>
+                </div>
+                <p className={editorial.bodyP}>
+                  There is no single target number of eggs that works for everyone. Because some eggs do not survive warming, some do not fertilise, and not every embryo develops or implants, fertility specialists usually discuss a broad target range rather than a fixed guarantee.
+                </p>
+                <p className={editorial.bodyP}>
+                  Any estimate depends on your age when the eggs are frozen, your ovarian reserve, your medical history, and how many children you hope to have—which is why some people consider more than one retrieval cycle while others stop after one. Treat online summaries as orientation only, not as a clinical prescription.
+                </p>
+              </section>
+
+              <section className={editorial.section}>
+                <div className={editorial.sectionHeader}>
+                  <HeartPulse size={20} className={editorial.sectionIcon} aria-hidden="true" />
+                  <h2 className={editorial.h2}>What happens when frozen eggs are used</h2>
+                </div>
+                <p className={editorial.bodyP}>
+                  When you decide to use stored eggs—whether months or years later—the eggs are thawed in the embryology laboratory. Because freezing can toughen the egg&rsquo;s outer shell (the zona pellucida), clinics typically fertilise surviving mature eggs using <strong>intracytoplasmic sperm injection (ICSI)</strong>, where a single sperm is injected directly into each egg.
+                </p>
+                <p className={editorial.bodyP}>
+                  Fertilised eggs are cultured for several days to monitor embryo development. An embryo is then transferred into the uterus, and any additional viable embryos may be frozen for future attempts. Before starting, it is also worth asking how your clinic handles storage consent renewals and unused eggs.
+                </p>
+              </section>
+
+              <section className={editorial.section}>
+                <div className={editorial.sectionHeader}>
+                  <CalendarDays size={20} className={editorial.sectionIcon} aria-hidden="true" />
+                  <h2 className={editorial.h2}>Costs and practical planning</h2>
+                </div>
+                <p className={editorial.bodyP}>
+                  Egg freezing involves both upfront and ongoing costs, and clinics structure packages differently. When comparing clinics, ask for an itemised breakdown covering:
+                </p>
+                <ul className={editorial.cleanList}>
+                  <li>Initial specialist consultation, infectious disease screening, AMH bloodwork, and baseline ultrasound.</li>
+                  <li>Ovarian stimulation and trigger medications (often billed separately from clinic cycle fees).</li>
+                  <li>Monitoring scans, blood tests, egg retrieval procedure, anaesthesia, and laboratory vitrification.</li>
+                  <li>Ongoing annual storage fees and consent renewal administration.</li>
+                  <li>Future thawing, ICSI fertilisation, embryo culture, and embryo transfer fees when you return to use the eggs.</li>
+                </ul>
+                <p className={editorial.bodyP}>
+                  This planner does not generate clinic price quotes; always request a written fee schedule directly from the clinic you are considering.
+                </p>
+              </section>
+
+              <section className={editorial.section}>
+                <div className={editorial.sectionHeader}>
+                  <ShieldAlert size={20} className={editorial.sectionIcon} aria-hidden="true" />
+                  <h2 className={editorial.h2}>Limitations and risks</h2>
+                </div>
+                <p className={editorial.bodyP}>
+                  A realistic decision weighs both potential benefits and real trade-offs. Hormone injections can cause bloating, mood changes, injection-site discomfort, and—less commonly—ovarian hyperstimulation syndrome (OHSS), which clinics monitor closely to prevent or manage.
+                </p>
+                <p className={editorial.bodyP}>
+                  Egg retrieval is a minor surgical procedure carrying small risks of bleeding, infection, or discomfort afterward. There is also the emotional and financial possibility that a cycle yields fewer mature eggs than hoped, that a cycle is cancelled, or that thawed eggs later fail to produce a live birth. At the same time, HFEA notes that many people who freeze eggs never need to use them.
+                </p>
+              </section>
+
+              <section className={editorial.section}>
+                <div className={editorial.sectionHeader}>
+                  <Stethoscope size={20} className={editorial.sectionIcon} aria-hidden="true" />
+                  <h2 className={editorial.h2}>Questions to ask a fertility specialist</h2>
+                </div>
+                <ul className={editorial.cleanList}>
+                  <li>Based on my age, AMH, and antral follicle count, what range of mature eggs might I realistically expect from one cycle?</li>
+                  <li>What are your clinic&rsquo;s egg survival rates after vitrification and warming, and how many thawed-egg cycles has your lab performed?</li>
+                  <li>Are stimulation medications, anaesthesia, blood tests, and the first year of storage included in your quoted cycle fee?</li>
+                  <li>What are the annual storage fees, legal storage limits, and options if I later decide not to use my stored eggs?</li>
+                  <li>How do you monitor and adjust dosing to lower the risk of OHSS, especially if I have PCOS or high ovarian reserve?</li>
+                </ul>
+                <figure className={editorial.inlinePhoto}>
+                  <Image
+                    src="/doctors.jpg"
+                    alt="Fertility specialists reviewing clinical records in a consultation room"
+                    width={760}
+                    height={420}
+                    className={editorial.inlinePhotoImg}
+                  />
+                  <figcaption className={editorial.inlinePhotoCaption}>
+                    Bringing your baseline questions to a consultation helps you compare realistic expectations, risks, and itemised costs.
+                  </figcaption>
+                </figure>
+              </section>
+
+              <section className={editorial.section}>
+                <div className={editorial.sectionHeader}>
+                  <HelpCircle size={20} className={editorial.sectionIcon} aria-hidden="true" />
+                  <h2 className={editorial.h2}>Frequently asked questions</h2>
+                </div>
+                <div className={editorial.faqList}>
+                  {FAQS.map((item) => (
+                    <details key={item.q} className={editorial.faqItem}>
+                      <summary className={editorial.faqSummary}>{item.q}</summary>
+                      <p className={editorial.faqAnswer}>{item.a}</p>
+                    </details>
+                  ))}
+                </div>
+              </section>
+
+              <section className={editorial.section}>
+                <h2 className={editorial.h2}>Related SORA tools &amp; guides</h2>
+                <div className={editorial.linksGrid}>
+                  <Link href="/fertility-assessment" className={editorial.relatedLink}>
+                    Fertility Assessment
+                  </Link>
+                  <Link href="/tools/ovulation-calculator" className={editorial.relatedLink}>
+                    Ovulation Calculator
+                  </Link>
+                  <Link href="/tools/period-calculator" className={editorial.relatedLink}>
+                    Period Calculator
+                  </Link>
+                  <Link href="/pcos-assessment" className={editorial.relatedLink}>
+                    PCOS Risk Assessment
+                  </Link>
+                  <Link href="/blog" className={editorial.relatedLink}>
+                    SORA Fertility Guides &amp; Blog
+                  </Link>
+                </div>
+              </section>
+
+              <aside className={editorial.refBox} aria-label="Medical references">
+                <strong>Medical references</strong>
+                <ul className={editorial.refList}>
+                  <li>
+                    American Society for Reproductive Medicine (ASRM).{" "}
+                    <a
+                      href="https://www.asrm.org/practice-guidance/practice-committee-documents/evidence-based-outcomes-after-oocyte-cryopreservation-for-donor-oocyte-in-vitro-fertilization-and-planned-oocyte-cryopreservation-a-guideline-2021/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Evidence-based outcomes after oocyte cryopreservation for donor oocyte in vitro fertilization and planned oocyte cryopreservation: a guideline
+                    </a>{" "}
+                    (2021).
+                  </li>
+                  <li>
+                    Human Fertilisation and Embryology Authority (HFEA).{" "}
+                    <a
+                      href="https://www.hfea.gov.uk/treatments/fertility-preservation/egg-freezing/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Egg freezing: process, success rates and storage rules
+                    </a>
+                    .
+                  </li>
+                  <li>
+                    European Society of Human Reproduction and Embryology (ESHRE).{" "}
+                    <a
+                      href="https://www.eshre.eu/Guidelines-and-Legal/Guidelines/Female-Fertility-Preservation"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Guideline on Female Fertility Preservation
+                    </a>
+                    .
+                  </li>
+                </ul>
+                <p className={editorial.bodyP} style={{ marginTop: "10px", fontSize: "0.84rem" }}>
+                  Educational information only; SORA is not affiliated with or endorsed by ASRM, HFEA, or ESHRE. Always consult a qualified fertility specialist for personal medical advice.
+                </p>
+              </aside>
+            </article>
+          </div>
+
+          <aside className={styles.sidebar}>
+            <div className={styles.sideCard}>
+              <span className={styles.sideTitle}>Related SORA Tools</span>
+              <div className={styles.sideList}>
+                <Link href="/fertility-assessment" className={styles.sideLink}>
+                  <div>
+                    <span className={styles.sideLinkName}>Fertility Assessment</span>
+                    <span className={styles.sideLinkDesc}>Holistic baseline readiness check</span>
+                  </div>
+                  <ArrowRight size={15} aria-hidden="true" />
+                </Link>
+                <Link href="/tools/ovulation-calculator" className={styles.sideLink}>
+                  <div>
+                    <span className={styles.sideLinkName}>Ovulation Calculator</span>
+                    <span className={styles.sideLinkDesc}>Cycle window &amp; luteal tracking</span>
+                  </div>
+                  <ArrowRight size={15} aria-hidden="true" />
+                </Link>
+                <Link href="/pcos-assessment" className={styles.sideLink}>
+                  <div>
+                    <span className={styles.sideLinkName}>PCOS Assessment</span>
+                    <span className={styles.sideLinkDesc}>Screen irregular cycle patterns</span>
+                  </div>
+                  <ArrowRight size={15} aria-hidden="true" />
+                </Link>
+              </div>
             </div>
 
-            {results && (
-              <div style={{ marginBottom: '32px' }}>
-                <AdsterraAd size="728x90" className="ad-desktop-only" />
-                <AdsterraAd size="300x250" className="ad-mobile-only" />
-              </div>
-            )}
-
-            {results && (
-              <div ref={resultsRef} style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
-                
-                {/* Hero Snapshot */}
-                <div style={{ background: '#fff', borderRadius: '24px', padding: '40px', boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1)', position: 'relative', overflow: 'hidden' }}>
-                  <div style={{ position: 'absolute', top: '-10%', right: '-10%', opacity: 0.03, transform: 'rotate(15deg)' }}>
-                    <Snowflake size={250} fill="#000" />
-                  </div>
-                  
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#ff2a5f', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: '1px', fontSize: '12px', marginBottom: '32px' }}>
-                    <Target size={16} color="#ff2a5f" /> Your Planning Snapshot
-                  </div>
-
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '32px', marginBottom: '40px' }}>
-                    <div>
-                      <div style={{ color: '#94a3b8', fontSize: '13px', textTransform: 'uppercase', fontWeight: 'bold', marginBottom: '8px' }}>Current Age</div>
-                      <div style={{ fontSize: '32px', fontWeight: '900', color: '#0f172a' }}>{results.age} years</div>
-                    </div>
-                    <div>
-                      <div style={{ color: '#94a3b8', fontSize: '13px', textTransform: 'uppercase', fontWeight: 'bold', marginBottom: '8px' }}>Planning Horizon</div>
-                      <div style={{ fontSize: '24px', fontWeight: 'bold', color: '#334155', marginTop: '6px' }}>{results.timeline === 'Not specified' ? 'Undecided' : `Pregnancy planned ${results.timeline.toLowerCase()}`}</div>
-                    </div>
-                  </div>
-
-                  <div style={{ background: '#fff1f2', borderRadius: '16px', padding: '32px', borderLeft: '6px solid #ff2a5f' }}>
-                    <div style={{ color: '#e11d48', fontSize: '13px', textTransform: 'uppercase', fontWeight: 'bold', marginBottom: '8px' }}>Planning Category</div>
-                    <div style={{ fontSize: '28px', fontWeight: '900', color: '#9f1239', marginBottom: '8px' }}>{results.category}</div>
-                    <div style={{ fontSize: '16px', color: '#be123c', fontWeight: '600', lineHeight: 1.5 }}>{results.categoryDesc}</div>
-                  </div>
-
-                  <div style={{ marginTop: '24px', fontSize: '12px', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <AlertCircle size={14} /> This is educational guidance and not a medical recommendation.
-                  </div>
-                </div>
-
-
-                {/* Age-Based Trends Chart (Visual Mock) */}
-                <div style={{ background: '#fff', borderRadius: '24px', padding: '40px', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)' }}>
-                  <h3 style={{ fontSize: '24px', fontWeight: 'bold', color: '#0f172a', marginBottom: '8px' }}>Age & Fertility Potential</h3>
-                  <p style={{ color: '#64748b', marginBottom: '32px', fontSize: '15px' }}>This chart visualizes the general trend of ovarian reserve relative to age.</p>
-                  
-                  <div style={{ position: 'relative', height: '200px', borderBottom: '2px solid #e2e8f0', borderLeft: '2px solid #e2e8f0', margin: '20px 0 40px 20px', display: 'flex', alignItems: 'flex-end' }}>
-                    <div style={{ position: 'absolute', bottom: '-25px', left: '-10px', fontSize: '12px', color: '#94a3b8', fontWeight: 'bold' }}>20</div>
-                    <div style={{ position: 'absolute', bottom: '-25px', right: '0', fontSize: '12px', color: '#94a3b8', fontWeight: 'bold' }}>45</div>
-                    <div style={{ position: 'absolute', top: '-10px', left: '-30px', fontSize: '12px', color: '#94a3b8', fontWeight: 'bold', transform: 'rotate(-90deg)', transformOrigin: 'left bottom' }}>Reserve</div>
-
-                    {/* SVG Curve */}
-                    <svg viewBox="0 0 100 100" preserveAspectRatio="none" style={{ position: 'absolute', width: '100%', height: '100%', bottom: 0, left: 0 }}>
-                      <path d="M 0,10 C 40,15 60,30 80,70 L 100,95 L 100,100 L 0,100 Z" fill="rgba(255, 42, 95, 0.1)" />
-                      <path d="M 0,10 C 40,15 60,30 80,70 L 100,95" fill="none" stroke="#ff2a5f" strokeWidth="2" />
-                    </svg>
-
-                    {/* You Are Here Marker */}
-                    {results.age >= 20 && results.age <= 45 && (
-                      <div style={{ position: 'absolute', bottom: `${100 - (results.age < 30 ? 10 : results.age < 35 ? 20 : results.age < 38 ? 40 : results.age < 40 ? 60 : 85)}%`, left: `${((results.age - 20) / 25) * 100}%`, transform: 'translate(-50%, 50%)', display: 'flex', flexDirection: 'column', alignItems: 'center', zIndex: 10 }}>
-                        <div style={{ background: '#0f172a', color: '#fff', padding: '4px 8px', borderRadius: '8px', fontSize: '10px', fontWeight: 'bold', whiteSpace: 'nowrap', marginBottom: '4px' }}>You are here</div>
-                        <div style={{ width: '12px', height: '12px', borderRadius: '50%', background: '#ff2a5f', border: '2px solid #fff', boxShadow: '0 0 0 2px #ff2a5f' }}></div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Two Column Section */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(350px, 1fr))', gap: '24px' }}>
-                  
-                  {/* Journey Timeline */}
-                  <div style={{ background: '#fff', borderRadius: '24px', padding: '40px', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#64748b', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: '1px', fontSize: '12px', marginBottom: '24px' }}>
-                      <Clock size={16} /> Egg Freezing Journey
-                    </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', position: 'relative' }}>
-                      <div style={{ position: 'absolute', left: '15px', top: '10px', bottom: '10px', width: '2px', background: '#f1f5f9' }}></div>
-                      {[
-                        { title: 'Consultation', desc: 'Discuss your goals with a specialist.' },
-                        { title: 'AMH & Ultrasound', desc: 'Testing to estimate your ovarian reserve.' },
-                        { title: 'Treatment Planning', desc: 'Custom protocol & medication timeline.' },
-                        { title: 'Ovarian Stimulation', desc: '10-14 days of hormone injections.' },
-                        { title: 'Egg Retrieval', desc: 'A quick 15-min procedure under sedation.' },
-                        { title: 'Storage', desc: 'Eggs are vitrified (flash-frozen) for the future.' }
-                      ].map((step, i) => (
-                        <div key={i} style={{ display: 'flex', gap: '16px', position: 'relative', zIndex: 1 }}>
-                          <div style={{ width: '32px', height: '32px', borderRadius: '50%', background: '#fff1f2', color: '#ff2a5f', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '14px', flexShrink: 0, border: '2px solid #fff' }}>{i + 1}</div>
-                          <div>
-                            <div style={{ fontWeight: 'bold', color: '#0f172a', fontSize: '16px', marginBottom: '2px' }}>{step.title}</div>
-                            <div style={{ color: '#64748b', fontSize: '14px' }}>{step.desc}</div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Expected Costs */}
-                  <div style={{ background: '#f8fafc', borderRadius: '24px', padding: '40px', border: '1px solid #e2e8f0' }}>
-                    <h3 style={{ fontSize: '20px', fontWeight: 'bold', color: '#0f172a', marginBottom: '24px' }}>Estimated Costs (India)</h3>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginBottom: '32px' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px dashed #cbd5e1', paddingBottom: '8px' }}><span style={{ color: '#475569' }}>Initial Consultation</span><span style={{ fontWeight: 'bold', color: '#0f172a' }}>₹500–₹2,000</span></div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px dashed #cbd5e1', paddingBottom: '8px' }}><span style={{ color: '#475569' }}>Hormone Testing</span><span style={{ fontWeight: 'bold', color: '#0f172a' }}>₹1,000–₹5,000</span></div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px dashed #cbd5e1', paddingBottom: '8px' }}><span style={{ color: '#475569' }}>Stimulation Meds</span><span style={{ fontWeight: 'bold', color: '#0f172a' }}>₹40,000–₹80,000</span></div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px dashed #cbd5e1', paddingBottom: '8px' }}><span style={{ color: '#475569' }}>Egg Retrieval Procedure</span><span style={{ fontWeight: 'bold', color: '#0f172a' }}>₹80,000–₹1,50,000</span></div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '8px' }}><span style={{ color: '#475569' }}>Annual Storage</span><span style={{ fontWeight: 'bold', color: '#0f172a' }}>₹10,000–₹20,000</span></div>
-                    </div>
-                    <div style={{ background: '#fff', padding: '20px', borderRadius: '16px', textAlign: 'center', boxShadow: '0 2px 4px rgba(0,0,0,0.02)' }}>
-                      <div style={{ fontSize: '13px', color: '#64748b', textTransform: 'uppercase', fontWeight: 'bold', marginBottom: '4px' }}>Total Estimated Range</div>
-                      <div style={{ fontSize: '28px', fontWeight: '900', color: '#0f172a' }}>₹1.2–₹2.5 lakh</div>
-                    </div>
-                    <div style={{ marginTop: '16px', fontSize: '11px', color: '#94a3b8', textAlign: 'center' }}>Actual costs vary significantly by clinic, medication dosage required, and geography.</div>
-                  </div>
-
-                </div>
-
-                {/* Understanding Egg Numbers */}
-                <div style={{ background: '#fff', borderRadius: '24px', padding: '40px', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)' }}>
-                  <h3 style={{ fontSize: '24px', fontWeight: 'bold', color: '#0f172a', marginBottom: '16px' }}>Understanding Egg Numbers</h3>
-                  <p style={{ fontSize: '16px', color: '#475569', lineHeight: 1.6, marginBottom: '24px' }}>
-                    Published studies suggest that women in different age groups often discuss different egg number targets with specialists to optimize chances of a future live birth.
-                  </p>
-                  
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px', marginBottom: '24px' }}>
-                    <div style={{ background: '#f8fafc', padding: '24px', borderRadius: '16px' }}>
-                      <div style={{ color: '#64748b', fontWeight: 'bold', marginBottom: '8px' }}>Age under 35</div>
-                      <div style={{ fontSize: '20px', fontWeight: '900', color: '#ff2a5f' }}>15–20 mature eggs</div>
-                    </div>
-                    <div style={{ background: '#f8fafc', padding: '24px', borderRadius: '16px' }}>
-                      <div style={{ color: '#64748b', fontWeight: 'bold', marginBottom: '8px' }}>Age 35–37</div>
-                      <div style={{ fontSize: '20px', fontWeight: '900', color: '#ff2a5f' }}>20–25 mature eggs</div>
-                    </div>
-                    <div style={{ background: '#f8fafc', padding: '24px', borderRadius: '16px' }}>
-                      <div style={{ color: '#64748b', fontWeight: 'bold', marginBottom: '8px' }}>Age 38–40</div>
-                      <div style={{ fontSize: '20px', fontWeight: '900', color: '#ff2a5f' }}>25–30 mature eggs</div>
-                    </div>
-                  </div>
-
-                  <div style={{ fontSize: '13px', color: '#94a3b8', fontStyle: 'italic', display: 'flex', gap: '8px' }}>
-                    <AlertCircle size={16} style={{ flexShrink: 0 }} /> These ranges are educational summaries from published literature and do not predict outcomes for any individual. Multiple cycles may be needed to reach a target.
-                  </div>
-                </div>
-
-                {/* Factors & Questions */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(350px, 1fr))', gap: '24px' }}>
-                  <div style={{ background: '#fff', borderRadius: '24px', padding: '40px', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)' }}>
-                    <h3 style={{ fontSize: '20px', fontWeight: 'bold', color: '#0f172a', marginBottom: '16px' }}>What Influences Decisions?</h3>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
-                      {['Age', 'AMH Level', 'Ovarian Reserve', 'Future Pregnancy Goals', 'Relationship Status', 'Career Goals', 'Cancer Treatments', 'Family History', 'Endometriosis / PCOS'].map(chip => (
-                        <div key={chip} style={{ background: '#e2e8f0', color: '#334155', padding: '8px 16px', borderRadius: '100px', fontSize: '14px', fontWeight: '600' }}>{chip}</div>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div style={{ background: '#0f172a', borderRadius: '24px', padding: '40px', color: '#fff' }}>
-                    <h3 style={{ fontSize: '20px', fontWeight: 'bold', color: '#fff', marginBottom: '24px', display: 'flex', alignItems: 'center', gap: '8px' }}><BookOpen size={20} /> Discussion Guide</h3>
-                    <ul style={{ paddingLeft: '20px', color: '#cbd5e1', fontSize: '15px', lineHeight: 1.6, display: 'flex', flexDirection: 'column', gap: '12px', margin: 0 }}>
-                      <li>What ovarian reserve tests would you recommend for me?</li>
-                      <li>Based on my AMH, how many eggs might I retrieve in one cycle?</li>
-                      <li>How many stimulation cycles are commonly needed for my age?</li>
-                      <li>What are the exact expected costs including medication?</li>
-                      <li>How long can eggs remain frozen at this clinic?</li>
-                    </ul>
-                  </div>
-                </div>
-
-                {/* PDF Download Section */}
-                <div style={{ background: '#fff', borderRadius: '24px', padding: '40px', boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.05)', border: '1px solid #f1f5f9', textAlign: 'center' }}>
-                  <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '64px', height: '64px', background: '#fff1f2', borderRadius: '16px', marginBottom: '24px' }}>
-                    <Download size={32} color="#ff2a5f" />
-                  </div>
-                  <h3 style={{ fontSize: '28px', fontWeight: 'bold', color: '#0f172a', marginBottom: '16px' }}>Download Your Planner</h3>
-                  <p style={{ color: '#64748b', fontSize: '16px', marginBottom: '32px', maxWidth: '500px', margin: '0 auto 32px' }}>Save a beautiful PDF copy of your customized educational report to review later or share with your doctor.</p>
-                  
-                  <div style={{ maxWidth: '400px', margin: '0 auto' }}>
-                    <button onClick={handleDownloadPdf} disabled={isSending} style={{ width: '100%', padding: '12px 24px', background: '#e11d48', color: '#fff', border: 'none', borderRadius: '12px', fontWeight: '600', fontSize: '16px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', transition: 'background 0.2s', marginBottom: '24px' }}>
-                      <Download size={18} />
-                      Download PDF
-                    </button>
-                    
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '24px' }}>
-                      <div style={{ flex: 1, height: '1px', background: '#e2e8f0' }}></div>
-                      <span style={{ color: '#94a3b8', fontSize: '12px', fontWeight: 'bold', textTransform: 'uppercase' }}>or email it</span>
-                      <div style={{ flex: 1, height: '1px', background: '#e2e8f0' }}></div>
-                    </div>
-
-                    <div style={{ display: 'flex', gap: '8px' }}>
-                      <input 
-                        type="email" 
-                        placeholder="Email (optional)"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        style={{ flex: 1, padding: '16px', borderRadius: '12px', border: '1px solid #e2e8f0', outline: 'none', fontSize: '15px' }}
-                      />
-                      <button onClick={handleSendPdf} disabled={isSending} style={{ padding: '0 24px', background: '#0f172a', color: '#fff', border: 'none', borderRadius: '12px', fontWeight: 'bold', cursor: 'pointer' }}>
-                        {isSending ? '...' : <Mail size={20} />}
-                      </button>
-                    </div>
-                    {sendSuccess && <div style={{ color: '#10b981', fontSize: '14px', textAlign: 'center', fontWeight: 'bold', marginTop: '12px' }}>Sent successfully!</div>}
-                  </div>
-                </div>
-
-                <div style={{ background: '#f8fafc', borderRadius: '16px', padding: '24px', border: '1px solid #e2e8f0', textAlign: 'center' }}>
-                  <div style={{ fontWeight: 'bold', color: '#475569', marginBottom: '8px' }}>Medical Disclaimer</div>
-                  <p style={{ margin: 0, fontSize: '12px', color: '#64748b', lineHeight: 1.6 }}>
-                    SORA Egg Freezing Planner™ is intended for educational purposes only and does not provide medical advice, diagnosis, or treatment recommendations. Decisions regarding fertility preservation should always be made in consultation with qualified healthcare professionals.
-                  </p>
-                </div>
-              </div>
-            )}
-            
-
-          </div>
-        )}
+            <AdsterraAd size="300x250" className="ad-desktop-only" />
+            <AdsterraAd size="300x250" className="ad-mobile-only" />
+          </aside>
         </div>
-
-        <aside style={{ position: 'sticky', top: '100px' }}>
-          <AdsterraAd size="300x250" />
-          <AdsterraAd size="160x300" />
-        </aside>
-
-      </div>
-
-      {/* Internal Linking & Bottom AdSense */}
-      <div style={{ background: '#fff', borderTop: '1px solid #e2e8f0', padding: '60px 20px' }}>
-        <div style={{ maxWidth: '900px', margin: '0 auto', textAlign: 'center' }}>
-          <h3 style={{ fontSize: '24px', fontWeight: 'bold', color: '#0f172a', marginBottom: '32px' }}>Explore More Tools</h3>
-          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '16px', marginBottom: '60px' }}>
-            {['Fertility Assessment', 'AMH Interpreter', 'IVF Cost Calculator', 'Due Date Calculator', 'PCOS Assessment'].map(tool => (
-              <Link key={tool} href="/tools" style={{ background: '#f8fafc', color: '#0f172a', padding: '12px 24px', borderRadius: '100px', textDecoration: 'none', fontWeight: '600', border: '1px solid #e2e8f0' }}>
-                {tool}
-              </Link>
-            ))}
-          </div>
-        </div>
-      </div>
+      </main>
 
       <Footer />
     </div>

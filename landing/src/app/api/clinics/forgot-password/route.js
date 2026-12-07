@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "../../../lib/supabaseClient";
 import crypto from "crypto";
-import nodemailer from "nodemailer";
+import { sendTransactionalEmail } from "../../../../lib/email/resend";
 
 export async function POST(request) {
   try {
@@ -56,26 +56,17 @@ export async function POST(request) {
       return NextResponse.json({ success: false, message: "Failed to generate reset link." }, { status: 500 });
     }
 
-    // 4. Send Email using existing Nodemailer setup
-    const transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST || "smtp.gmail.com",
-      port: process.env.SMTP_PORT || 587,
-      secure: Number(process.env.SMTP_PORT) === 465, // True for 465, false for 587
-      auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASS,
-      },
-    });
+    const baseOrigin =
+      process.env.NEXT_PUBLIC_SITE_URL ||
+      (request.headers.get("host")
+        ? `${request.headers.get("x-forwarded-proto") || "https"}://${request.headers.get("host")}`
+        : "https://www.sorafertility.com");
+    const resetLink = `${baseOrigin.replace(/\/$/, "")}/clinic/reset-password?token=${resetToken}`;
 
-    const origin = request.headers.get("origin") || process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
-    const resetLink = `${origin}/clinic/reset-password?token=${resetToken}`;
-
-    const smtpFrom = process.env.SMTP_FROM || `"SORA Fertility" <${process.env.SMTP_USER}>`;
-
-    const mailOptions = {
-      from: smtpFrom,
+    const delivery = await sendTransactionalEmail({
       to: clinic.owner_email,
       subject: "Password Reset Request - SORA Clinic",
+      context: "clinic_forgot_password",
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #333;">
           <h2 style="color: #2F4F4F;">Password Reset Request</h2>
@@ -90,9 +81,15 @@ export async function POST(request) {
           <p style="font-size: 12px; color: #777;">SORA Fertility</p>
         </div>
       `,
-    };
+    });
 
-    await transporter.sendMail(mailOptions);
+    if (!delivery.sent) {
+      const status = delivery.reason === "resend_not_configured" ? 503 : 502;
+      return NextResponse.json(
+        { success: false, message: "Unable to send password reset email right now." },
+        { status }
+      );
+    }
 
     return NextResponse.json({ success: true, message: "Reset link sent successfully." });
 

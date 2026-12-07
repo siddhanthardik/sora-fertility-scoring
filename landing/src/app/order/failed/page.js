@@ -11,6 +11,17 @@ import styles from "../../checkout/checkout.module.css";
 function OrderFailedContent() {
   const searchParams = useSearchParams();
   const orderRef = searchParams.get("order");
+  const productSlug = searchParams.get("product");
+  const reason = searchParams.get("reason") || "";
+
+  const reasonMessages = {
+    payment_failed:
+      "The payment was declined or cancelled in Razorpay. No charge was captured and no digital product entitlement was activated.",
+    verification_failed:
+      "We could not verify the payment signature with our server. If an amount was debited, it will be reconciled automatically via webhook or refunded by Razorpay.",
+    verification_error:
+      "A network interruption occurred while verifying your payment. Please check My Library or retry checkout.",
+  };
 
   return (
     <main className={styles.main}>
@@ -22,7 +33,8 @@ function OrderFailedContent() {
           </h1>
         </div>
         <p className={styles.subtitle}>
-          Your payment was not verified or was cancelled. No digital product entitlement was activated.
+          {reasonMessages[reason] ||
+            "Your payment was not verified or was cancelled. No digital product entitlement was activated."}
         </p>
         {orderRef && (
           <p style={{ fontSize: "0.9rem", color: "#5c5658", marginBottom: "20px" }}>
@@ -30,7 +42,16 @@ function OrderFailedContent() {
           </p>
         )}
         <div style={{ display: "flex", flexWrap: "wrap", gap: "12px" }}>
-          <Link href="/products" className={styles.submitBtn} style={{ textDecoration: "none", width: "auto" }}>
+          {productSlug && (
+            <Link
+              href={`/checkout?product=${encodeURIComponent(productSlug)}`}
+              className={styles.submitBtn}
+              style={{ textDecoration: "none", width: "auto" }}
+            >
+              Try Checkout Again
+            </Link>
+          )}
+          <Link href="/products" className={styles.backLink} style={{ padding: "12px 18px" }}>
             Return to Digital Guides
           </Link>
           <Link href="/contact" className={styles.backLink} style={{ padding: "12px 18px" }}>

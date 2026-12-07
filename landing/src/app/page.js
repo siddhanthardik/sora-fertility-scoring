@@ -4,12 +4,31 @@ import { buildMetadata, getStructuredData } from "@/lib/seo";
 
 export const revalidate = 0;
 
+const HOME_TITLE = "SORA Fertility | Your Reproductive-Health Companion";
+const HOME_DESCRIPTION =
+  "Understand your reproductive health, explore free fertility planning tools, and keep your personal fertility journey organised in one place.";
+const HOME_CANONICAL = "https://www.sorafertility.com";
+
 export async function generateMetadata() {
-  return buildMetadata(
-    "/",
-    "SORA Fertility | Your Reproductive-Health Companion",
-    "Understand your reproductive health, explore free fertility planning tools, and keep your personal fertility journey organised in one place."
-  );
+  const base = await buildMetadata("/", HOME_TITLE, HOME_DESCRIPTION);
+  return {
+    ...base,
+    alternates: {
+      canonical: base.alternates?.canonical || HOME_CANONICAL,
+    },
+    robots: base.robots || { index: true, follow: true },
+    openGraph: {
+      title: base.openGraph?.title || base.title || HOME_TITLE,
+      description: base.openGraph?.description || base.description || HOME_DESCRIPTION,
+      url: HOME_CANONICAL,
+      type: "website",
+    },
+    twitter: base.twitter || {
+      card: "summary_large_image",
+      title: base.title || HOME_TITLE,
+      description: base.description || HOME_DESCRIPTION,
+    },
+  };
 }
 
 async function getFeaturedPosts() {
@@ -37,10 +56,28 @@ async function getFeaturedPosts() {
 }
 
 export default async function Home() {
-  const [jsonLd, featuredPosts] = await Promise.all([
+  const [dbJsonLd, featuredPosts] = await Promise.all([
     getStructuredData("/"),
     getFeaturedPosts(),
   ]);
+
+  const jsonLd =
+    dbJsonLd ||
+    JSON.stringify([
+      {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        name: "SORA Fertility",
+        url: HOME_CANONICAL,
+      },
+      {
+        "@context": "https://schema.org",
+        "@type": "Organization",
+        name: "SORA Fertility",
+        url: HOME_CANONICAL,
+        logo: "https://www.sorafertility.com/sora-logo.png",
+      },
+    ]);
 
   return (
     <>

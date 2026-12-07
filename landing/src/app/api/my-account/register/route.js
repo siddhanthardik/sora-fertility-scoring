@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   createConsumerAuthedClient,
+  getConfiguredSiteUrl,
   getSupabaseAnonClient,
   isValidEmail,
   setConsumerSessionCookies,
@@ -50,10 +51,13 @@ export async function POST(request) {
       );
     }
 
+    const emailRedirectTo = `${getConfiguredSiteUrl()}/my-account/confirm`;
+
     const { data, error } = await anonClient.auth.signUp({
       email,
       password,
       options: {
+        emailRedirectTo,
         data: {
           display_name: displayName || null,
         },

@@ -1,49 +1,56 @@
 import { NextResponse } from "next/server";
 import { generateEggFreezingPDF } from "../../../lib/eggFreezingPdfGenerator";
-import { Resend } from "resend";
+import { sendTransactionalEmail } from "../../../../lib/email/resend";
 
 export async function POST(req) {
   try {
     const { results, email, options } = await req.json();
 
+    if (!results) {
+      return NextResponse.json({ error: "Missing planner results" }, { status: 400 });
+    }
+
     const pdfBuffer = await generateEggFreezingPDF(results, options || {});
 
-    // If an email is provided, send it via Resend
     if (email) {
-      if (!process.env.RESEND_API_KEY) {
-        console.error("RESEND_API_KEY is not set");
-        return NextResponse.json({ error: "Email service not configured" }, { status: 500 });
-      }
-      
-      const resend = new Resend(process.env.RESEND_API_KEY);
-      
-      await resend.emails.send({
-        from: 'SORA Fertility <hello@sorafertility.com>',
+      const delivery = await sendTransactionalEmail({
         to: email,
-        subject: 'Your SORA Egg Freezing Planner Report™',
-        html: '<p>Hi there,</p><p>Attached is your personalized Egg Freezing Planner Report™ from SORA Fertility.</p><p>This educational guide includes your planning snapshot, timeline, estimated costs, and questions to ask a specialist.</p><p>Warmly,<br/>The SORA Team</p>',
+        subject: "Your SORA Egg Freezing Planner Educational Summary",
+        context: "egg_freezing_pdf",
+        html: "<p>Hi there,</p><p>Attached is your educational planning summary from the SORA Egg Freezing Planner.</p><p>This guide includes the inputs you entered, an overview of the egg freezing process, a cost-planning checklist, and questions to bring to a fertility specialist. It is an educational planning aid, not a medical assessment, clinical prognosis, or personalised medical recommendation.</p><p>Warmly,<br/>The SORA Team</p>",
         attachments: [
           {
-            filename: 'SORA_Egg_Freezing_Planner.pdf',
+            filename: "SORA_Egg_Freezing_Planner.pdf",
             content: pdfBuffer,
           },
         ],
       });
 
-      return NextResponse.json({ success: true, message: "Email sent successfully" });
+      if (!delivery.sent) {
+        const status =
+          delivery.reason === "invalid_recipient"
+            ? 400
+            : delivery.reason === "resend_not_configured" || delivery.reason === "invalid_from_email"
+              ? 503
+              : 502;
+        return NextResponse.json(
+          { error: "Unable to deliver email right now. You can download the PDF directly instead." },
+          { status }
+        );
+      }
+
+      return NextResponse.json({ success: true, messageId: delivery.messageId, message: "Email sent successfully" });
     }
 
-    // Otherwise, return the PDF as a downloadable blob
     return new NextResponse(pdfBuffer, {
       status: 200,
       headers: {
-        'Content-Type': 'application/pdf',
-        'Content-Disposition': 'attachment; filename="SORA_Egg_Freezing_Planner.pdf"',
+        "Content-Type": "application/pdf",
+        "Content-Disposition": 'attachment; filename="SORA_Egg_Freezing_Planner.pdf"',
       },
     });
-
   } catch (error) {
-    console.error("Egg Freezing PDF Generation Error:", error);
+    console.error("Egg Freezing PDF Generation Error:", error?.message || "unknown_error");
     return NextResponse.json({ error: "Failed to process request" }, { status: 500 });
   }
 }

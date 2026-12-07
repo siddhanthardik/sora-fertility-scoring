@@ -36,6 +36,7 @@ yarn-error.log*
 .env.staging.*
 !.env.example
 !.env.staging.local.example
+.superadmin-staging-credentials.txt
 
 # local development registry data; production uses Supabase
 /data/*.json

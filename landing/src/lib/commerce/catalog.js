@@ -122,22 +122,33 @@ export function allowSampleCatalogFallback(env = process.env) {
  */
 export function toPublicProductDTO(product) {
   if (!product) return null;
+  const meta =
+    product.metadata && typeof product.metadata === "object" ? product.metadata : {};
   return {
     id: product.id,
     slug: product.slug,
     title: product.title,
+    subtitle: meta.subtitle || null,
     short_description: product.short_description,
     description: product.description,
     category: product.category,
     product_type: product.product_type,
     price_paise: product.price_paise,
+    compare_at_paise: Number.isInteger(meta.compare_at_paise)
+      ? meta.compare_at_paise
+      : null,
     currency: product.currency,
     cover_image_url: product.cover_image_url || null,
     what_you_receive: Array.isArray(product.what_you_receive)
       ? product.what_you_receive
       : [],
+    benefits: Array.isArray(meta.benefits) ? meta.benefits : [],
+    preview_content: meta.preview_content || null,
     intended_audience: product.intended_audience || null,
-    is_sample: Boolean(product.metadata?.is_sample),
+    seo_title: meta.seo_title || null,
+    seo_description: meta.seo_description || null,
+    tags: Array.isArray(meta.tags) ? meta.tags : [],
+    is_sample: Boolean(meta.is_sample),
   };
 }
 
@@ -267,6 +278,51 @@ export async function getPublishedProductByIdOrSlug(
         (p) =>
           (p.id === identifier || p.slug === identifier) &&
           p.status === "published"
+      ) || null
+    );
+  }
+
+  return null;
+}
+
+/**
+ * Server-only lookup across any product status (draft/unpublished/archived)
+ * for fulfilling already-paid entitlements without deleting customer access.
+ */
+export async function getProductByIdOrSlugInternal(
+  identifier,
+  { productsOverride, supabaseClient = supabaseAdmin, env = process.env } = {}
+) {
+  if (!identifier || typeof identifier !== "string") return null;
+
+  if (Array.isArray(productsOverride)) {
+    return (
+      productsOverride.find((p) => p.id === identifier || p.slug === identifier) ||
+      null
+    );
+  }
+
+  if (supabaseClient) {
+    try {
+      const column = UUID_REGEX.test(identifier) ? "id" : "slug";
+      const { data, error } = await supabaseClient
+        .from("consumer_products")
+        .select("*")
+        .eq(column, identifier)
+        .maybeSingle();
+
+      if (!error) {
+        return data || null;
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  if (allowSampleCatalogFallback(env)) {
+    return (
+      DEV_SAMPLE_PRODUCTS.find(
+        (p) => p.id === identifier || p.slug === identifier
       ) || null
     );
   }

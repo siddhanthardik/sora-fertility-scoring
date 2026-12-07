@@ -3,7 +3,11 @@
 import { useState, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
-import { Calendar, Clock, User, Mail, Phone, MessageSquare, CheckCircle } from "lucide-react";
+import Link from "next/link";
+import { CheckCircle, Lock } from "lucide-react";
+import Navbar from "../components/Navbar";
+import Footer from "../components/Footer";
+import styles from "./book.module.css";
 
 const COUNTRIES = [
   { code: "AF", name: "Afghanistan", dial: "+93" },
@@ -254,8 +258,8 @@ function BookingForm() {
   const nameParam = searchParams.get("name") || "";
 
   const [formData, setFormData] = useState({
-    name: "",
-    email: "",
+    name: nameParam,
+    email: emailParam,
     phone: "",
     country_code: "US",
     preferred_date: "",
@@ -267,14 +271,6 @@ function BookingForm() {
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    setFormData(prev => ({
-      ...prev,
-      name: nameParam,
-      email: emailParam
-    }));
-  }, [nameParam, emailParam]);
 
   const handleChange = (e) => {
     const value = e.target.type === "checkbox" ? e.target.checked : e.target.value;
@@ -309,10 +305,10 @@ function BookingForm() {
 
   if (success) {
     return (
-      <div style={{ textAlign: "center", padding: "40px 20px" }}>
-        <CheckCircle size={64} color="#5F7D67" style={{ margin: "0 auto 20px" }} />
-        <h2 style={{ color: "#1F2B22", fontSize: "24px", marginBottom: "16px" }}>Consultation Requested!</h2>
-        <p style={{ color: "#63716b", fontSize: "16px", maxWidth: "400px", margin: "0 auto" }}>
+      <div className={styles.successWrap}>
+        <CheckCircle size={56} color="#5e7c6b" style={{ margin: "0 auto" }} />
+        <h2 className={styles.successTitle}>Consultation Requested!</h2>
+        <p className={styles.successText}>
           Thank you, {formData.name || "for reaching out"}. Your consultation request has been securely submitted. A clinical matching expert from Sora Fertility will contact you shortly to confirm your appointment.
         </p>
       </div>
@@ -320,119 +316,101 @@ function BookingForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-      {error && (
-        <div style={{ padding: "12px", background: "#fef2f2", color: "#b91c1c", borderRadius: "8px", fontSize: "14px", border: "1px solid #f87171" }}>
-          {error}
-        </div>
-      )}
+    <form onSubmit={handleSubmit} className={styles.form}>
+      {error && <div className={styles.errorBox}>{error}</div>}
 
-      {/* Personal Info */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+      <div className={styles.row}>
         <div>
-          <label style={{ display: "block", marginBottom: "6px", fontSize: "14px", color: "#4b5563", fontWeight: "500" }}>Full Name</label>
-          <div style={{ position: "relative" }}>
-            <User size={18} color="#9ca3af" style={{ position: "absolute", left: "12px", top: "11px" }} />
-            <input 
-              required
-              name="name"
-              value={formData.name}
-              onChange={handleChange}
-              style={{ width: "100%", padding: "10px 10px 10px 38px", borderRadius: "8px", border: "1px solid #d1d5db", fontSize: "15px", outline: "none", boxSizing: "border-box" }}
-              placeholder="Jane Doe"
-            />
-          </div>
+          <label htmlFor="book-name" className={styles.label}>Full Name</label>
+          <input
+            id="book-name"
+            required
+            name="name"
+            value={formData.name}
+            onChange={handleChange}
+            className={styles.input}
+            placeholder="Elena Rostova"
+          />
         </div>
         <div>
-          <label style={{ display: "block", marginBottom: "6px", fontSize: "14px", color: "#4b5563", fontWeight: "500" }}>Email Address</label>
-          <div style={{ position: "relative" }}>
-            <Mail size={18} color="#9ca3af" style={{ position: "absolute", left: "12px", top: "11px" }} />
-            <input 
-              required
-              type="email"
-              name="email"
-              value={formData.email}
-              onChange={handleChange}
-              style={{ width: "100%", padding: "10px 10px 10px 38px", borderRadius: "8px", border: "1px solid #d1d5db", fontSize: "15px", outline: "none", boxSizing: "border-box", backgroundColor: emailParam ? "#f3f4f6" : "white" }}
-              placeholder="jane@example.com"
-              readOnly={!!emailParam}
-            />
-          </div>
+          <label htmlFor="book-email" className={styles.label}>Email Address</label>
+          <input
+            id="book-email"
+            required
+            type="email"
+            name="email"
+            value={formData.email}
+            onChange={handleChange}
+            className={`${styles.input} ${emailParam ? styles.inputReadonly : ""}`}
+            placeholder="elena@example.com"
+            readOnly={!!emailParam}
+          />
         </div>
       </div>
 
-      {/* Phone and Country Info */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+      <div className={styles.row}>
         <div>
-          <label style={{ display: "block", marginBottom: "6px", fontSize: "14px", color: "#4b5563", fontWeight: "500" }}>Country</label>
-          <div style={{ position: "relative" }}>
-            <select 
+          <label htmlFor="book-country" className={styles.label}>Country</label>
+          <div className={styles.inputWrap}>
+            <select
+              id="book-country"
               required
               name="country_code"
               value={formData.country_code}
               onChange={handleChange}
-              style={{ width: "100%", padding: "10px 10px 10px 12px", borderRadius: "8px", border: "1px solid #d1d5db", fontSize: "15px", outline: "none", boxSizing: "border-box", appearance: "none", backgroundColor: "white" }}
+              className={`${styles.input} ${styles.selectPlain}`}
             >
-              <option value="" disabled>Select Country</option>
+              <option value="" disabled>Select country</option>
               {COUNTRIES.map((c) => (
                 <option key={c.code} value={c.code}>
                   {c.name} ({c.dial})
                 </option>
               ))}
             </select>
-            {/* simple arrow down */}
-            <div style={{ position: "absolute", right: "12px", top: "14px", pointerEvents: "none" }}>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
-            </div>
           </div>
         </div>
         <div>
-          <label style={{ display: "block", marginBottom: "6px", fontSize: "14px", color: "#4b5563", fontWeight: "500" }}>Phone Number</label>
-          <div style={{ position: "relative" }}>
-            <Phone size={18} color="#9ca3af" style={{ position: "absolute", left: "12px", top: "11px" }} />
-            <input 
-              required
-              name="phone"
-              value={formData.phone}
-              onChange={handleChange}
-              style={{ width: "100%", padding: "10px 10px 10px 38px", borderRadius: "8px", border: "1px solid #d1d5db", fontSize: "15px", outline: "none", boxSizing: "border-box" }}
-              placeholder="+1 (555) 000-0000"
-            />
-          </div>
+          <label htmlFor="book-phone" className={styles.label}>Phone Number</label>
+          <input
+            id="book-phone"
+            required
+            name="phone"
+            value={formData.phone}
+            onChange={handleChange}
+            className={styles.input}
+            placeholder="+1 (555) 234-5678"
+          />
         </div>
       </div>
 
-      <div style={{ height: "1px", background: "#e5e7eb", margin: "10px 0" }}></div>
+      <div className={styles.divider} />
 
-      {/* Booking Details */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+      <div className={styles.row}>
         <div>
-          <label style={{ display: "block", marginBottom: "6px", fontSize: "14px", color: "#4b5563", fontWeight: "500" }}>Preferred Date</label>
-          <div style={{ position: "relative" }}>
-            <Calendar size={18} color="#9ca3af" style={{ position: "absolute", left: "12px", top: "11px" }} />
-            <input 
-              required
-              type="date"
-              name="preferred_date"
-              value={formData.preferred_date}
-              onChange={handleChange}
-              min={new Date().toISOString().split('T')[0]}
-              style={{ width: "100%", padding: "10px 10px 10px 38px", borderRadius: "8px", border: "1px solid #d1d5db", fontSize: "15px", outline: "none", boxSizing: "border-box" }}
-            />
-          </div>
+          <label htmlFor="book-date" className={styles.label}>Preferred Date</label>
+          <input
+            id="book-date"
+            required
+            type="date"
+            name="preferred_date"
+            value={formData.preferred_date}
+            onChange={handleChange}
+            min={new Date().toISOString().split('T')[0]}
+            className={styles.input}
+          />
         </div>
         <div>
-          <label style={{ display: "block", marginBottom: "6px", fontSize: "14px", color: "#4b5563", fontWeight: "500" }}>Preferred Time</label>
-          <div style={{ position: "relative" }}>
-            <Clock size={18} color="#9ca3af" style={{ position: "absolute", left: "12px", top: "11px" }} />
-            <select 
+          <label htmlFor="book-time" className={styles.label}>Preferred Time</label>
+          <div className={styles.inputWrap}>
+            <select
+              id="book-time"
               required
               name="preferred_time"
               value={formData.preferred_time}
               onChange={handleChange}
-              style={{ width: "100%", padding: "10px 10px 10px 38px", borderRadius: "8px", border: "1px solid #d1d5db", fontSize: "15px", outline: "none", boxSizing: "border-box", appearance: "none", backgroundColor: "white" }}
+              className={`${styles.input} ${styles.select}`}
             >
-              <option value="" disabled>Select a time</option>
+              <option value="" disabled>Select time window</option>
               <option value="Morning (9 AM - 12 PM)">Morning (9 AM - 12 PM)</option>
               <option value="Afternoon (12 PM - 4 PM)">Afternoon (12 PM - 4 PM)</option>
               <option value="Evening (4 PM - 7 PM)">Evening (4 PM - 7 PM)</option>
@@ -442,58 +420,44 @@ function BookingForm() {
       </div>
 
       <div>
-        <label style={{ display: "block", marginBottom: "6px", fontSize: "14px", color: "#4b5563", fontWeight: "500" }}>Anything specific you'd like to discuss?</label>
-        <div style={{ position: "relative" }}>
-          <MessageSquare size={18} color="#9ca3af" style={{ position: "absolute", left: "12px", top: "14px" }} />
-          <textarea 
-            name="consultation_notes"
-            value={formData.consultation_notes}
-            onChange={handleChange}
-            rows={4}
-            style={{ width: "100%", padding: "12px 12px 12px 38px", borderRadius: "8px", border: "1px solid #d1d5db", fontSize: "15px", outline: "none", boxSizing: "border-box", fontFamily: "inherit", resize: "vertical" }}
-            placeholder="I have questions about my FertiSTAT score..."
-          />
-        </div>
+        <label htmlFor="book-notes" className={styles.label}>Anything specific you&apos;d like to discuss?</label>
+        <textarea
+          id="book-notes"
+          name="consultation_notes"
+          value={formData.consultation_notes}
+          onChange={handleChange}
+          rows={4}
+          className={styles.textarea}
+          placeholder="I have questions about my FertiSTAT score..."
+        />
       </div>
 
-      {/* Terms and Conditions Checkbox */}
-      <div style={{ display: "flex", alignItems: "flex-start", gap: "12px", marginTop: "10px" }}>
-        <input 
-          type="checkbox" 
+      <div className={styles.consentRow}>
+        <input
+          type="checkbox"
           id="accept_terms"
           name="accept_terms"
           checked={formData.accept_terms}
           onChange={handleChange}
           required
-          style={{ width: "18px", height: "18px", accentColor: "#5F7D67", cursor: "pointer", marginTop: "2px" }}
+          className={styles.checkbox}
         />
-        <label htmlFor="accept_terms" style={{ fontSize: "14px", color: "#4b5563", lineHeight: "1.5", cursor: "pointer" }}>
-          I accept the Terms & Conditions and consent to being contacted by a clinical matching expert from Sora Fertility.
+        <label htmlFor="accept_terms" className={styles.consentLabel}>
+          I accept the <Link href="/terms-of-service" className={styles.termsLink}>Terms &amp; Conditions</Link> and consent to being contacted by a clinical matching expert from Sora Fertility.
         </label>
       </div>
 
-      <button 
-        type="submit" 
+      <button
+        type="submit"
         disabled={loading}
-        style={{ 
-          marginTop: "10px",
-          width: "100%", 
-          padding: "14px", 
-          background: loading ? "#9ca3af" : "#5F7D67", 
-          color: "white", 
-          border: "none", 
-          borderRadius: "8px", 
-          fontSize: "16px", 
-          fontWeight: "600", 
-          cursor: loading ? "not-allowed" : "pointer",
-          transition: "background 0.2s"
-        }}
+        className={styles.submitBtn}
       >
         {loading ? "Submitting..." : "Confirm Consultation Request"}
       </button>
-      
-      <p style={{ textAlign: "center", fontSize: "12px", color: "#6b7280", margin: "0" }}>
-        Your information is securely encrypted and confidentially stored.
+
+      <p className={styles.securityNote}>
+        <Lock size={13} aria-hidden="true" />
+        <span>Your information is securely encrypted and confidentially stored.</span>
       </p>
     </form>
   );
@@ -501,24 +465,25 @@ function BookingForm() {
 
 export default function BookAppointmentPage() {
   return (
-    <div style={{ minHeight: "100vh", background: "#FAF9F6", display: "flex", flexDirection: "column", alignItems: "center", padding: "40px 20px" }}>
-      
-      {/* Header */}
-      <div style={{ textAlign: "center", marginBottom: "30px", maxWidth: "600px", width: "100%" }}>
-        <img src="/sora-logo.png" alt="Sora Fertility" style={{ height: "48px", marginBottom: "16px", display: "block", margin: "0 auto 16px" }} />
-        <h1 style={{ color: "#1F2B22", fontSize: "32px", margin: "0 0 12px", fontWeight: "700" }}>Priority Consultation</h1>
-        <p style={{ color: "#5F7D67", fontSize: "16px", margin: "0", lineHeight: "1.5" }}>
-          Discuss your clinical report with a matching fertility expert.
-        </p>
-      </div>
+    <div className={styles.page}>
+      <Navbar />
 
-      {/* Main Card */}
-      <div style={{ background: "white", width: "100%", maxWidth: "600px", borderRadius: "16px", boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.05)", padding: "30px", border: "1px solid #e5e7eb" }}>
-        <Suspense fallback={<div style={{ textAlign: "center", padding: "40px", color: "#6b7280" }}>Loading booking form...</div>}>
-          <BookingForm />
-        </Suspense>
-      </div>
-      
+      <main className={styles.main}>
+        <div className={styles.header}>
+          <h1 className={styles.title}>Priority Consultation</h1>
+          <p className={styles.subtitle}>
+            Discuss your clinical report with a matching fertility expert.
+          </p>
+        </div>
+
+        <div className={styles.card}>
+          <Suspense fallback={<div style={{ textAlign: "center", padding: "40px", color: "#5c5658" }}>Loading booking form...</div>}>
+            <BookingForm />
+          </Suspense>
+        </div>
+      </main>
+
+      <Footer />
     </div>
   );
 }

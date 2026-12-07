@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Send, Check, Loader2, Mail, Phone, MapPin } from "lucide-react";
+import { ArrowRight, Check, Loader2, Mail, Phone, MapPin } from "lucide-react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import styles from "./page.module.css";
@@ -55,9 +55,9 @@ export default function ContactUs() {
         <div className={styles.contactInner}>
           <div className={styles.contactInfo}>
             <div className={styles.badge}>GET IN TOUCH</div>
-            <h1 className={styles.title}>Let's talk about the future of your clinic.</h1>
+            <h1 className={styles.title}>Let&rsquo;s talk about the future of your clinic.</h1>
             <p className={styles.desc}>
-              Whether you're looking to streamline operations with Sora CRM or drive higher conversions with our Patient Assessment tools, our team is here to help.
+              Whether you&rsquo;re looking to streamline operations with Sora CRM or drive higher conversions with our Patient Assessment tools, our team is here to help.
             </p>
 
             <div className={styles.infoBlocks}>
@@ -100,32 +100,32 @@ export default function ContactUs() {
               <form onSubmit={handleSubmit} className={styles.form}>
                 <div className={styles.formGrid}>
                   <div className={styles.formGroup}>
-                    <label htmlFor="firstName" className={styles.label}>First Name *</label>
-                    <input required type="text" id="firstName" name="firstName" className={styles.input} value={formData.firstName} onChange={handleChange} placeholder="Jane" />
+                    <label htmlFor="firstName" className={styles.label}>First Name <span className={styles.req}>*</span></label>
+                    <input required type="text" id="firstName" name="firstName" className={styles.input} value={formData.firstName} onChange={handleChange} placeholder="e.g. Ananya" />
                   </div>
                   
                   <div className={styles.formGroup}>
-                    <label htmlFor="lastName" className={styles.label}>Last Name *</label>
-                    <input required type="text" id="lastName" name="lastName" className={styles.input} value={formData.lastName} onChange={handleChange} placeholder="Doe" />
+                    <label htmlFor="lastName" className={styles.label}>Last Name <span className={styles.req}>*</span></label>
+                    <input required type="text" id="lastName" name="lastName" className={styles.input} value={formData.lastName} onChange={handleChange} placeholder="e.g. Sharma" />
                   </div>
 
                   <div className={styles.formGroup}>
-                    <label htmlFor="email" className={styles.label}>Work Email *</label>
-                    <input required type="email" id="email" name="email" className={styles.input} value={formData.email} onChange={handleChange} placeholder="jane@clinic.com" />
+                    <label htmlFor="email" className={styles.label}>Work Email <span className={styles.req}>*</span></label>
+                    <input required type="email" id="email" name="email" className={styles.input} value={formData.email} onChange={handleChange} placeholder="ananya@clinic.com" />
                   </div>
 
                   <div className={styles.formGroup}>
                     <label htmlFor="phone" className={styles.label}>Phone Number</label>
-                    <input type="tel" id="phone" name="phone" className={styles.input} value={formData.phone} onChange={handleChange} placeholder="+1 234 567 8900" />
+                    <input type="tel" id="phone" name="phone" className={styles.input} value={formData.phone} onChange={handleChange} placeholder="+91 98765 43210" />
                   </div>
 
                   <div className={`${styles.formGroup} ${styles.fullWidth}`}>
-                    <label htmlFor="clinicName" className={styles.label}>Clinic / Company Name *</label>
-                    <input required type="text" id="clinicName" name="clinicName" className={styles.input} value={formData.clinicName} onChange={handleChange} placeholder="Genesis Fertility Center" />
+                    <label htmlFor="clinicName" className={styles.label}>Clinic / Company Name <span className={styles.req}>*</span></label>
+                    <input required type="text" id="clinicName" name="clinicName" className={styles.input} value={formData.clinicName} onChange={handleChange} placeholder="Enter your clinic or organization name" />
                   </div>
 
                   <div className={`${styles.formGroup} ${styles.fullWidth}`}>
-                    <label htmlFor="reason" className={styles.label}>What can we help you with? *</label>
+                    <label htmlFor="reason" className={styles.label}>What can we help you with? <span className={styles.req}>*</span></label>
                     <select required id="reason" name="reason" className={styles.select} value={formData.reason} onChange={handleChange}>
                       <option value="" disabled>Select a topic...</option>
                       <option value="Sora CRM">Sora CRM</option>
@@ -137,8 +137,8 @@ export default function ContactUs() {
                   </div>
 
                   <div className={`${styles.formGroup} ${styles.fullWidth}`}>
-                    <label htmlFor="message" className={styles.label}>Message *</label>
-                    <textarea required id="message" name="message" className={styles.textarea} value={formData.message} onChange={handleChange} placeholder="Tell us more about your inquiry..." />
+                    <label htmlFor="message" className={styles.label}>Message <span className={styles.req}>*</span></label>
+                    <textarea required id="message" name="message" className={styles.textarea} value={formData.message} onChange={handleChange} placeholder="Tell us about your clinic, patient volume, or how we can support your team..." />
                   </div>
                 </div>
 
@@ -152,7 +152,7 @@ export default function ContactUs() {
                   {status === "loading" ? (
                     <>Sending <Loader2 size={18} className="spin" /></>
                   ) : (
-                    <>Send Message <Send size={18} /></>
+                    <>Send Message <ArrowRight size={17} /></>
                   )}
                 </button>
               </form>

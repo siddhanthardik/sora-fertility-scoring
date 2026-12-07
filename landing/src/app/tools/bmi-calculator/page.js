@@ -1,20 +1,75 @@
 "use client";
 
-import React, { useState } from 'react';
-import Link from 'next/link';
-import { ChevronRight, ArrowRight, Activity, Scale } from 'lucide-react';
-import Navbar from '../../components/Navbar';
-import Footer from '../../components/Footer';
-import AdsterraAd from '../../components/AdsterraAd';
-import { trackEvent } from '../../../lib/analytics';
+import React, { useState } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import {
+  Activity,
+  ArrowRight,
+  ChevronRight,
+  HeartPulse,
+  HelpCircle,
+  Info,
+  Scale,
+  Stethoscope,
+} from "lucide-react";
+import Navbar from "../../components/Navbar";
+import Footer from "../../components/Footer";
+import AdsterraAd from "../../components/AdsterraAd";
+import { trackEvent } from "../../../lib/analytics";
+import styles from "../toolEditorial.module.css";
+import editorial from "./editorial.module.css";
+
+const FAQS = [
+  {
+    q: "What is Body Mass Index (BMI)?",
+    a: "BMI is a simple ratio calculated from your height and weight (kg/m²). Clinicians use it as a quick, standardised screening reference alongside medical history and lab tests—not as a standalone diagnosis.",
+  },
+  {
+    q: "Does BMI directly measure body fat or health?",
+    a: "No. BMI does not distinguish between muscle mass, bone density, fluid, and body fat, and it does not show where fat is carried. Two people with the same BMI can have very different metabolic and reproductive health profiles.",
+  },
+  {
+    q: "How can a low BMI affect ovulation and fertility?",
+    a: "Being underweight (BMI below 18.5 kg/m²) or experiencing rapid weight loss can reduce oestrogen signalling from the brain to the ovaries, leading to irregular cycles or missed ovulation.",
+  },
+  {
+    q: "How can a higher BMI affect fertility?",
+    a: "Higher BMI ranges can be associated with insulin resistance and hormonal shifts that sometimes disrupt regular ovulation, particularly alongside conditions such as PCOS. Many people across higher BMI ranges still ovulate and conceive naturally.",
+  },
+  {
+    q: "Are standard WHO BMI cut-offs the same for everyone?",
+    a: "The standard WHO adult bands (<18.5, 18.5–24.9, 25.0–29.9, 30.0+) are widely used internationally, though WHO notes that body proportions and metabolic risk vary across populations—including South Asian adults, where clinicians sometimes consider metabolic markers at lower BMI thresholds.",
+  },
+  {
+    q: "Can a BMI calculator tell me if I can get pregnant?",
+    a: "No. Fertility depends on many factors—age, ovulation, fallopian tubes, uterine health, and partner sperm health. BMI is only one piece of context.",
+  },
+  {
+    q: "Do fertility clinics use BMI thresholds for IVF?",
+    a: "Some fertility clinics and anaesthesia teams review BMI when planning egg retrieval sedation or medication dosing. Ask your specific clinic how they individualise care rather than relying on general online cut-offs.",
+  },
+  {
+    q: "How much weight change helps ovulation if BMI is high?",
+    a: "ACOG guidance notes that for individuals with obesity and irregular ovulation, modest lifestyle-supported reductions of around 5% to 10% of baseline weight can often help restore more regular ovulation—without needing extreme dieting.",
+  },
+  {
+    q: "Does BMI matter during pregnancy?",
+    a: "Pre-pregnancy BMI helps clinicians tailor antenatal care, such as early glucose screening and recommended gestational weight gain ranges, to support maternal and fetal wellbeing.",
+  },
+  {
+    q: "Does this calculator store my height or weight?",
+    a: "No. Your BMI calculation runs locally in your browser without saving your measurements to a personal profile.",
+  },
+];
 
 export default function BmiCalculator() {
-  const [unit, setUnit] = useState('metric'); // 'metric' or 'imperial'
-  const [heightCm, setHeightCm] = useState('');
-  const [weightKg, setWeightKg] = useState('');
-  const [heightFt, setHeightFt] = useState('');
-  const [heightIn, setHeightIn] = useState('');
-  const [weightLbs, setWeightLbs] = useState('');
+  const [unit, setUnit] = useState("metric");
+  const [heightCm, setHeightCm] = useState("");
+  const [weightKg, setWeightKg] = useState("");
+  const [heightFt, setHeightFt] = useState("");
+  const [heightIn, setHeightIn] = useState("");
+  const [weightLbs, setWeightLbs] = useState("");
   const [results, setResults] = useState(null);
   const [hasTrackedStart, setHasTrackedStart] = useState(false);
 
@@ -33,7 +88,7 @@ export default function BmiCalculator() {
     e.preventDefault();
     let bmi = 0;
 
-    if (unit === 'metric') {
+    if (unit === "metric") {
       if (!heightCm || !weightKg) return;
       const heightM = parseFloat(heightCm) / 100;
       bmi = parseFloat(weightKg) / (heightM * heightM);
@@ -41,221 +96,484 @@ export default function BmiCalculator() {
       if (!heightFt || !weightLbs) return;
       const ft = parseFloat(heightFt);
       const inches = parseFloat(heightIn) || 0;
-      const totalInches = (ft * 12) + inches;
+      const totalInches = ft * 12 + inches;
       const lbs = parseFloat(weightLbs);
       bmi = (lbs / (totalInches * totalInches)) * 703;
     }
 
     if (isNaN(bmi) || bmi <= 0) return;
 
-    let category = '';
-    let fertilityImpact = '';
-    let color = '';
+    let category = "";
+    let fertilityImpact = "";
+    let badgeBg = "#edf2ee";
+    let badgeColor = "#395745";
 
     if (bmi < 18.5) {
-      category = 'Underweight';
-      fertilityImpact = 'Being underweight can cause irregular cycles or stop ovulation entirely (amenorrhea). This can make it difficult to conceive. It is highly recommended to speak with a fertility specialist or nutritionist.';
-      color = '#eab308'; // yellow
+      category = "Underweight";
+      fertilityImpact =
+        "Being underweight can cause irregular cycles or interrupt ovulation. Speaking with a fertility specialist or nutritionist can help evaluate your full clinical picture.";
+      badgeBg = "#fbf2e3";
+      badgeColor = "#82551b";
     } else if (bmi >= 18.5 && bmi < 24.9) {
-      category = 'Healthy Weight';
-      fertilityImpact = 'Your BMI is in the optimal range for conception. This supports healthy ovulation and is associated with the highest rates of natural conception and IVF success.';
-      color = '#10b981'; // green
+      category = "Healthy Weight";
+      fertilityImpact =
+        "In fertility and reproductive care, BMI is used as one baseline reference alongside menstrual cycle regularity, ovulation tracking, and clinical hormone panels.";
+      badgeBg = "#edf2ee";
+      badgeColor = "#395745";
     } else if (bmi >= 25 && bmi < 29.9) {
-      category = 'Overweight';
-      fertilityImpact = 'Being slightly overweight can disrupt hormones and affect ovulation, especially if you have conditions like PCOS. Even a 5% reduction in weight can significantly improve your chances of conception.';
-      color = '#f97316'; // orange
+      category = "Overweight";
+      fertilityImpact =
+        "Higher BMI ranges can sometimes influence estrogen balance and ovulatory consistency, though individual metabolic and hormonal profiles vary widely.";
+      badgeBg = "#fbf2e3";
+      badgeColor = "#82551b";
     } else {
-      category = 'Obesity';
-      fertilityImpact = 'A high BMI is linked to irregular ovulation, hormone imbalances, and lower success rates with fertility treatments like IVF. Medical guidelines recommend weight management to improve both maternal and fetal health during pregnancy.';
-      color = '#ef4444'; // red
+      category = "Obesity";
+      fertilityImpact =
+        "Elevated BMI can be associated with ovulatory irregularity and hormonal shifts. Always interpret BMI alongside a qualified healthcare provider who evaluates your full clinical picture.";
+      badgeBg = "#fae8ea";
+      badgeColor = "#913443";
     }
+
+    const clamped = Math.min(40, Math.max(12, bmi));
+    const markerPct = ((clamped - 12) / (40 - 12)) * 100;
 
     setResults({
       bmi: bmi.toFixed(1),
       category,
       fertilityImpact,
-      color
+      badgeBg,
+      badgeColor,
+      markerPct: `${markerPct.toFixed(1)}%`,
     });
     trackEvent({ event: "tool_completed", tool: "bmi_calculator" });
   };
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: '#fafafa', fontFamily: 'system-ui, -apple-system, sans-serif' }}>
+    <div className={styles.page}>
       <Navbar />
-      <div className="toolLayout tool-page-wrapper">
-        <div className="tool-content-inner">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '24px', fontSize: '14px', fontWeight: 'bold' }}>
-            <Link href="/tools" style={{ color: '#64748b', textDecoration: 'none' }}>Tools Hub</Link>
-            <ChevronRight size={14} color="#94a3b8" />
-            <span style={{ color: '#ff2a5f' }}>BMI Fertility Calculator</span>
+
+      <main className={styles.wrapper}>
+        <nav className={styles.breadcrumb} aria-label="Breadcrumb">
+          <Link href="/">Home</Link>
+          <ChevronRight size={14} aria-hidden="true" />
+          <Link href="/tools">Tools Hub</Link>
+          <ChevronRight size={14} aria-hidden="true" />
+          <span className={styles.breadcrumbCurrent}>BMI Calculator</span>
+        </nav>
+
+        <section className={editorial.introGrid} aria-label="BMI calculator introduction">
+          <div>
+            <span className={editorial.eyebrow}>BMI Fertility Calculator</span>
+            <h1 className={editorial.h1}>How does BMI relate to fertility and reproductive health?</h1>
+            <p className={editorial.leadText}>
+              Body Mass Index (BMI) is a simple weight-for-height ratio that clinicians often record alongside blood pressure, cycle history, and hormone tests. Because both very low and higher body weight can influence hormone signalling and ovulation, BMI is one useful reference point—never a diagnosis on its own.
+            </p>
+            <p className={editorial.leadText}>
+              Calculate your BMI below in metric or imperial units, and read what this screening metric can and cannot tell you.
+            </p>
           </div>
-
-
-        <div style={{ textAlign: 'center', marginBottom: '40px' }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '56px', height: '56px', background: '#fff1f2', borderRadius: '16px', marginBottom: '16px' }}>
-            <Scale size={24} color="#e11d48" />
+          <div className={editorial.heroImageWrap}>
+            <Image
+              src="/bmi-hero.jpg"
+              alt="Woman sitting calmly in natural morning daylight preparing fruit and herbal tea"
+              width={640}
+              height={480}
+              priority
+              className={editorial.heroImage}
+            />
           </div>
-          <h1 style={{ fontSize: '24px', color: '#0f172a', fontWeight: '800', marginBottom: '12px' }}>BMI Fertility Calculator</h1>
-          <p style={{ fontSize: '16px', color: '#64748b' }}>Calculate your BMI and understand how your weight impacts your reproductive health.</p>
-        </div>
+        </section>
 
-        <div style={{ marginBottom: '32px' }}>
-          <AdsterraAd size="468x60" className="ad-desktop-only" />
-          <AdsterraAd size="300x250" className="ad-mobile-only" />
-        </div>
+        <div className={styles.grid}>
+          <div className={styles.mainCol}>
+            <section className={styles.card} onFocusCapture={trackStart} onClickCapture={trackStart}>
+              <h2 className={styles.title} style={{ fontSize: "1.5rem" }}>
+                BMI &amp; Reproductive Health Context
+              </h2>
+              <p className={styles.subtitle}>
+                Calculate your Body Mass Index as a baseline screening reference alongside cycle patterns and clinical hormone markers.
+              </p>
 
-        <div className="tool-form-card" onFocusCapture={trackStart} onClickCapture={trackStart}>
-          
-          <div className="tool-unit-toggle">
-            <button 
-              onClick={() => { setUnit('metric'); setResults(null); }}
-              style={{ padding: '8px 24px', borderRadius: '100px', fontWeight: 'bold', fontSize: '15px', border: 'none', background: unit === 'metric' ? '#0f172a' : '#f1f5f9', color: unit === 'metric' ? '#fff' : '#64748b', cursor: 'pointer', transition: 'all 0.2s' }}
-            >
-              Metric (kg/cm)
-            </button>
-            <button 
-              onClick={() => { setUnit('imperial'); setResults(null); }}
-              style={{ padding: '8px 24px', borderRadius: '100px', fontWeight: 'bold', fontSize: '15px', border: 'none', background: unit === 'imperial' ? '#0f172a' : '#f1f5f9', color: unit === 'imperial' ? '#fff' : '#64748b', cursor: 'pointer', transition: 'all 0.2s' }}
-            >
-              Imperial (lbs/ft)
-            </button>
-          </div>
-
-          <form onSubmit={calculateBMI}>
-            {unit === 'metric' ? (
-              <div className="tool-input-grid-2">
-                <div>
-                  <label style={{ display: 'block', marginBottom: '8px', fontWeight: '600', color: '#1e293b' }}>Height (cm)</label>
-                  <input 
-                    type="number" required min="50" max="250" value={heightCm} onChange={(e) => setHeightCm(e.target.value)}
-                    style={{ width: '100%', padding: '12px 16px', borderRadius: '12px', border: '1px solid #e2e8f0', fontSize: '16px', outline: 'none' }}
-                  />
-                </div>
-                <div>
-                  <label style={{ display: 'block', marginBottom: '8px', fontWeight: '600', color: '#1e293b' }}>Weight (kg)</label>
-                  <input 
-                    type="number" required min="20" max="300" step="0.1" value={weightKg} onChange={(e) => setWeightKg(e.target.value)}
-                    style={{ width: '100%', padding: '12px 16px', borderRadius: '12px', border: '1px solid #e2e8f0', fontSize: '16px', outline: 'none' }}
-                  />
-                </div>
+              <div
+                role="tablist"
+                aria-label="Measurement unit"
+                style={{
+                  display: "inline-flex",
+                  background: "#faf7f2",
+                  border: "1px solid #e6ddd3",
+                  borderRadius: "8px",
+                  padding: "4px",
+                  marginBottom: "20px",
+                  gap: "4px",
+                }}
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={unit === "metric"}
+                  onClick={() => setUnit("metric")}
+                  style={{
+                    padding: "8px 14px",
+                    borderRadius: "6px",
+                    border: "none",
+                    background: unit === "metric" ? "#ffffff" : "transparent",
+                    color: unit === "metric" ? "#242124" : "#5c5658",
+                    fontWeight: 600,
+                    fontSize: "0.875rem",
+                    cursor: "pointer",
+                  }}
+                >
+                  Metric (cm / kg)
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={unit === "imperial"}
+                  onClick={() => setUnit("imperial")}
+                  style={{
+                    padding: "8px 14px",
+                    borderRadius: "6px",
+                    border: "none",
+                    background: unit === "imperial" ? "#ffffff" : "transparent",
+                    color: unit === "imperial" ? "#242124" : "#5c5658",
+                    fontWeight: 600,
+                    fontSize: "0.875rem",
+                    cursor: "pointer",
+                  }}
+                >
+                  Imperial (ft / lbs)
+                </button>
               </div>
-            ) : (
-              <div className="tool-input-grid-3">
-                <div>
-                  <label style={{ display: 'block', marginBottom: '8px', fontWeight: '600', color: '#1e293b' }}>Height (ft)</label>
-                  <input 
-                    type="number" required min="2" max="8" value={heightFt} onChange={(e) => setHeightFt(e.target.value)}
-                    style={{ width: '100%', padding: '12px 16px', borderRadius: '12px', border: '1px solid #e2e8f0', fontSize: '16px', outline: 'none' }}
-                  />
+
+              <form onSubmit={calculateBMI}>
+                {unit === "metric" ? (
+                  <div className={styles.formGrid}>
+                    <div className={styles.field}>
+                      <label htmlFor="bmi-cm" className={styles.label}>Height (cm)</label>
+                      <input
+                        id="bmi-cm"
+                        type="number"
+                        min="100"
+                        max="250"
+                        required
+                        placeholder="e.g. 168"
+                        value={heightCm}
+                        onChange={(e) => setHeightCm(e.target.value)}
+                        className={styles.input}
+                      />
+                    </div>
+                    <div className={styles.field}>
+                      <label htmlFor="bmi-kg" className={styles.label}>Weight (kg)</label>
+                      <input
+                        id="bmi-kg"
+                        type="number"
+                        min="30"
+                        max="250"
+                        step="0.1"
+                        required
+                        placeholder="e.g. 63"
+                        value={weightKg}
+                        onChange={(e) => setWeightKg(e.target.value)}
+                        className={styles.input}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className={styles.formGrid}>
+                    <div className={styles.field}>
+                      <label htmlFor="bmi-ft" className={styles.label}>Height (ft / in)</label>
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                        <input
+                          id="bmi-ft"
+                          type="number"
+                          min="3"
+                          max="8"
+                          required
+                          placeholder="ft"
+                          value={heightFt}
+                          onChange={(e) => setHeightFt(e.target.value)}
+                          className={styles.input}
+                        />
+                        <input
+                          aria-label="Height inches"
+                          type="number"
+                          min="0"
+                          max="11"
+                          placeholder="in"
+                          value={heightIn}
+                          onChange={(e) => setHeightIn(e.target.value)}
+                          className={styles.input}
+                        />
+                      </div>
+                    </div>
+                    <div className={styles.field}>
+                      <label htmlFor="bmi-lbs" className={styles.label}>Weight (lbs)</label>
+                      <input
+                        id="bmi-lbs"
+                        type="number"
+                        min="65"
+                        max="550"
+                        step="0.1"
+                        required
+                        placeholder="e.g. 140"
+                        value={weightLbs}
+                        onChange={(e) => setWeightLbs(e.target.value)}
+                        className={styles.input}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <button type="submit" className={styles.primaryBtn}>
+                  Calculate BMI <ArrowRight size={16} aria-hidden="true" />
+                </button>
+              </form>
+            </section>
+
+            {results && (
+              <section className={styles.card} aria-live="polite">
+                <div className={styles.resultHeader}>
+                  <div>
+                    <span className={styles.resultLabel}>Calculated Result</span>
+                    <div style={{ display: "flex", alignItems: "baseline", gap: "8px" }}>
+                      <span className={styles.resultValuePrimary} style={{ fontSize: "2rem" }}>{results.bmi}</span>
+                      <span style={{ color: "#5c5658", fontSize: "0.95rem" }}>kg/m&sup2;</span>
+                    </div>
+                  </div>
+                  <span
+                    style={{
+                      background: results.badgeBg,
+                      color: results.badgeColor,
+                      padding: "6px 12px",
+                      borderRadius: "6px",
+                      fontSize: "0.85rem",
+                      fontWeight: 600,
+                    }}
+                  >
+                    {results.category}
+                  </span>
                 </div>
-                <div>
-                  <label style={{ display: 'block', marginBottom: '8px', fontWeight: '600', color: '#1e293b' }}>Height (in)</label>
-                  <input 
-                    type="number" min="0" max="11" value={heightIn} onChange={(e) => setHeightIn(e.target.value)}
-                    style={{ width: '100%', padding: '12px 16px', borderRadius: '12px', border: '1px solid #e2e8f0', fontSize: '16px', outline: 'none' }}
-                  />
+
+                {/* 4-band BMI reference bar */}
+                <div style={{ position: "relative", paddingTop: "18px", marginBottom: "18px" }}>
+                  <div
+                    style={{
+                      position: "absolute",
+                      top: 0,
+                      left: results.markerPct,
+                      transform: "translateX(-50%)",
+                      background: "#242124",
+                      color: "#ffffff",
+                      fontSize: "0.72rem",
+                      fontWeight: 700,
+                      padding: "2px 6px",
+                      borderRadius: "4px",
+                    }}
+                  >
+                    {results.bmi}
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "23% 23% 18% 36%", height: "8px", borderRadius: "6px", overflow: "hidden", gap: "2px" }}>
+                    <div style={{ background: "#d6ccc0" }} />
+                    <div style={{ background: "#5e7c6b" }} />
+                    <div style={{ background: "#c9a87c" }} />
+                    <div style={{ background: "#b85d6f" }} />
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "8px", marginTop: "8px", fontSize: "0.75rem", color: "#5c5658" }}>
+                    <div><strong>Underweight</strong><br />&lt; 18.5</div>
+                    <div><strong>Healthy</strong><br />18.5 &ndash; 24.9</div>
+                    <div><strong>Overweight</strong><br />25.0 &ndash; 29.9</div>
+                    <div><strong>Obesity</strong><br />30.0+</div>
+                  </div>
                 </div>
-                <div>
-                  <label style={{ display: 'block', marginBottom: '8px', fontWeight: '600', color: '#1e293b' }}>Weight (lbs)</label>
-                  <input 
-                    type="number" required min="40" max="700" step="0.1" value={weightLbs} onChange={(e) => setWeightLbs(e.target.value)}
-                    style={{ width: '100%', padding: '12px 16px', borderRadius: '12px', border: '1px solid #e2e8f0', fontSize: '16px', outline: 'none' }}
-                  />
-                </div>
-              </div>
+
+                <h3 style={{ fontFamily: "var(--font-display)", fontSize: "1.05rem", margin: "0 0 8px" }}>
+                  How BMI fits into reproductive health
+                </h3>
+                <p style={{ margin: 0, color: "#5c5658", fontSize: "0.95rem", lineHeight: 1.65 }}>
+                  {results.fertilityImpact}
+                </p>
+              </section>
             )}
 
-            <button type="submit" style={{ width: '100%', padding: '12px 24px', background: '#e11d48', color: '#fff', border: 'none', borderRadius: '12px', fontSize: '16px', fontWeight: '600', cursor: 'pointer', transition: 'background 0.2s', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
-              <Scale size={20} />
-              Calculate My BMI
-            </button>
-          </form>
-        </div>
+            <section className={styles.card}>
+              <div style={{ display: "flex", alignItems: "flex-start", gap: "12px" }}>
+                <Info size={18} color="#5c5658" style={{ flexShrink: 0, marginTop: "3px" }} aria-hidden="true" />
+                <div>
+                  <h2 className={styles.resultTitle} style={{ fontSize: "1.05rem", marginBottom: "6px" }}>
+                    BMI Limitations &amp; Non-Diagnostic Context
+                  </h2>
+                  <p className={styles.subtitle} style={{ marginBottom: 0 }}>
+                    BMI is a population-level screening metric calculated solely from height and weight. It does not measure body composition, muscle mass, fat distribution, or metabolic health, and it is not a medical diagnosis. Always interpret this number with a qualified healthcare provider who can evaluate your full clinical picture.
+                  </p>
+                </div>
+              </div>
+            </section>
 
-        {results && (
-          <div style={{ marginBottom: '32px' }}>
-            <AdsterraAd size="728x90" className="ad-desktop-only" />
+            <article className={editorial.article}>
+              <section className={editorial.section}>
+                <div className={editorial.sectionHeader}>
+                  <Scale size={20} className={editorial.sectionIcon} aria-hidden="true" />
+                  <h2 className={editorial.h2}>How this BMI calculator works</h2>
+                </div>
+                <p className={editorial.bodyP}>
+                  In metric mode, the calculator divides your weight in kilograms by your height in metres squared (kg/m&sup2;). In imperial mode, it converts feet and inches into total inches and calculates (weight in pounds &divide; height in inches&sup2;) &times; 703.
+                </p>
+                <p className={editorial.bodyP}>
+                  Everything runs locally in your browser without storing your height or weight, and places your result on the standard four-band World Health Organization (WHO) adult reference bar alongside a non-diagnostic reproductive-health note.
+                </p>
+              </section>
+
+              <section className={editorial.section}>
+                <div className={editorial.sectionHeader}>
+                  <Activity size={20} className={editorial.sectionIcon} aria-hidden="true" />
+                  <h2 className={editorial.h2}>What BMI can and cannot tell you</h2>
+                </div>
+                <p className={editorial.bodyP}>
+                  WHO defines BMI as an inexpensive, standardised screening index for adult populations—not a direct measure of body fat or individual health. Key limitations include:
+                </p>
+                <ul className={editorial.cleanList}>
+                  <li>
+                    <strong>Body composition:</strong> BMI cannot tell muscle and bone mass apart from adipose tissue.
+                  </li>
+                  <li>
+                    <strong>Fat distribution:</strong> It does not capture central (visceral) fat around the abdomen, which carries different metabolic implications than subcutaneous fat.
+                  </li>
+                  <li>
+                    <strong>Population differences:</strong> WHO notes that fixed cut-offs may not reflect identical health risks across all ethnic groups and body proportions, which is why clinicians often review waist circumference, blood glucose, and lipids alongside BMI.
+                  </li>
+                </ul>
+              </section>
+
+              <section className={editorial.section}>
+                <div className={editorial.sectionHeader}>
+                  <HeartPulse size={20} className={editorial.sectionIcon} aria-hidden="true" />
+                  <h2 className={editorial.h2}>BMI, ovulation, and fertility planning</h2>
+                </div>
+                <p className={editorial.bodyP}>
+                  Body weight interacts with reproductive hormones in both directions. Very low BMI or energy deficit can suppress the hormonal signals that trigger ovulation, leading to irregular or absent periods. At the other end of the spectrum, higher BMI is often linked with insulin resistance and altered oestrogen metabolism, which can contribute to ovulatory irregularity—particularly alongside PCOS.
+                </p>
+                <p className={editorial.bodyP}>
+                  Guidance from the American College of Obstetricians and Gynecologists (ACOG) notes that for individuals with obesity and ovulatory dysfunction, modest, sustainable lifestyle adjustments aiming for roughly a 5% to 10% reduction in baseline body weight can often help restore more regular ovulation. At the same time, BMI alone never predicts or rules out pregnancy—age, ovarian reserve, tubal patency, and sperm health all matter.
+                </p>
+              </section>
+
+              <section className={editorial.section}>
+                <div className={editorial.sectionHeader}>
+                  <Stethoscope size={20} className={editorial.sectionIcon} aria-hidden="true" />
+                  <h2 className={editorial.h2}>When to speak with a healthcare professional</h2>
+                </div>
+                <p className={editorial.bodyP}>
+                  Consider discussing your BMI alongside a doctor or gynaecologist if your menstrual cycles are persistently irregular or absent, if you are planning pregnancy with a BMI below 18.5 or at or above 30 kg/m&sup2;, or if you have conditions such as PCOS, thyroid shifts, or prediabetes.
+                </p>
+                <figure className={editorial.inlinePhoto}>
+                  <Image
+                    src="/doctors.jpg"
+                    alt="Clinicians discussing metabolic and reproductive health markers in a consultation room"
+                    width={760}
+                    height={420}
+                    className={editorial.inlinePhotoImg}
+                  />
+                  <figcaption className={editorial.inlinePhotoCaption}>
+                    A clinician interprets BMI alongside cycle history, blood pressure, and metabolic screening rather than in isolation.
+                  </figcaption>
+                </figure>
+              </section>
+
+              <section className={editorial.section}>
+                <div className={editorial.sectionHeader}>
+                  <HelpCircle size={20} className={editorial.sectionIcon} aria-hidden="true" />
+                  <h2 className={editorial.h2}>Frequently asked questions</h2>
+                </div>
+                <div className={editorial.faqList}>
+                  {FAQS.map((item) => (
+                    <details key={item.q} className={editorial.faqItem}>
+                      <summary className={editorial.faqSummary}>{item.q}</summary>
+                      <p className={editorial.faqAnswer}>{item.a}</p>
+                    </details>
+                  ))}
+                </div>
+              </section>
+
+              <section className={editorial.section}>
+                <h2 className={editorial.h2}>Related SORA tools &amp; guides</h2>
+                <div className={editorial.linksGrid}>
+                  <Link href="/fertility-assessment" className={editorial.relatedLink}>
+                    Fertility Assessment
+                  </Link>
+                  <Link href="/pcos-assessment" className={editorial.relatedLink}>
+                    PCOS Risk Assessment
+                  </Link>
+                  <Link href="/tools/ovulation-calculator" className={editorial.relatedLink}>
+                    Ovulation Calculator
+                  </Link>
+                  <Link href="/tools/period-calculator" className={editorial.relatedLink}>
+                    Period Calculator
+                  </Link>
+                  <Link href="/blog" className={editorial.relatedLink}>
+                    SORA Fertility Guides &amp; Blog
+                  </Link>
+                </div>
+              </section>
+
+              <aside className={editorial.refBox} aria-label="Medical references">
+                <strong>Medical references</strong>
+                <ul className={editorial.refList}>
+                  <li>
+                    World Health Organization (WHO).{" "}
+                    <a
+                      href="https://www.who.int/europe/news-room/fact-sheets/item/a-healthy-lifestyle---who-recommendations"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Body mass index (BMI) classification and adult screening guidance
+                    </a>
+                    .
+                  </li>
+                  <li>
+                    American College of Obstetricians and Gynecologists (ACOG).{" "}
+                    <a
+                      href="https://www.acog.org/clinical/clinical-guidance/practice-bulletin/articles/2021/06/obesity-in-pregnancy"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Practice Bulletin No. 230: Obesity in Pregnancy
+                    </a>{" "}
+                    (June 2021).
+                  </li>
+                </ul>
+                <p className={editorial.bodyP} style={{ marginTop: "10px", fontSize: "0.84rem" }}>
+                  Educational information only; SORA is not affiliated with or endorsed by WHO or ACOG. Always consult a qualified healthcare professional for personal medical advice.
+                </p>
+              </aside>
+            </article>
+          </div>
+
+          <aside className={styles.sidebar}>
+            <div className={styles.sideCard}>
+              <h3 className={styles.sideTitle}>Related Assessments</h3>
+              <div className={styles.sideLinks}>
+                <Link href="/fertility-assessment" className={styles.sideLink}>
+                  <div>
+                    <span className={styles.sideLinkTitle}>Fertility Assessment</span>
+                    <span className={styles.sideLinkDesc}>Explore cycle patterns &amp; clinical questions.</span>
+                  </div>
+                  <ArrowRight size={15} aria-hidden="true" />
+                </Link>
+                <Link href="/pcos-assessment" className={styles.sideLink}>
+                  <div>
+                    <span className={styles.sideLinkTitle}>PCOS Assessment</span>
+                    <span className={styles.sideLinkDesc}>Review common symptom indicators.</span>
+                  </div>
+                  <ArrowRight size={15} aria-hidden="true" />
+                </Link>
+              </div>
+            </div>
+
+            <AdsterraAd size="300x250" className="ad-desktop-only" />
             <AdsterraAd size="300x250" className="ad-mobile-only" />
-          </div>
-        )}
-
-        {results && (
-          <div style={{ background: '#fff', borderRadius: '24px', padding: '40px', boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.05)', marginBottom: '32px', textAlign: 'center', borderTop: `8px solid ${results.color}` }}>
-            <h2 style={{ fontSize: '20px', fontWeight: 'bold', color: '#64748b', marginBottom: '8px', textTransform: 'uppercase', letterSpacing: '1px' }}>Your Results</h2>
-            <div style={{ fontSize: '64px', fontWeight: '900', color: '#0f172a', lineHeight: 1, marginBottom: '8px' }}>{results.bmi}</div>
-            <div style={{ fontSize: '24px', fontWeight: 'bold', color: results.color, marginBottom: '24px' }}>{results.category}</div>
-            
-            <div style={{ background: '#f8fafc', padding: '24px', borderRadius: '16px', textAlign: 'left' }}>
-              <h3 style={{ fontSize: '16px', fontWeight: 'bold', color: '#1e293b', marginBottom: '12px' }}>What this means for your fertility:</h3>
-              <p style={{ color: '#475569', fontSize: '16px', lineHeight: 1.6, margin: 0 }}>
-                {results.fertilityImpact}
-              </p>
-            </div>
-          </div>
-        )}
+          </aside>
         </div>
-
-        <aside style={{ position: 'sticky', top: '100px' }}>
-          <AdsterraAd size="300x250" />
-          <AdsterraAd size="160x300" />
-        </aside>
-
-      </div>
-
-      {/* SEO & Educational Content Section */}
-      <div style={{ background: '#fff', borderTop: '1px solid #e2e8f0', padding: '80px 20px' }}>
-        <div style={{ maxWidth: '800px', margin: '0 auto', color: '#334155', lineHeight: 1.8, fontSize: '18px' }}>
-          
-          <h2 style={{ fontSize: '32px', color: '#0f172a', fontWeight: 'bold', marginBottom: '24px', letterSpacing: '-0.5px' }}>
-            How Does BMI Affect Fertility?
-          </h2>
-          <p style={{ marginBottom: '32px' }}>
-            Body Mass Index (BMI) is a clinical measurement that uses your height and weight to estimate body fat. When it comes to fertility, weight plays a crucial role in hormonal balance. Both being underweight and overweight can significantly disrupt the hormones required for regular ovulation and conception.
-          </p>
-
-          <h3 style={{ fontSize: '24px', color: '#0f172a', fontWeight: 'bold', marginBottom: '16px', marginTop: '48px' }}>
-            The Ideal BMI for Conception
-          </h3>
-          <p style={{ marginBottom: '24px' }}>
-            Medical research indicates that the optimal BMI for natural conception and IVF success falls within the "Healthy Weight" category (<strong>18.5 to 24.9</strong>). Within this range, women are most likely to experience regular menstrual cycles and predictable ovulation.
-          </p>
-          <ul style={{ paddingLeft: '20px', marginBottom: '32px' }}>
-            <li style={{ marginBottom: '12px' }}><strong>Underweight (BMI &lt; 18.5):</strong> Can lead to hypothalamic amenorrhea, where the brain stops sending signals to the ovaries to release an egg.</li>
-            <li style={{ marginBottom: '12px' }}><strong>Overweight/Obese (BMI &ge; 25):</strong> Excess fat tissue produces excess estrogen and is linked to insulin resistance. This can prevent ovulation and is closely tied to Polycystic Ovary Syndrome (PCOS).</li>
-          </ul>
-
-          <div style={{ background: '#f8fafc', padding: '32px', borderRadius: '16px', borderLeft: '4px solid #ff2a5f', marginTop: '48px', marginBottom: '48px' }}>
-            <h4 style={{ fontSize: '20px', color: '#0f172a', fontWeight: 'bold', marginBottom: '12px' }}>
-              Frequently Asked Questions
-            </h4>
-            
-            <div style={{ marginBottom: '24px' }}>
-              <strong style={{ display: 'block', color: '#1e293b', marginBottom: '4px' }}>Can losing weight improve my chances of getting pregnant?</strong>
-              <span>Yes. For women with a high BMI, losing just 5% to 10% of total body weight can dramatically improve ovulation rates and boost the success of fertility treatments.</span>
-            </div>
-            
-            <div style={{ marginBottom: '24px' }}>
-              <strong style={{ display: 'block', color: '#1e293b', marginBottom: '4px' }}>Does BMI affect male fertility?</strong>
-              <span>Absolutely. High BMI in men is associated with lower testosterone levels, decreased sperm concentration, and reduced sperm motility. A healthy weight improves fertility for both partners.</span>
-            </div>
-
-            <div>
-              <strong style={{ display: 'block', color: '#1e293b', marginBottom: '4px' }}>What if my BMI is high due to muscle mass?</strong>
-              <span>BMI doesn't distinguish between fat and muscle. If you are highly athletic or muscular, your BMI might fall into the "overweight" category despite having a low body fat percentage. Your doctor will look at your overall clinical picture.</span>
-            </div>
-          </div>
-
-          <div style={{ background: '#fff1f2', borderRadius: '24px', padding: '32px', textAlign: 'center', border: '1px solid #ffe4e6' }}>
-            <h3 style={{ fontSize: '20px', fontWeight: 'bold', color: '#e11d48', marginBottom: '12px' }}>Wondering about your fertility health?</h3>
-            <p style={{ color: '#be123c', marginBottom: '20px', fontSize: '15px' }}>Take our clinical assessment to understand your reproductive timeline and receive personalized guidance.</p>
-            <Link href="/fertility-assessment" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', background: '#fff', color: '#e11d48', textDecoration: 'none', padding: '12px 24px', borderRadius: '100px', fontWeight: 'bold', fontSize: '15px', border: '1px solid #fecdd3', transition: 'background 0.2s' }}>
-              Take SORA Fertility Assessment
-              <ArrowRight size={18} />
-            </Link>
-          </div>
-
-        </div>
-      </div>
+      </main>
 
       <Footer />
     </div>

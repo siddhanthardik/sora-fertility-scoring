@@ -4,6 +4,7 @@ import {
   getConsumerSession,
 } from "@/lib/consumer-auth";
 import { buildJourneyTimeline } from "@/lib/journey/validation";
+import TimelineClient from "./TimelineClient";
 import styles from "../journey.module.css";
 
 export const revalidate = 0;
@@ -40,26 +41,7 @@ export default async function TimelinePage() {
         </p>
       </header>
 
-      <section className={styles.card}>
-        {timeline.length === 0 ? (
-          <p className={styles.emptyText}>
-            Your timeline is empty. Add your first cycle record, daily check-in, medication, document, or appointment to see it here.
-          </p>
-        ) : (
-          timeline.map((item) => (
-            <div key={item.id} className={styles.listItem}>
-              <div>
-                <div style={{ fontSize: "0.78rem", fontWeight: 700, textTransform: "uppercase", color: "#5e7c6b" }}>
-                  {item.date} • {item.type}
-                </div>
-                <strong>{item.title}</strong>
-                <div style={{ fontSize: "0.86rem", color: "#5c5658" }}>{item.subtitle}</div>
-                {item.detail && <div style={{ fontSize: "0.86rem", marginTop: "4px" }}>{item.detail}</div>}
-              </div>
-            </div>
-          ))
-        )}
-      </section>
+      <TimelineClient timeline={timeline} />
     </div>
   );
 }

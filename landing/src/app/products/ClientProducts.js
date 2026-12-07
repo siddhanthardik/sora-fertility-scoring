@@ -15,12 +15,26 @@ import styles from "./products.module.css";
 
 export default function ClientProducts({ initialProducts = [] }) {
   const [selectedCategory, setSelectedCategory] = useState("All");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sortBy, setSortBy] = useState("featured");
 
   const categories = ["All", ...PRODUCT_CATEGORIES];
   const hasAnyProducts = initialProducts.length > 0;
-  const visibleProducts = initialProducts.filter(
-    (p) => selectedCategory === "All" || p.category === selectedCategory
-  );
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const visibleProducts = initialProducts
+    .filter((p) => {
+      if (selectedCategory !== "All" && p.category !== selectedCategory) return false;
+      if (normalizedQuery) {
+        const hay = `${p.title || ""} ${p.short_description || ""} ${p.category || ""}`.toLowerCase();
+        if (!hay.includes(normalizedQuery)) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      if (sortBy === "price_asc") return (a.price_paise || 0) - (b.price_paise || 0);
+      if (sortBy === "price_desc") return (b.price_paise || 0) - (a.price_paise || 0);
+      return 0;
+    });
 
   return (
     <div className={styles.container}>
@@ -38,7 +52,42 @@ export default function ClientProducts({ initialProducts = [] }) {
 
       <main className={styles.main}>
         {hasAnyProducts && (
-          <div className={styles.filterRow} role="tablist" aria-label="Product categories">
+          <>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", marginBottom: "18px", alignItems: "center", justifyContent: "space-between" }}>
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search digital guides & programmes..."
+                aria-label="Search digital guides"
+                style={{
+                  flex: "1 1 240px",
+                  maxWidth: "420px",
+                  padding: "11px 14px",
+                  borderRadius: "999px",
+                  border: "1px solid #DFD2C8",
+                  background: "#fff",
+                  fontSize: "0.94rem",
+                }}
+              />
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                aria-label="Sort digital guides"
+                style={{
+                  padding: "10px 14px",
+                  borderRadius: "999px",
+                  border: "1px solid #DFD2C8",
+                  background: "#fff",
+                  fontSize: "0.9rem",
+                }}
+              >
+                <option value="featured">Sort: Featured</option>
+                <option value="price_asc">Price: Low to High</option>
+                <option value="price_desc">Price: High to Low</option>
+              </select>
+            </div>
+            <div className={styles.filterRow} role="tablist" aria-label="Product categories">
             {categories.map((cat) => (
               <button
                 key={cat}
@@ -54,6 +103,7 @@ export default function ClientProducts({ initialProducts = [] }) {
               </button>
             ))}
           </div>
+          </>
         )}
 
         {visibleProducts.length > 0 ? (
@@ -85,6 +135,19 @@ export default function ClientProducts({ initialProducts = [] }) {
                   <div className={styles.cardFooter}>
                     <span className={styles.price}>
                       {formatPriceMinorUnits(product.price_paise, product.currency)}
+                      {Number.isInteger(product.compare_at_paise) &&
+                        product.compare_at_paise > product.price_paise && (
+                          <span
+                            style={{
+                              marginLeft: "8px",
+                              fontSize: "0.85rem",
+                              textDecoration: "line-through",
+                              opacity: 0.55,
+                            }}
+                          >
+                            {formatPriceMinorUnits(product.compare_at_paise, product.currency)}
+                          </span>
+                        )}
                     </span>
                     <Link href={`/products/${product.slug}`} className={styles.viewBtn}>
                       View Details <ArrowRight size={15} aria-hidden="true" />

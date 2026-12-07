@@ -1,7 +1,7 @@
 // Force Next.js hot-reload
 import { NextResponse } from "next/server";
-import nodemailer from "nodemailer";
 import { getClinic } from "../../lib/clinicRegistry";
+import { sendTransactionalEmail } from "../../../lib/email/resend";
 
 const getReadableValue = (key, value) => {
   if (value === undefined || value === null || value === "") return "Not entered / Skipped";
@@ -192,61 +192,81 @@ export async function POST(request) {
           return ["no", "treated", "untreated"].includes(val) ? val : null;
         };
 
+        const normalizedEmail = String(rawPayload.email || rawPayload.report_delivery_email || "").trim().toLowerCase();
         const dbPayload = {
           clinic_id: actualClinicId || null,
-          name: String(rawPayload.name || ""),
-          email: String(rawPayload.email || ""),
-          phone: String(rawPayload.phone || ""),
-          age: rawPayload.age ? Number(rawPayload.age) : null,
-          height: rawPayload.height ? Number(rawPayload.height) : null,
-          weight: rawPayload.weight ? Number(rawPayload.weight) : null,
-          bmi: rawPayload.bmi ? Number(rawPayload.bmi) : null,
-          source: rawPayload.source === "whatsapp" ? "whatsapp" : "web_widget",
-          
-          // Translated Check Constraint Fields
-          prev_birth: mapYesNo(rawPayload.prevBirth),
-          cycle_reg: ["regular", "irregular"].includes(rawPayload.cycleReg) ? rawPayload.cycleReg : null,
-          pcos: mapYesNo(rawPayload.pcos),
-          endometriosis: mapYesNo(rawPayload.endo),
-          thyroid: mapThyroid(rawPayload.thyroid),
-          diabetes: mapYesNo(rawPayload.diabetes),
-          smoking: mapYesNo(rawPayload.smoking),
-          alcohol: mapYesNo(rawPayload.alcohol),
-          try_duration: mapTryDuration(rawPayload.tryDuration),
-          
-          // Labs
-          lab_amh: rawPayload.amhValue ? Number(rawPayload.amhValue) : null,
-          lab_fsh: rawPayload.fsh ? Number(rawPayload.fsh) : null,
-          lab_afc: rawPayload.afc ? Number(rawPayload.afc) : null,
-          
-          // PCOS fields
-          pcos_assessment_score: rawPayload.pcos_assessment_score ? Number(rawPayload.pcos_assessment_score) : null,
-          pcos_risk_level: rawPayload.pcos_risk_level || null,
-          pcos_pattern: rawPayload.pcos_pattern || null,
-          pcos_responses: rawPayload.pcos_responses ? JSON.stringify(rawPayload.pcos_responses) : null,
-          lead_priority: rawPayload.lead_priority || null,
-          
-          // Reports
+          name: String(rawPayload.name || "Anonymous Patient").trim() || "Anonymous Patient",
+          email: normalizedEmail,
+          phone: rawPayload.phone ? String(rawPayload.phone) : null,
+          country_code: rawPayload.country_code ? String(rawPayload.country_code) : null,
+          status: "new",
           triage_tier: rawPayload.risk_category || null,
-          urgency: rawPayload.referral_urgency || null,
-          flagged_markers: rawPayload.flagged_factors ? JSON.stringify(rawPayload.flagged_factors) : null,
-          
-          // Consultation Request
+          pcos_risk_level: rawPayload.pcos_risk_level || null,
+          pdf_url: rawPayload.pdf_url || null,
           consultation_request: rawPayload.consultation_request === true,
           preferred_date: rawPayload.preferred_date || null,
           preferred_time: rawPayload.preferred_time || null,
-          consultation_notes: rawPayload.consultation_notes || null
+          consultation_notes: rawPayload.consultation_notes || null,
+          payload: {
+            age: rawPayload.age ? Number(rawPayload.age) : null,
+            height: rawPayload.height ? Number(rawPayload.height) : null,
+            weight: rawPayload.weight ? Number(rawPayload.weight) : null,
+            bmi: rawPayload.bmi ? Number(rawPayload.bmi) : null,
+            source: rawPayload.source === "whatsapp" ? "whatsapp" : "web_widget",
+            prev_birth: mapYesNo(rawPayload.prevBirth),
+            cycle_reg: ["regular", "irregular"].includes(rawPayload.cycleReg) ? rawPayload.cycleReg : null,
+            pcos: mapYesNo(rawPayload.pcos),
+            endometriosis: mapYesNo(rawPayload.endo),
+            thyroid: mapThyroid(rawPayload.thyroid),
+            diabetes: mapYesNo(rawPayload.diabetes),
+            smoking: mapYesNo(rawPayload.smoking),
+            alcohol: mapYesNo(rawPayload.alcohol),
+            try_duration: mapTryDuration(rawPayload.tryDuration),
+            lab_amh: rawPayload.amhValue ? Number(rawPayload.amhValue) : null,
+            lab_fsh: rawPayload.fsh ? Number(rawPayload.fsh) : null,
+            lab_afc: rawPayload.afc ? Number(rawPayload.afc) : null,
+            pcos_assessment_score: rawPayload.pcos_assessment_score ? Number(rawPayload.pcos_assessment_score) : null,
+            pcos_pattern: rawPayload.pcos_pattern || null,
+            pcos_responses: rawPayload.pcos_responses || null,
+            lead_priority: rawPayload.lead_priority || null,
+            urgency: rawPayload.referral_urgency || null,
+            flagged_markers: rawPayload.flagged_factors || [],
+          },
         };
-        
-        const sbResponse = await fetch(`${supabaseUrl.replace(/\/$/, "")}/rest/v1/leads`, {
-          method: "POST",
+
+        const clinicFilter = actualClinicId
+          ? `clinic_id=eq.${encodeURIComponent(actualClinicId)}`
+          : "clinic_id=is.null";
+        const dupCheckRes = await fetch(
+          `${supabaseUrl.replace(/\/$/, "")}/rest/v1/leads?select=id,created_at&email=eq.${encodeURIComponent(normalizedEmail)}&${clinicFilter}&order=created_at.desc&limit=1`,
+          {
+            headers: {
+              apikey: supabaseKey,
+              Authorization: `Bearer ${supabaseKey}`,
+            },
+            signal: controller.signal,
+          }
+        );
+        const existingLeads = dupCheckRes.ok ? await dupCheckRes.json().catch(() => []) : [];
+        const recentDuplicate = Array.isArray(existingLeads) && existingLeads[0]
+          && (Date.now() - new Date(existingLeads[0].created_at).getTime()) < 10 * 60 * 1000
+          ? existingLeads[0]
+          : null;
+
+        const sbUrl = recentDuplicate
+          ? `${supabaseUrl.replace(/\/$/, "")}/rest/v1/leads?id=eq.${encodeURIComponent(recentDuplicate.id)}`
+          : `${supabaseUrl.replace(/\/$/, "")}/rest/v1/leads`;
+        const sbMethod = recentDuplicate ? "PATCH" : "POST";
+
+        const sbResponse = await fetch(sbUrl, {
+          method: sbMethod,
           headers: { 
             "apikey": supabaseKey,
             "Authorization": `Bearer ${supabaseKey}`,
             "Content-Type": "application/json",
             "Prefer": "return=minimal"
           },
-          body: JSON.stringify(dbPayload),
+          body: JSON.stringify(recentDuplicate ? { ...dbPayload, updated_at: new Date().toISOString() } : dbPayload),
           signal: controller.signal,
         });
         
@@ -303,25 +323,10 @@ export async function POST(request) {
       </div>
     ` : "";
 
-    // Check if SMTP is configured in environmental options, with clinical spa fallback
-    const smtpHost = process.env.SMTP_HOST || "";
-    const smtpPort = Number(process.env.SMTP_PORT) || 587;
-    const smtpUser = process.env.SMTP_USER || "";
-    const smtpPass = process.env.SMTP_PASS || "";
-    const smtpFrom = process.env.SMTP_FROM || `"Sora Fertility Network" <clinical.reports@sorafertility.com>`;
+    const hasResend = Boolean(process.env.RESEND_API_KEY && process.env.RESEND_API_KEY.trim());
 
-    if (smtpHost && smtpUser && smtpPass) {
+    if (hasResend) {
       try {
-        const transporter = nodemailer.createTransport({
-          host: smtpHost,
-          port: smtpPort,
-          secure: smtpPort === 465,
-          auth: {
-            user: smtpUser,
-            pass: smtpPass
-          }
-        });
-
         const riskColor = safeRiskCategory === "high" ? "#a93f3f" : (safeRiskCategory === "medium" ? "#d39a27" : "#42734c");
         const riskBg = safeRiskCategory === "high" ? "#fae9e7" : (safeRiskCategory === "medium" ? "#fff1d9" : "#e8f3ea");
 
@@ -568,18 +573,20 @@ export async function POST(request) {
           </div>
         `;
 
-        await transporter.sendMail({
-          from: smtpFrom,
+        const patientDelivery = await sendTransactionalEmail({
           to: deliveryEmail,
           subject: "Your Sora Fertility Readiness Report",
-          html: htmlBody
+          html: htmlBody,
+          context: "lead_patient_report",
         });
 
-        emailSent = true;
+        emailSent = patientDelivery.sent;
+        if (!patientDelivery.sent) {
+          emailErrorMsg = patientDelivery.error || patientDelivery.reason || "Resend delivery failed.";
+        }
 
         if (shouldNotifyClinic && isValidEmail(clinicNotificationEmail)) {
-          try {
-            const clinicHtmlBody = `
+          const clinicHtmlBody = `
               <div style="font-family: Arial, sans-serif; color: #1F2B22; background: #FAF9F6; padding: 24px; line-height: 1.6; max-width: 680px; margin: 0 auto;">
                 <h2 style="margin: 0 0 8px;">New SORA Fertility Lead</h2>
                 <p style="margin: 0 0 16px; color: #5F7D67;"><strong>Mapped clinic:</strong> ${clinic?.name || actualClinicId || "Clinic not found"}</p>
@@ -597,17 +604,17 @@ export async function POST(request) {
             </div>
           `;
 
-            await transporter.sendMail({
-              from: smtpFrom,
-              to: clinicNotificationEmail,
-              replyTo: deliveryEmail,
-              subject: `${isConsultationRequest ? "Priority consult request" : "New SORA fertility lead"} - ${safeHeaderText(name || "Patient")}`,
-              html: clinicHtmlBody
-            });
-            clinicNotificationSent = true;
-          } catch (clinicMailErr) {
-            console.error("Clinic notification email send failure:", clinicMailErr);
-            clinicNotificationError = clinicMailErr.message;
+          const clinicDelivery = await sendTransactionalEmail({
+            to: clinicNotificationEmail,
+            replyTo: deliveryEmail,
+            subject: `${isConsultationRequest ? "Priority consult request" : "New SORA fertility lead"} - ${safeHeaderText(name || "Patient")}`,
+            html: clinicHtmlBody,
+            context: "lead_clinic_notification",
+          });
+
+          clinicNotificationSent = clinicDelivery.sent;
+          if (!clinicDelivery.sent) {
+            clinicNotificationError = clinicDelivery.error || clinicDelivery.reason || "Clinic notification failed.";
           }
         } else if (shouldNotifyClinic) {
           clinicNotificationError = actualClinicId
@@ -615,17 +622,17 @@ export async function POST(request) {
             : "Clinic ID/Token was not mapped properly with the lead payload.";
         }
       } catch (mailErr) {
-        console.error("Nodemailer SMTP email send failure:", mailErr);
-        emailErrorMsg = mailErr.message;
+        console.error("Resend email send failure:", mailErr?.message || "unknown_error");
+        emailErrorMsg = mailErr?.message || "Email delivery failed.";
         if (shouldNotifyClinic && !clinicNotificationSent) {
-          clinicNotificationError = mailErr.message;
+          clinicNotificationError = emailErrorMsg;
         }
       }
     } else {
-      console.warn("SMTP email environment variables are not configured. Skipping email delivery.");
-      emailErrorMsg = "SMTP variables not defined on Next.js server node.";
+      console.warn("RESEND_API_KEY is not configured. Skipping email delivery.");
+      emailErrorMsg = "RESEND_API_KEY not defined on Next.js server node.";
       if (shouldNotifyClinic) {
-        clinicNotificationError = "SMTP variables not defined on Next.js server node.";
+        clinicNotificationError = "RESEND_API_KEY not defined on Next.js server node.";
       }
     }
 

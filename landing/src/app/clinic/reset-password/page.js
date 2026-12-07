@@ -21,12 +21,7 @@ function ResetPasswordContent() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
-
-  useEffect(() => {
-    if (!token) {
-      setError("Invalid or missing reset token.");
-    }
-  }, [token]);
+  const displayError = error || (!token ? "Invalid or missing reset token." : "");
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -74,7 +69,7 @@ function ResetPasswordContent() {
     }
   };
 
-  if (!token && !error) {
+  if (!token && !displayError) {
     return <div className={styles.pageContainer}>Loading...</div>;
   }
 
@@ -90,9 +85,9 @@ function ResetPasswordContent() {
           <p>Please enter your new password below.</p>
         </div>
 
-        {error && (
+        {displayError && (
           <div style={{ padding: '0.75rem', marginBottom: '1rem', background: '#fee2e2', color: '#991b1b', borderRadius: '8px', fontSize: '0.875rem' }}>
-            {error}
+            {displayError}
           </div>
         )}
 
@@ -114,7 +109,7 @@ function ResetPasswordContent() {
                   id="password"
                   name="password"
                   className={styles.input}
-                  placeholder="••••••••"
+                  placeholder="Enter new password"
                   value={formData.password}
                   onChange={handleChange}
                   required
@@ -128,6 +123,9 @@ function ResetPasswordContent() {
                   {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
                 </button>
               </div>
+              <p style={{ margin: "6px 0 0", fontSize: "0.78rem", color: "#7c7577" }}>
+                Must be at least 8 characters long.
+              </p>
             </div>
 
             <div className={styles.formGroup}>
@@ -138,7 +136,7 @@ function ResetPasswordContent() {
                   id="confirmPassword"
                   name="confirmPassword"
                   className={styles.input}
-                  placeholder="••••••••"
+                  placeholder="Re-enter new password"
                   value={formData.confirmPassword}
                   onChange={handleChange}
                   required

@@ -1,12 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
+  ArrowRight,
   CalendarDays,
-  Clock,
-  FolderLock,
-  NotebookPen,
-  Pill,
-  Stethoscope,
+  FileText,
+  Lock,
+  Plus,
 } from "lucide-react";
 import {
   createConsumerAuthedClient,
@@ -75,177 +74,181 @@ export default async function MyJourneyOverviewPage() {
 
   const greetingName =
     profile?.display_name || user.user_metadata?.display_name || "there";
+  const latestCycle = cycles[0] || null;
+  const nextAppointment = appointments[0] || null;
 
   return (
     <div>
-      <header className={styles.pageHeader}>
-        <h1 className={styles.pageTitle}>Welcome back, {greetingName}</h1>
-        <p className={styles.pageSubtitle}>
-          Your private personal fertility journey workspace. Everything you record here stays visible only to you.
-        </p>
+      <header className={styles.overviewHeaderRow}>
+        <div>
+          <h1 className={styles.pageTitle}>Good morning, {greetingName}</h1>
+          <p className={styles.pageSubtitle}>
+            Your private fertility record — organised in one calm space
+          </p>
+        </div>
+        <Link href="/my-journey/cycle" className={styles.overviewCtaBtn}>
+          <Plus size={16} aria-hidden="true" />
+          <span>Log Cycle or Note</span>
+        </Link>
       </header>
 
-      <div className={styles.noticeBanner}>
-        <strong>Personal Record Notice:</strong> SORA helps you organise cycle dates, daily notes, medications you enter, and medical documents. SORA does not diagnose conditions, prescribe medicines, or replace your clinician.
-      </div>
-
-      <div className={styles.grid2}>
-        <section className={styles.card}>
-          <h2 className={styles.cardTitle}>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
-              <CalendarDays size={18} color="#b85d6f" /> Cycle Overview
+      <div className={styles.overviewTopGrid}>
+        {/* LEFT CARD: CURRENT CYCLE & RECENT LOGS */}
+        <section className={styles.card} style={{ marginBottom: 0 }}>
+          <div className={styles.cardTitle}>
+            <span>Current Cycle &amp; Recent Logs</span>
+            <span className={styles.overviewStatusPill}>
+              {latestCycle ? "Active Record" : "Ready to Log"}
             </span>
-            <Link href="/my-journey/cycle" className={styles.btnSecondary}>
-              Manage
-            </Link>
-          </h2>
-          {cycles.length > 0 ? (
-            cycles.map((c) => (
-              <div key={c.id} className={styles.listItem}>
-                <div>
-                  <strong>{c.period_start}</strong>
-                  <div style={{ fontSize: "0.84rem", color: "#5c5658" }}>
-                    {c.period_end ? `Ended ${c.period_end}` : "End date not set"}
-                    {c.flow_intensity ? ` • ${c.flow_intensity}` : ""}
-                  </div>
-                </div>
-              </div>
-            ))
-          ) : (
-            <p className={styles.emptyText}>
-              No cycle records yet. Log your most recent period start date to begin your private cycle history.
-            </p>
-          )}
-        </section>
+          </div>
 
-        <section className={styles.card}>
-          <h2 className={styles.cardTitle}>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
-              <NotebookPen size={18} color="#b85d6f" /> Recent Journal Entries
-            </span>
-            <Link href="/my-journey/journal" className={styles.btnSecondary}>
-              Write Entry
+          <div className={styles.cycleSummaryStrip}>
+            <div>
+              <span className={styles.cycleSummaryLabel}>Last Period Start</span>
+              <span className={styles.cycleSummaryVal}>
+                {latestCycle?.period_start || "Not logged"}
+              </span>
+            </div>
+            <div>
+              <span className={styles.cycleSummaryLabel}>Flow / Status</span>
+              <span className={styles.cycleSummaryVal}>
+                {latestCycle?.flow_intensity || "—"}
+              </span>
+            </div>
+            <div>
+              <span className={styles.cycleSummaryLabel}>Cycles Logged</span>
+              <span className={styles.cycleSummaryVal}>{cycles.length}</span>
+            </div>
+          </div>
+
+          <div className={styles.sectionSubHeader}>
+            <span>Recent Daily Journal Check-Ins</span>
+            <Link href="/my-journey/journal" className={styles.sectionTextLink}>
+              Write entry
             </Link>
-          </h2>
+          </div>
+
           {journal.length > 0 ? (
             journal.map((j) => (
-              <div key={j.id} className={styles.listItem}>
-                <div>
-                  <strong>{j.entry_date}</strong>
-                  <div style={{ fontSize: "0.84rem", color: "#5c5658" }}>
-                    {j.mood ? `Mood: ${j.mood}` : "Daily check-in"}
-                    {j.energy_level ? ` • Energy: ${j.energy_level}/5` : ""}
-                  </div>
+              <div key={j.id} className={styles.overviewJournalRow}>
+                <div className={styles.overviewJournalTop}>
+                  <strong style={{ fontSize: "0.86rem" }}>{j.entry_date}</strong>
+                  {j.mood && <span className={styles.overviewChip}>{j.mood}</span>}
+                </div>
+                <div style={{ fontSize: "0.86rem", color: "#5c5658", lineHeight: 1.5 }}>
+                  {j.notes || (j.energy_level ? `Energy level: ${j.energy_level}/5` : "Daily check-in recorded")}
                 </div>
               </div>
             ))
           ) : (
-            <p className={styles.emptyText}>
-              No journal entries yet. Record how you feel today, energy levels, and any personal observations.
+            <p className={styles.emptyText} style={{ padding: "10px 0" }}>
+              No journal check-ins yet. Record how you feel today and any personal observations.
             </p>
           )}
+
+          <Link href="/my-journey/cycle" className={styles.overviewCardFooterLink}>
+            <span>Open Cycle Records</span>
+            <ArrowRight size={15} aria-hidden="true" />
+          </Link>
         </section>
 
-        <section className={styles.card}>
-          <h2 className={styles.cardTitle}>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
-              <Pill size={18} color="#5e7c6b" /> Medications
-            </span>
-            <Link href="/my-journey/medications" className={styles.btnSecondary}>
-              View All
-            </Link>
-          </h2>
-          {medications.length > 0 ? (
-            medications.map((m) => (
-              <div key={m.id} className={styles.listItem}>
+        {/* RIGHT CARD: UPCOMING & ACTIVE CARE */}
+        <section className={styles.card} style={{ marginBottom: 0 }}>
+          <div className={styles.cardTitle}>
+            <span>Upcoming &amp; Active Care</span>
+          </div>
+
+          <div className={styles.overviewCareGroup}>
+            <div className={styles.sectionSubHeader}>
+              <span>Next Appointment</span>
+              <Link href="/my-journey/appointments" className={styles.sectionTextLink}>
+                View all
+              </Link>
+            </div>
+            {nextAppointment ? (
+              <div className={styles.overviewAppointmentBox}>
+                <CalendarDays size={17} color="#b85d6f" style={{ flexShrink: 0, marginTop: "2px" }} aria-hidden="true" />
                 <div>
+                  <strong style={{ fontSize: "0.9rem", display: "block" }}>
+                    {nextAppointment.doctor_or_clinic}
+                  </strong>
+                  <span style={{ fontSize: "0.8rem", color: "#5c5658" }}>
+                    {new Date(nextAppointment.appointment_at).toLocaleString()} • {nextAppointment.status}
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <p className={styles.emptyText} style={{ padding: "4px 0" }}>
+                No appointments scheduled yet.
+              </p>
+            )}
+          </div>
+
+          <div className={styles.overviewCareGroup}>
+            <div className={styles.sectionSubHeader}>
+              <span>Active Medications</span>
+              <Link href="/my-journey/medications" className={styles.sectionTextLink}>
+                Manage
+              </Link>
+            </div>
+            {medications.length > 0 ? (
+              medications.map((m) => (
+                <div key={m.id} className={styles.overviewMedRow}>
                   <strong>{m.medication_name}</strong>
-                  <div style={{ fontSize: "0.84rem", color: "#5c5658" }}>
-                    {m.dosage_text || "No dosage entered"} • {m.status}
-                  </div>
+                  <span style={{ color: "#5c5658", fontSize: "0.82rem" }}>
+                    {m.dosage_text || m.status}
+                  </span>
                 </div>
-              </div>
-            ))
-          ) : (
-            <p className={styles.emptyText}>
-              No medications logged yet. Keep a personal list of supplements or prescribed medications you want to track.
-            </p>
-          )}
-        </section>
+              ))
+            ) : (
+              <p className={styles.emptyText} style={{ padding: "4px 0" }}>
+                No medications logged yet.
+              </p>
+            )}
+          </div>
 
-        <section className={styles.card}>
-          <h2 className={styles.cardTitle}>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
-              <FolderLock size={18} color="#5e7c6b" /> Recent Documents
-            </span>
-            <Link href="/my-journey/reports" className={styles.btnSecondary}>
-              Open Vault
-            </Link>
-          </h2>
-          {documents.length > 0 ? (
-            documents.map((d) => (
-              <div key={d.id} className={styles.listItem}>
-                <div>
-                  <strong>{d.file_name}</strong>
-                  <div style={{ fontSize: "0.84rem", color: "#5c5658" }}>
-                    {d.document_type.replace(/_/g, " ")}
-                  </div>
+          <div className={styles.overviewCareGroup}>
+            <div className={styles.sectionSubHeader}>
+              <span>Document Vault</span>
+              <Link href="/my-journey/reports" className={styles.sectionTextLink}>
+                Open vault
+              </Link>
+            </div>
+            {documents.length > 0 ? (
+              documents.map((d) => (
+                <div key={d.id} className={styles.overviewDocRow}>
+                  <FileText size={15} color="#5c5658" aria-hidden="true" />
+                  <span>{d.file_name}</span>
                 </div>
-              </div>
-            ))
-          ) : (
-            <p className={styles.emptyText}>
-              Your private document vault is empty. Upload lab reports, ultrasound summaries, or clinic notes securely.
-            </p>
-          )}
+              ))
+            ) : (
+              <p className={styles.emptyText} style={{ padding: "4px 0" }}>
+                Your private document vault is empty.
+              </p>
+            )}
+          </div>
         </section>
       </div>
 
+      {/* CHRONOLOGICAL JOURNEY TIMELINE */}
       <section className={styles.card}>
-        <h2 className={styles.cardTitle}>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
-            <Stethoscope size={18} color="#b85d6f" /> Upcoming Appointments
-          </span>
-          <Link href="/my-journey/appointments" className={styles.btnSecondary}>
-            Manage
+        <div className={styles.cardTitle}>
+          <span>Chronological Journey Timeline</span>
+          <Link href="/my-journey/timeline" className={styles.sectionTextLink}>
+            Full history →
           </Link>
-        </h2>
-        {appointments.length > 0 ? (
-          appointments.map((a) => (
-            <div key={a.id} className={styles.listItem}>
-              <div>
-                <strong>{a.doctor_or_clinic}</strong>
-                <div style={{ fontSize: "0.84rem", color: "#5c5658" }}>
-                  {new Date(a.appointment_at).toLocaleString()} • {a.status}
-                </div>
-              </div>
-            </div>
-          ))
-        ) : (
-          <p className={styles.emptyText}>
-            No appointments scheduled. Add upcoming consultations and questions you want to ask your specialist.
-          </p>
-        )}
-      </section>
+        </div>
 
-      <section className={styles.card}>
-        <h2 className={styles.cardTitle}>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
-            <Clock size={18} color="#5e7c6b" /> Personal Timeline
-          </span>
-          <Link href="/my-journey/timeline" className={styles.btnSecondary}>
-            Full Timeline
-          </Link>
-        </h2>
         {timeline.length > 0 ? (
           timeline.map((item) => (
-            <div key={item.id} className={styles.listItem}>
+            <div key={item.id} className={styles.overviewTimelineRow}>
               <div>
-                <strong>{item.title}</strong>
-                <div style={{ fontSize: "0.84rem", color: "#5c5658" }}>
-                  {item.date} • {item.subtitle}
-                </div>
+                <span style={{ color: "#7d7678", fontSize: "0.8rem", marginRight: "10px" }}>
+                  {item.date}
+                </span>
+                <strong style={{ fontSize: "0.9rem" }}>{item.title}</strong>
               </div>
+              <span style={{ color: "#5c5658", fontSize: "0.8rem" }}>{item.subtitle}</span>
             </div>
           ))
         ) : (
@@ -254,6 +257,17 @@ export default async function MyJourneyOverviewPage() {
           </p>
         )}
       </section>
+
+      {/* ACCOUNT & PRIVACY STATUS BAR */}
+      <div className={styles.overviewFooterBar}>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+          <Lock size={15} aria-hidden="true" />
+          <span>Private &amp; Encrypted • SORA does not diagnose or replace your clinician</span>
+        </span>
+        <Link href="/my-journey/membership" className={styles.sectionTextLink}>
+          Manage Membership →
+        </Link>
+      </div>
     </div>
   );
 }

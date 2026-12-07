@@ -13,24 +13,26 @@ export default function WidgetEmbedPage() {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    fetchWidgetInfo();
-  }, []);
-
-  const fetchWidgetInfo = async () => {
-    try {
-      const res = await fetch("/api/clinic/widget");
-      if (res.ok) {
-        const data = await res.json();
-        setWidget(data.widget);
-        if (data.widget?.widget_config) setConfig(data.widget.widget_config);
-        if (data.widget?.allowed_domains) setDomains(data.widget.allowed_domains.join(", "));
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch("/api/clinic/widget");
+        if (active && res.ok) {
+          const data = await res.json();
+          setWidget(data.widget);
+          if (data.widget?.widget_config) setConfig(data.widget.widget_config);
+          if (data.widget?.allowed_domains) setDomains(data.widget.allowed_domains.join(", "));
+        }
+      } catch (error) {
+        console.error(error);
+      } finally {
+        if (active) setLoading(false);
       }
-    } catch (error) {
-      console.error(error);
-    } finally {
-      setLoading(false);
-    }
-  };
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -87,10 +89,10 @@ export default function WidgetEmbedPage() {
             </button>
           </div>
           
-          <div style={{ marginTop: "1.5rem", padding: "1rem", background: "#f8fafc", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
-            <h3 style={{ fontSize: "0.95rem", fontWeight: "600", margin: "0 0 0.5rem 0", color: "#0f172a" }}>Using WordPress?</h3>
-            <p style={{ fontSize: "0.875rem", margin: "0", color: "#475569", lineHeight: "1.5" }}>
-              It works seamlessly with WordPress! Simply use a <strong>Custom HTML</strong> block if you're using the Gutenberg Editor or Elementor, and paste the code above directly into the block. Alternatively, you can use an "Insert Headers and Footers" plugin to add the script tag to your site's header, and place the `&lt;div&gt;` wherever you want the button to show.
+          <div style={{ marginTop: "1.25rem", padding: "1rem 1.15rem", background: "#fcfaf7", borderRadius: "10px", border: "1px solid #e6ddd3" }}>
+            <h3 style={{ fontSize: "0.92rem", fontWeight: "600", margin: "0 0 0.4rem 0", color: "#242124" }}>Using WordPress?</h3>
+            <p style={{ fontSize: "0.85rem", margin: "0", color: "#5c5658", lineHeight: "1.55" }}>
+              It works seamlessly with WordPress! Simply use a <strong>Custom HTML</strong> block if you&apos;re using the Gutenberg Editor or Elementor, and paste the code above directly into the block. Alternatively, you can use an &ldquo;Insert Headers and Footers&rdquo; plugin to add the script tag to your site&apos;s header, and place the <code>&lt;div&gt;</code> wherever you want the button to show.
             </p>
           </div>
         </div>

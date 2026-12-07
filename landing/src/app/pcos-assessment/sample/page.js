@@ -1,6 +1,9 @@
 "use client";
 
 import React from 'react';
+import Link from 'next/link';
+import Navbar from '../../components/Navbar';
+import Footer from '../../components/Footer';
 import PcosReportTemplate from '../PcosReportTemplate';
 
 export default function SamplePcosReport() {
@@ -59,12 +62,30 @@ export default function SamplePcosReport() {
   };
 
   return (
-    <div style={{ backgroundColor: '#f1f5f9', minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-      <PcosReportTemplate 
-        assessment={sampleAssessmentData} 
-        patientData={samplePatientData} 
-        onClose={() => alert('Close clicked')} 
-      />
+    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--color-ivory, #faf7f2)' }}>
+      <Navbar />
+      <main style={{ flex: 1, width: '100%', maxWidth: '880px', margin: '0 auto', padding: '40px 20px 72px' }}>
+        <div style={{ marginBottom: '24px' }}>
+          <div style={{ fontSize: '0.8rem', color: '#7d7678', marginBottom: '6px' }}>
+            <Link href="/pcos-assessment" style={{ color: '#7d7678', textDecoration: 'none' }}>PCOS Assessment</Link> / Sample Report
+          </div>
+          <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(1.75rem, 3.5vw, 2.25rem)', fontWeight: 500, color: '#242124', margin: '0 0 6px 0' }}>
+            Sample PCOS Assessment Report
+          </h1>
+          <p style={{ color: '#5c5658', margin: 0, fontSize: '0.95rem' }}>
+            Illustrative symptom-pattern summary for preparing clinical discussions.
+          </p>
+        </div>
+
+        <div style={{ overflowX: 'auto', borderRadius: '12px', border: '1px solid #e6ddd3', background: '#ffffff', padding: '16px' }}>
+          <PcosReportTemplate
+            assessment={sampleAssessmentData}
+            patientData={samplePatientData}
+            onClose={() => {}}
+          />
+        </div>
+      </main>
+      <Footer />
     </div>
   );
 }

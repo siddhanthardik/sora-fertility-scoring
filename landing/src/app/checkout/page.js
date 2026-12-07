@@ -3,6 +3,7 @@ import {
   getPublishedProductBySlug,
   toPublicProductDTO,
 } from "@/lib/commerce/catalog";
+import { getConsumerSession } from "@/lib/consumer-auth";
 
 export const revalidate = 0;
 
@@ -16,6 +17,18 @@ export default async function CheckoutPage({ searchParams }) {
   const params = (await searchParams) || {};
   const slug = typeof params.product === "string" ? params.product : "";
   const product = slug ? await getPublishedProductBySlug(slug) : null;
+  let consumerEmail = "";
+  try {
+    const session = await getConsumerSession();
+    consumerEmail = session?.user?.email || "";
+  } catch {
+    consumerEmail = "";
+  }
 
-  return <ClientCheckout product={toPublicProductDTO(product)} />;
+  return (
+    <ClientCheckout
+      product={toPublicProductDTO(product)}
+      initialEmail={consumerEmail}
+    />
+  );
 }

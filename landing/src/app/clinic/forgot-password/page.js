@@ -59,7 +59,7 @@ export default function ForgotPasswordPage() {
         {success ? (
           <div style={{ padding: '1rem', marginBottom: '1rem', background: '#dcfce7', color: '#166534', borderRadius: '8px', fontSize: '0.875rem', textAlign: 'center' }}>
             <p style={{ fontWeight: '600', marginBottom: '0.5rem' }}>Check your email!</p>
-            <p>We've sent a password reset link to <strong>{email}</strong>.</p>
+            <p>We&rsquo;ve sent a password reset link to <strong>{email}</strong>.</p>
             <Link href="/clinic/login" style={{ display: 'inline-block', marginTop: '1rem', color: '#166534', textDecoration: 'underline', fontWeight: '500' }}>
               Back to Login
             </Link>

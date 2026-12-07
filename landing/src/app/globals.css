@@ -37,8 +37,8 @@
   --color-text-muted: #5c5658;
   --color-text-light: #faf7f2;
   
-  --color-border: #e9e2d9;
-  --color-border-hover: #d6ccc0;
+  --color-border: #e6ddd3;
+  --color-border-hover: #cfc3b6;
   
   /* Risk Levels */
   --color-risk-green-bg: #edf2ee;
@@ -50,13 +50,30 @@
   
   /* Layout Metrics */
   --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
-  --font-display: 'Outfit', sans-serif;
+  --font-display: 'Playfair Display', Georgia, serif;
   --font-serif: 'Playfair Display', Georgia, serif;
-  
-  --transition-smooth: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
-  --shadow-subtle: 0 4px 20px rgba(36, 33, 36, 0.04);
-  --shadow-premium: 0 12px 32px rgba(36, 33, 36, 0.07);
-  --shadow-glass: 0 8px 24px rgba(36, 33, 36, 0.05);
+
+  /* Astryx-aligned Semantic Tokens */
+  --color-background-body: #faf7f2;
+  --color-background-surface: #ffffff;
+  --color-background-muted: #f4efe8;
+  --color-text-primary: #242124;
+  --color-text-secondary: #5c5658;
+  --color-accent: #b85d6f;
+  --radius-element: 8px;
+  --radius-container: 12px;
+
+  /* Unified Shape & Focus Tokens (Warm Clinical Editorial) */
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-panel: 16px;
+  --radius-pill: 9999px;
+  --focus-ring: 0 0 0 3px rgba(184, 93, 111, 0.22);
+
+  --transition-smooth: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);
+  --shadow-subtle: 0 2px 10px rgba(36, 33, 36, 0.04);
+  --shadow-premium: 0 6px 20px rgba(36, 33, 36, 0.06);
+  --shadow-glass: 0 4px 16px rgba(36, 33, 36, 0.04);
 }
 
 /* Base Styles */
@@ -92,6 +109,59 @@ a {
 button, input, select, textarea {
   font-family: inherit;
   color: inherit;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--color-rose);
+  outline-offset: 2px;
+}
+
+.sora-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 18px;
+  border-radius: var(--radius-control);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: var(--transition-smooth);
+  text-decoration: none;
+  border: 1px solid transparent;
+}
+
+.sora-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.sora-btn-primary {
+  background: var(--color-rose);
+  color: #ffffff;
+  border-color: var(--color-rose);
+}
+
+.sora-btn-primary:hover:not(:disabled) {
+  background: var(--color-rose-hover);
+  border-color: var(--color-rose-hover);
+}
+
+.sora-btn-secondary {
+  background: var(--color-surface);
+  color: var(--color-charcoal);
+  border-color: var(--color-border-hover);
+}
+
+.sora-btn-secondary:hover:not(:disabled) {
+  background: var(--color-ivory-soft);
+  border-color: var(--color-charcoal-subtle);
 }
 
 /* Utility Animations */
@@ -465,4 +535,61 @@ button, input, select, textarea {
   .ad-mobile-only {
     display: none !important;
   }
+}
+
+/* ============================================================
+   SORA WARM BOTANICAL EDITORIAL — SHARED UI PRIMITIVES
+   ============================================================ */
+
+.sora-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-subtle);
+}
+
+.sora-label {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-charcoal);
+  margin-bottom: 6px;
+}
+
+.sora-helper {
+  font-size: 0.8125rem;
+  color: var(--color-charcoal-muted);
+  line-height: 1.5;
+}
+
+.sora-input,
+.sora-select,
+.sora-textarea {
+  width: 100%;
+  background: var(--color-surface);
+  color: var(--color-charcoal);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  padding: 10px 12px;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  transition: var(--transition-smooth);
+}
+
+.sora-select {
+  padding-right: 1.75rem;
+}
+
+.sora-input:focus,
+.sora-select:focus,
+.sora-textarea:focus {
+  border-color: var(--color-rose);
+  box-shadow: var(--focus-ring);
+  outline: none;
+}
+
+.sora-input:disabled {
+  background: var(--color-ivory-soft);
+  color: var(--color-charcoal-muted);
+  cursor: not-allowed;
 }

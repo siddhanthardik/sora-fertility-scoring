@@ -440,7 +440,7 @@ const getCombinedReadableValue = (items) => (
     .join("; ")
 );
 
-export default function QuizWizard({ clinicId = CLINIC_ID, reportSettings = {}, publicMode = false }) {
+export default function QuizWizard({ clinicId = CLINIC_ID, reportSettings = {}, publicMode = false, inline = false }) {
   const leadStepIndex = steps.length;
   const checkoutStepIndex = steps.length + 1;
   const resultStepIndex = steps.length + 2;
@@ -515,13 +515,17 @@ export default function QuizWizard({ clinicId = CLINIC_ID, reportSettings = {}, 
 
   // Restore saved quiz progress
   useEffect(() => {
+    let cancelled = false;
     try {
       const saved = localStorage.getItem("sora_quiz_save_fertility");
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Date.now() - parsed.timestamp < 24 * 60 * 60 * 1000) {
-          if (parsed.formData) setFormData(parsed.formData);
-          if (parsed.currentStep !== undefined) setCurrentStep(parsed.currentStep);
+          queueMicrotask(() => {
+            if (cancelled) return;
+            if (parsed.formData) setFormData(parsed.formData);
+            if (parsed.currentStep !== undefined) setCurrentStep(parsed.currentStep);
+          });
         } else {
           localStorage.removeItem("sora_quiz_save_fertility");
         }
@@ -529,6 +533,9 @@ export default function QuizWizard({ clinicId = CLINIC_ID, reportSettings = {}, 
     } catch (e) {
       console.error("Failed to restore quiz state:", e);
     }
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Save quiz progress on change
@@ -1067,7 +1074,21 @@ export default function QuizWizard({ clinicId = CLINIC_ID, reportSettings = {}, 
   return (
     <div className={styles.quizContainer}>
       {currentStep < resultStepIndex ? (
-        <div className={styles.quizCard} id="wizardCard">
+        <>
+          {inline && currentStep < leadStepIndex && (
+            <div className={styles.inlineProgressHeader}>
+              <div className={styles.inlineProgressMeta}>
+                <span>
+                  {getStepIndicator()} — {steps[currentStep]?.section || "Assessment"}
+                </span>
+                <span className={styles.inlineProgressPct}>{progressPercent}%</span>
+              </div>
+              <div className={styles.inlineProgressTrack}>
+                <div className={styles.inlineProgressFill} style={{ width: `${Math.max(progressPercent, 4)}%` }} />
+              </div>
+            </div>
+          )}
+          <div className={`${styles.quizCard} ${inline ? styles.quizCardInline : ""}`} id="wizardCard">
           {/* Progress Indicator */}
           <div className={styles.progressBar}>
             <div 
@@ -1135,7 +1156,7 @@ export default function QuizWizard({ clinicId = CLINIC_ID, reportSettings = {}, 
                   <div>
                     <div className={styles.stepHeader}>
                       <h3 className={styles.stepTitle}>{step.question}</h3>
-                      {step.hint && step.id === "caffeine" && <p className={styles.stepHint}>{step.hint}</p>}
+                      {step.hint && <p className={styles.stepHint}>{step.hint}</p>}
                     </div>
 
                     {/* RENDER RADIO CHOICE STEP */}
@@ -1388,6 +1409,7 @@ export default function QuizWizard({ clinicId = CLINIC_ID, reportSettings = {}, 
             </div>
           )}
         </div>
+        </>
       ) : (
         /* RESULTS DASHBOARD SCREEN (STEP 30) */
         <div className={`${styles.quizCard} ${styles.resultsCard}`} style={{ maxHeight: "560px", overflowY: "auto" }} id="wizardCard">

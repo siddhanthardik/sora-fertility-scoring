@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Link as LinkIcon, Check } from "lucide-react";
 
 // Fallback SVGs since lucide-react is missing these in the current version
@@ -24,14 +24,15 @@ const LinkedinIcon = () => (
   </svg>
 );
 
-export default function SocialShare({ title }) {
-  const [url, setUrl] = useState("");
-  const [copied, setCopied] = useState(false);
+const emptySubscribe = () => () => {};
 
-  useEffect(() => {
-    // Only access window.location on the client
-    setUrl(window.location.href);
-  }, []);
+export default function SocialShare({ title }) {
+  const url = useSyncExternalStore(
+    emptySubscribe,
+    () => window.location.href,
+    () => ""
+  );
+  const [copied, setCopied] = useState(false);
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(url);

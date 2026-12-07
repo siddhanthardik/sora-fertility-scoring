@@ -196,7 +196,7 @@ const pcosSteps = [
   }
 ];
 
-export default function PcosWizard({ clinicId = CLINIC_ID, onComplete }) {
+export default function PcosWizard({ clinicId = CLINIC_ID, onComplete, inline = false }) {
   const leadStepIndex = pcosSteps.length;
   const resultStepIndex = pcosSteps.length + 1;
   const [currentStep, setCurrentStep] = useState(0);
@@ -390,23 +390,23 @@ export default function PcosWizard({ clinicId = CLINIC_ID, onComplete }) {
     return <PcosReportTemplate assessment={results} patientData={{ name: leadName, age: formData.age, bmi: formData.bmi }} onClose={onComplete} />;
   }
 
-  const progressPct = Math.min(((currentStep) / pcosSteps.length) * 100, 100);
+  const progressPct = Math.round(Math.min(((currentStep + 1) / pcosSteps.length) * 100, 100));
 
   return (
-    <div className={styles.wizardContainer} id="pcosWizardCard">
+    <div className={`${styles.wizardContainer} ${inline ? styles.wizardContainerInline : ""}`} id="pcosWizardCard">
       <div className={styles.wizardHeader}>
         <div className={styles.progressHeader}>
-          {currentStep > 0 && currentStep < leadStepIndex && (
-            <button className={styles.btnBackText} onClick={handleBack}><ChevronLeft size={16}/> Back</button>
-          )}
-          <span className={styles.progressText}>Step {Math.min(currentStep + 1, pcosSteps.length)} of {pcosSteps.length}</span>
+          <span className={styles.progressText}>
+            Step {Math.min(currentStep + 1, pcosSteps.length)} of {pcosSteps.length} — {pcosSteps[currentStep]?.section || "Assessment"}
+          </span>
+          <span className={styles.progressPctPill}>{progressPct}%</span>
         </div>
         <div className={styles.progressBar}>
           <div className={styles.progressFill} style={{ width: `${progressPct}%` }}></div>
         </div>
       </div>
 
-      <div className={styles.wizardBody} style={{ pointerEvents: loading ? 'none' : 'auto', opacity: loading ? 0.8 : 1 }}>
+      <div className={`${styles.wizardBody} ${inline ? styles.wizardBodyInline : ""}`} style={{ pointerEvents: loading ? 'none' : 'auto', opacity: loading ? 0.8 : 1 }}>
         {error && <div className={styles.errorMessage}><AlertTriangle size={18}/> {error}</div>}
 
         {currentStep < leadStepIndex && (
@@ -454,8 +454,15 @@ export default function PcosWizard({ clinicId = CLINIC_ID, onComplete }) {
               </div>
             )}
             
-            <div className={styles.stepActions}>
-              <button className={`${styles.btnPrimary} ${styles.btnNext}`} onClick={handleNext}>Next Step <ArrowRight size={18}/></button>
+            <div className={styles.stepActions} style={{ display: 'flex', justifyContent: currentStep > 0 ? 'space-between' : 'flex-end', alignItems: 'center', gap: '12px' }}>
+              {currentStep > 0 && (
+                <button type="button" className={styles.btnBackText} onClick={handleBack}>
+                  <ChevronLeft size={16} /> Back
+                </button>
+              )}
+              <button className={`${styles.btnPrimary} ${styles.btnNext}`} onClick={handleNext}>
+                Continue <ArrowRight size={18}/>
+              </button>
             </div>
           </div>
         )}

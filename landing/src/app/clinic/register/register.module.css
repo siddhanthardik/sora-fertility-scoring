@@ -2,7 +2,7 @@
   display: flex;
   min-height: 100vh;
   font-family: 'Inter', system-ui, sans-serif;
-  background-color: #f8fafc;
+  background-color: #faf7f2;
   align-items: center;
   justify-content: center;
   padding: 2rem 1rem;
@@ -10,11 +10,25 @@
 
 .card {
   width: 100%;
-  max-width: 500px;
+  max-width: 620px;
   background: #ffffff;
-  border-radius: 20px;
-  padding: 3rem;
-  box-shadow: 0 20px 60px -15px rgba(0,0,0,0.05), 0 0 0 1px rgba(0,0,0,0.02);
+  border-radius: 12px;
+  padding: 2.5rem;
+  border: 1px solid #e6ddd3;
+  box-shadow: 0 4px 16px rgba(36, 33, 36, 0.04);
+}
+
+.formRowTwo {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+@media (max-width: 600px) {
+  .formRowTwo {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
 }
 
 .brand {
@@ -29,7 +43,7 @@
   font-weight: 800;
   letter-spacing: -0.05em;
   margin: 0;
-  background: linear-gradient(to right, #2563eb, #6366f1);
+  background: linear-gradient(to right, #b85d6f, #6366f1);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
@@ -42,12 +56,12 @@
 .cardHeader h2 {
   font-size: 1.5rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #242124;
   margin: 0 0 0.5rem 0;
 }
 
 .cardHeader p {
-  color: #64748b;
+  color: #5c5658;
   margin: 0;
   font-size: 0.95rem;
 }
@@ -60,46 +74,47 @@
   display: block;
   font-size: 0.875rem;
   font-weight: 600;
-  color: #334155;
+  color: #242124;
   margin-bottom: 0.4rem;
 }
 
 .input {
   width: 100%;
-  padding: 0.875rem 1rem;
-  border-radius: 10px;
-  border: 1px solid #e2e8f0;
-  background-color: #f8fafc;
-  color: #0f172a;
-  font-size: 1rem;
+  padding: 0.72rem 0.9rem;
+  border-radius: 8px;
+  border: 1px solid #dfd6cc;
+  background-color: #ffffff;
+  color: #242124;
+  font-size: 0.94rem;
   transition: all 0.2s ease;
   box-sizing: border-box;
 }
 
 .input:focus {
   outline: none;
-  border-color: #3b82f6;
+  border-color: #b85d6f;
   background-color: #ffffff;
-  box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.1);
+  box-shadow: 0 0 0 4px rgba(184, 93, 111, 0.1);
 }
 
 select.input {
-  appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%2364748b'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 1rem center;
-  background-size: 1.2em;
-  padding-right: 2.5rem;
+  background-color: #ffffff;
+  padding-right: 0.75rem;
 }
 
 .phoneGroup {
   display: flex;
   gap: 0.5rem;
+  align-items: stretch;
 }
 
 .phoneGroup select {
-  width: 110px;
+  width: 165px;
+  max-width: 46%;
   flex-shrink: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .passwordWrapper {
@@ -118,7 +133,7 @@ select.input {
   background: none;
   border: none;
   padding: 0.5rem;
-  color: #94a3b8;
+  color: #7d7678;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -127,27 +142,26 @@ select.input {
 }
 
 .eyeButton:hover {
-  color: #475569;
+  color: #5c5658;
 }
 
 .submitBtn {
   width: 100%;
-  padding: 1rem;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+  padding: 0.875rem 1rem;
+  border-radius: 8px;
+  background: #b85d6f;
   color: white;
   font-weight: 600;
   font-size: 1rem;
-  border: none;
+  border: 1px solid #b85d6f;
   cursor: pointer;
   transition: all 0.2s ease;
   margin-top: 1rem;
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.2);
 }
 
 .submitBtn:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.3);
+  background: #a24b5d;
+  border-color: #a24b5d;
 }
 
 .submitBtn:active {
@@ -155,26 +169,37 @@ select.input {
 }
 
 .loginLink {
-  margin-top: 2rem;
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid #efe7de;
   text-align: center;
-  font-size: 0.9rem;
-  color: #64748b;
+  font-size: 0.86rem;
+  color: #5c5658;
 }
 
 .loginLink a {
-  color: #2563eb;
+  color: #b85d6f;
   font-weight: 600;
   text-decoration: none;
   transition: color 0.2s;
 }
 
 .loginLink a:hover {
-  color: #1d4ed8;
+  color: #a24b5d;
   text-decoration: underline;
 }
 
 @media (max-width: 600px) {
   .card {
     padding: 2rem 1.5rem;
+  }
+
+  .phoneGroup {
+    flex-direction: column;
+  }
+
+  .phoneGroup select {
+    width: 100%;
+    max-width: 100%;
   }
 }

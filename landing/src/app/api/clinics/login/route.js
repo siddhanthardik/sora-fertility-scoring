@@ -2,6 +2,11 @@ import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
 import { supabaseAdmin } from "../../../lib/supabaseClient";
+import {
+  CLINIC_SESSION_COOKIE,
+  createClinicSessionToken,
+  getClinicSessionCookieOptions,
+} from "../../../../lib/clinic-session";
 
 export async function POST(request) {
   try {
@@ -58,20 +63,13 @@ export async function POST(request) {
       );
     }
 
-    // Set secure HTTP-only cookie for session
-    // In a real production app, we would sign this with jsonwebtoken, 
-    // but a basic encrypted string or just storing clinic_id is fine for this proof of concept.
-    // For Phase 2, we just store the clinic ID securely in a cookie.
-    
-    // Using a simpler cookie approach for the monolithic Next.js app
+    const sessionToken = await createClinicSessionToken(clinic.clinic_id);
     const cookieStore = await cookies();
-    cookieStore.set("sora_clinic_session", clinic.clinic_id, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 60 * 60 * 24 * 7, // 1 week
-      path: "/",
-    });
+    cookieStore.set(
+      CLINIC_SESSION_COOKIE,
+      sessionToken,
+      getClinicSessionCookieOptions()
+    );
 
     return NextResponse.json(
       { 

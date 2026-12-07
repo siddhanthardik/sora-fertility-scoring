@@ -1,20 +1,64 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { usePathname } from "next/navigation";
 import { ChevronDown, Menu, X } from "lucide-react";
+import {
+  isNavGroupActive,
+  isNavItemActive,
+  MY_JOURNEY_CTA,
+  NAV_GROUPS,
+} from "@/lib/navigation";
 import styles from "./Navbar.module.css";
 
 export default function Navbar() {
+  const pathname = usePathname();
+  const headerRef = useRef(null);
+  const triggerRefs = useRef({});
+  const [openDropdown, setOpenDropdown] = useState(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [openMobileGroup, setOpenMobileGroup] = useState("fertility-journey");
 
-  const closeMobile = () => setIsMobileMenuOpen(false);
+  const closeAll = () => {
+    setOpenDropdown(null);
+    setIsMobileMenuOpen(false);
+  };
+
+  // Close menus on outside pointer click or Escape key
+  useEffect(() => {
+    const handlePointerDown = (e) => {
+      if (headerRef.current && !headerRef.current.contains(e.target)) {
+        setOpenDropdown(null);
+        setIsMobileMenuOpen(false);
+      }
+    };
+
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") {
+        if (openDropdown) {
+          const trigger = triggerRefs.current[openDropdown];
+          setOpenDropdown(null);
+          trigger?.focus();
+        } else if (isMobileMenuOpen) {
+          setIsMobileMenuOpen(false);
+        }
+      }
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [openDropdown, isMobileMenuOpen]);
 
   return (
-    <header className={styles.header}>
+    <header ref={headerRef} className={styles.header}>
       <div className={styles.headerInner}>
-        <Link href="/" className={styles.logo} aria-label="SORA Fertility Home">
+        <Link href="/" className={styles.logo} aria-label="SORA Fertility Home" onClick={closeAll}>
           <Image
             src="/sora-logo.png"
             alt="SORA Fertility"
@@ -26,117 +70,150 @@ export default function Navbar() {
         </Link>
 
         <nav className={styles.nav} aria-label="Primary consumer navigation">
-          <div className={styles.dropdownContainer}>
-            <Link href="/fertility-assessment" className={styles.navLink}>
-              Fertility Journey <ChevronDown size={14} aria-hidden="true" />
-            </Link>
-            <div className={styles.dropdownMenu}>
-              <Link href="/fertility-assessment" className={styles.dropdownItem}>
-                Fertility Assessment
-              </Link>
-              <Link href="/sample-report" className={styles.dropdownItem}>
-                Sample Fertility Report
-              </Link>
-              <Link href="/#personal-journey" className={styles.dropdownItem}>
-                Personal Journey (Upcoming)
-              </Link>
-            </div>
-          </div>
+          {NAV_GROUPS.map((group) => {
+            const isOpen = openDropdown === group.id;
+            const isActive = isNavGroupActive(group, pathname);
 
-          <div className={styles.dropdownContainer}>
-            <Link href="/pcos-assessment" className={styles.navLink}>
-              PCOS <ChevronDown size={14} aria-hidden="true" />
-            </Link>
-            <div className={styles.dropdownMenu}>
-              <Link href="/pcos-assessment" className={styles.dropdownItem}>
-                PCOS Assessment
-              </Link>
-              <Link href="/pcos-assessment/sample" className={styles.dropdownItem}>
-                Sample PCOS Report
-              </Link>
-            </div>
-          </div>
+            return (
+              <div
+                key={group.id}
+                className={styles.dropdownContainer}
+                onMouseEnter={() => setOpenDropdown(group.id)}
+                onMouseLeave={() => setOpenDropdown((prev) => (prev === group.id ? null : prev))}
+              >
+                <button
+                  ref={(el) => {
+                    triggerRefs.current[group.id] = el;
+                  }}
+                  type="button"
+                  className={`${styles.navTrigger} ${isActive ? styles.navTriggerActive : ""}`}
+                  aria-expanded={isOpen}
+                  aria-haspopup="menu"
+                  aria-controls={`nav-menu-${group.id}`}
+                  onClick={() => setOpenDropdown((prev) => (prev === group.id ? null : group.id))}
+                >
+                  <span>{group.label}</span>
+                  <ChevronDown
+                    size={14}
+                    aria-hidden="true"
+                    className={`${styles.chevron} ${isOpen ? styles.chevronOpen : ""}`}
+                  />
+                </button>
 
-          <div className={styles.dropdownContainer}>
-            <Link href="/tools/egg-freezing-planner" className={styles.navLink}>
-              Fertility Planning <ChevronDown size={14} aria-hidden="true" />
-            </Link>
-            <div className={styles.dropdownMenu}>
-              <Link href="/tools/egg-freezing-planner" className={styles.dropdownItem}>
-                Egg Freezing Planner
-              </Link>
-              <Link href="/tools/period-calculator" className={styles.dropdownItem}>
-                Period Calculator
-              </Link>
-              <Link href="/tools/ovulation-calculator" className={styles.dropdownItem}>
-                Ovulation Calculator
-              </Link>
-              <Link href="/tools/due-date-calculator" className={styles.dropdownItem}>
-                Due Date Calculator
-              </Link>
-              <Link href="/tools/bmi-calculator" className={styles.dropdownItem}>
-                BMI Calculator
-              </Link>
-            </div>
-          </div>
-
-          <Link href="/tools" className={styles.navLink}>
-            Free Tools
-          </Link>
-
-          <Link href="/blog" className={styles.navLink}>
-            Learn
-          </Link>
-
-          <Link href="/products" className={styles.navLink}>
-            Digital Guides
-          </Link>
+                {isOpen && (
+                  <div
+                    id={`nav-menu-${group.id}`}
+                    role="menu"
+                    className={styles.dropdownMenu}
+                  >
+                    {group.items.map((item) => {
+                      const itemActive = isNavItemActive(item.href, pathname);
+                      return (
+                        <Link
+                          key={`${group.id}-${item.href}`}
+                          href={item.href}
+                          role="menuitem"
+                          className={`${styles.dropdownItem} ${itemActive ? styles.dropdownItemActive : ""}`}
+                          onClick={closeAll}
+                        >
+                          <div className={styles.dropdownItemRow}>
+                            <span>{item.label}</span>
+                            {item.badge && (
+                              <span className={styles.comingSoonBadge}>{item.badge}</span>
+                            )}
+                          </div>
+                          {item.description && (
+                            <span className={styles.dropdownItemDesc}>{item.description}</span>
+                          )}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </nav>
 
         <div className={styles.desktopCta}>
-          <Link href="/my-journey" className={styles.btnNavCta}>
-            My Journey
+          <Link
+            href={MY_JOURNEY_CTA.href}
+            className={`${styles.btnNavCta} ${
+              pathname?.startsWith("/my-journey") ? styles.btnNavCtaActive : ""
+            }`}
+            onClick={closeAll}
+          >
+            {MY_JOURNEY_CTA.label}
           </Link>
         </div>
 
         <button
           type="button"
           className={styles.mobileMenuBtn}
-          onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+          onClick={() => setIsMobileMenuOpen((prev) => !prev)}
           aria-expanded={isMobileMenuOpen}
           aria-label={isMobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
         >
           {isMobileMenuOpen ? (
-            <X size={24} color="#242124" />
+            <X size={22} color="#242124" />
           ) : (
-            <Menu size={24} color="#242124" />
+            <Menu size={22} color="#242124" />
           )}
         </button>
       </div>
 
       {isMobileMenuOpen && (
         <nav className={styles.mobileNav} aria-label="Mobile consumer navigation">
-          <Link href="/fertility-assessment" className={styles.mobileNavLink} onClick={closeMobile}>
-            Fertility Journey
-          </Link>
-          <Link href="/pcos-assessment" className={styles.mobileNavLink} onClick={closeMobile}>
-            PCOS
-          </Link>
-          <Link href="/tools/egg-freezing-planner" className={styles.mobileNavLink} onClick={closeMobile}>
-            Fertility Planning
-          </Link>
-          <Link href="/tools" className={styles.mobileNavLink} onClick={closeMobile}>
-            Free Tools
-          </Link>
-          <Link href="/blog" className={styles.mobileNavLink} onClick={closeMobile}>
-            Learn
-          </Link>
-          <Link href="/products" className={styles.mobileNavLink} onClick={closeMobile}>
-            Digital Guides
-          </Link>
+          {NAV_GROUPS.map((group) => {
+            const expanded = openMobileGroup === group.id;
+            const groupActive = isNavGroupActive(group, pathname);
+            return (
+              <div key={group.id} className={styles.mobileGroup}>
+                <button
+                  type="button"
+                  className={`${styles.mobileGroupTrigger} ${
+                    groupActive ? styles.mobileGroupTriggerActive : ""
+                  }`}
+                  aria-expanded={expanded}
+                  onClick={() => setOpenMobileGroup((prev) => (prev === group.id ? null : group.id))}
+                >
+                  <span>{group.label}</span>
+                  <ChevronDown
+                    size={16}
+                    aria-hidden="true"
+                    className={`${styles.chevron} ${expanded ? styles.chevronOpen : ""}`}
+                  />
+                </button>
+
+                {expanded && (
+                  <div className={styles.mobileSubList}>
+                    {group.items.map((item) => {
+                      const itemActive = isNavItemActive(item.href, pathname);
+                      return (
+                        <Link
+                          key={`mobile-${group.id}-${item.href}`}
+                          href={item.href}
+                          className={`${styles.mobileSubLink} ${
+                            itemActive ? styles.mobileSubLinkActive : ""
+                          }`}
+                          onClick={closeAll}
+                        >
+                          <span>{item.label}</span>
+                          {item.badge && (
+                            <span className={styles.comingSoonBadge}>{item.badge}</span>
+                          )}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+
           <div className={styles.mobileCtaWrapper}>
-            <Link href="/my-journey" className={styles.btnNavCtaMobile} onClick={closeMobile}>
-              My Journey
+            <Link href={MY_JOURNEY_CTA.href} className={styles.btnNavCtaMobile} onClick={closeAll}>
+              {MY_JOURNEY_CTA.label}
             </Link>
           </div>
         </nav>

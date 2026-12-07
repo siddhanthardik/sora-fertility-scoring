@@ -3,7 +3,7 @@
   max-width: 1280px;
   margin: 0 auto;
   font-family: 'Inter', system-ui, sans-serif;
-  color: #0f172a;
+  color: #242124;
 }
 
 .header {
@@ -11,14 +11,15 @@
 }
 
 .header h1 {
-  font-size: 1.75rem;
-  font-weight: 700;
-  color: #0f172a;
+  font-family: var(--font-display);
+  font-size: 2rem;
+  font-weight: 500;
+  color: #242124;
   margin: 0;
 }
 
 .header p {
-  color: #64748b;
+  color: #5c5658;
   margin: 0.25rem 0 0 0;
 }
 
@@ -34,7 +35,7 @@
   background: #ffffff;
   border-radius: 16px;
   padding: 1.5rem;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e6ddd3;
   box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
   transition: transform 0.2s ease, box-shadow 0.2s ease;
   position: relative;
@@ -57,8 +58,8 @@
 }
 
 .iconBlue {
-  background: #eff6ff;
-  color: #2563eb;
+  background: #f8ecee;
+  color: #b85d6f;
 }
 
 .iconAmber {
@@ -72,7 +73,7 @@
 }
 
 .kpiLabel {
-  color: #64748b;
+  color: #5c5658;
   font-size: 0.875rem;
   font-weight: 600;
   margin: 0 0 0.5rem 0;
@@ -81,7 +82,7 @@
 .kpiValue {
   font-size: 2rem;
   font-weight: 800;
-  color: #0f172a;
+  color: #242124;
   margin: 0;
 }
 
@@ -89,15 +90,15 @@
 .tableContainer {
   background: #ffffff;
   border-radius: 16px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e6ddd3;
   box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
   overflow: hidden;
 }
 
 .tableHeader {
   padding: 1rem 1.5rem;
-  border-bottom: 1px solid #e2e8f0;
-  background: #f8fafc;
+  border-bottom: 1px solid #e6ddd3;
+  background: #faf7f2;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -114,24 +115,24 @@
   left: 0.75rem;
   top: 50%;
   transform: translateY(-50%);
-  color: #94a3b8;
+  color: #7d7678;
 }
 
 .searchInput {
   width: 100%;
   padding: 0.6rem 1rem 0.6rem 2.5rem;
-  border: 1px solid #cbd5e1;
+  border: 1px solid #cfc3b6;
   border-radius: 8px;
   font-size: 0.875rem;
-  color: #0f172a;
+  color: #242124;
   transition: all 0.2s ease;
   box-sizing: border-box;
 }
 
 .searchInput:focus {
   outline: none;
-  border-color: #3b82f6;
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+  border-color: #b85d6f;
+  box-shadow: 0 0 0 3px rgba(184, 93, 111, 0.1);
 }
 
 .tableWrapper {
@@ -145,21 +146,21 @@
 }
 
 .table th {
-  background: #f8fafc;
+  background: #faf7f2;
   padding: 1rem 1.5rem;
   font-size: 0.75rem;
   font-weight: 600;
-  color: #475569;
+  color: #5c5658;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid #e6ddd3;
 }
 
 .table td {
   padding: 1rem 1.5rem;
   font-size: 0.875rem;
-  color: #334155;
-  border-bottom: 1px solid #e2e8f0;
+  color: #242124;
+  border-bottom: 1px solid #e6ddd3;
   vertical-align: middle;
 }
 
@@ -168,17 +169,17 @@
 }
 
 .table tr:hover td {
-  background: #f1f5f9;
+  background: #faf7f2;
 }
 
 /* Patient Info */
 .patientName {
   font-weight: 600;
-  color: #0f172a;
+  color: #242124;
 }
 
 .patientContact {
-  color: #64748b;
+  color: #5c5658;
   font-size: 0.75rem;
   margin-top: 0.25rem;
 }
@@ -212,11 +213,11 @@
 /* Select Status */
 .statusSelect {
   padding: 0.5rem 2rem 0.5rem 0.75rem;
-  border: 1px solid #cbd5e1;
+  border: 1px solid #cfc3b6;
   border-radius: 6px;
   background-color: #ffffff;
   font-size: 0.875rem;
-  color: #0f172a;
+  color: #242124;
   cursor: pointer;
   appearance: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%2364748b'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E");
@@ -228,8 +229,8 @@
 
 .statusSelect:focus {
   outline: none;
-  border-color: #3b82f6;
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+  border-color: #b85d6f;
+  box-shadow: 0 0 0 3px rgba(184, 93, 111, 0.1);
 }
 
 /* Action Button */
@@ -238,8 +239,8 @@
   align-items: center;
   justify-content: center;
   padding: 0.5rem 1rem;
-  background: #eff6ff;
-  color: #1d4ed8;
+  background: #f8ecee;
+  color: #a24b5d;
   border-radius: 8px;
   font-weight: 600;
   font-size: 0.875rem;
@@ -249,7 +250,7 @@
 }
 
 .actionBtn:hover {
-  background: #dbeafe;
+  background: #f8ecee;
   border-color: #bfdbfe;
   transform: translateY(-1px);
 }
@@ -259,7 +260,7 @@
 }
 
 .noPdf {
-  color: #94a3b8;
+  color: #7d7678;
   font-size: 0.75rem;
   font-style: italic;
 }
@@ -267,7 +268,7 @@
 .emptyState {
   text-align: center;
   padding: 3rem 1.5rem;
-  color: #64748b;
+  color: #5c5658;
 }
 
 @media (max-width: 768px) {
@@ -291,18 +292,18 @@
   align-items: center;
   justify-content: space-between;
   padding: 1rem 1.5rem;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid #e6ddd3;
   background: #ffffff;
 }
 
 .paginationInfo {
   font-size: 0.875rem;
-  color: #64748b;
+  color: #5c5658;
 }
 
 .paginationInfo span {
   font-weight: 600;
-  color: #0f172a;
+  color: #242124;
 }
 
 .paginationControls {
@@ -315,9 +316,9 @@
   align-items: center;
   justify-content: center;
   padding: 0.375rem 0.75rem;
-  border: 1px solid #cbd5e1;
+  border: 1px solid #cfc3b6;
   background: #ffffff;
-  color: #334155;
+  color: #242124;
   font-size: 0.875rem;
   font-weight: 500;
   border-radius: 6px;
@@ -326,8 +327,8 @@
 }
 
 .pageBtn:hover:not(:disabled) {
-  background: #f1f5f9;
-  border-color: #94a3b8;
+  background: #faf7f2;
+  border-color: #7d7678;
 }
 
 .pageBtn:disabled {
@@ -336,7 +337,7 @@
 }
 
 .pageBtnActive {
-  background: #eff6ff;
-  color: #2563eb;
+  background: #f8ecee;
+  color: #b85d6f;
   border-color: #bfdbfe;
 }

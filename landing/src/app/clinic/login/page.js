@@ -97,7 +97,7 @@ export default function ClinicLoginPage() {
                 id="password"
                 name="password"
                 className={styles.input}
-                placeholder="••••••••"
+                placeholder="Enter your password"
                 value={formData.password}
                 onChange={handleChange}
                 required
@@ -123,7 +123,7 @@ export default function ClinicLoginPage() {
         </form>
 
         <div className={styles.loginLink}>
-          Don't have an account? <Link href="/clinic/register">Sign up here</Link>
+          Don&rsquo;t have an account? <Link href="/clinic/register">Sign up here</Link>
         </div>
       </div>
     </div>

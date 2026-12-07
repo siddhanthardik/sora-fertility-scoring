@@ -14,7 +14,6 @@ import {
   HeartPulse,
   NotebookPen,
   Scale,
-  ShieldCheck,
   Snowflake,
   Sparkles,
   Stethoscope,
@@ -25,44 +24,44 @@ import styles from "./page.module.css";
 
 const OFFERINGS = [
   {
-    title: "Fertility Journey",
+    step: "01 · Fertility Journey & Assessment",
+    title: "Map your reproductive timeline with clarity",
     description:
-      "Trying-to-conceive guidance, structured fertility risk awareness, and upcoming personal cycle tracking.",
+      "Our structured Fertility Assessment synthesizes your cycle history, age, and personal goals into a clear, readable overview—helping you prepare for conversations with your clinician.",
     href: "/fertility-assessment",
-    cta: "Start Fertility Assessment",
+    cta: "Take the Fertility Assessment",
     image: "/hero-fertility.jpg",
     imageAlt: "Woman reflecting calmly during her fertility journey",
-    tag: "Assess & Prepare",
   },
   {
-    title: "PCOS & Hormonal Health",
+    step: "02 · PCOS & Hormonal Health",
+    title: "Decode irregular cycles and hormonal patterns",
     description:
-      "PCOS symptom awareness assessment, cycle pattern education, and resources to help you prepare for clinical conversations.",
+      "Polycystic Ovary Syndrome affects millions, yet often goes misunderstood. Explore symptom screening, insulin-sensitivity insights, and practical lifestyle frameworks tailored to hormonal balance.",
     href: "/pcos-assessment",
     cta: "Explore PCOS Assessment",
     image: "/hero-pcos.png",
     imageAlt: "Calm lifestyle portrait representing PCOS and hormonal health",
-    tag: "Hormonal Clarity",
   },
   {
-    title: "Fertility Planning",
+    step: "03 · Free Planning Calculators",
+    title: "Immediate answers without sign-up walls",
     description:
-      "Free calculators for period dates, ovulation windows, pregnancy due dates, BMI context, and egg-freezing planning.",
+      "From estimating your fertile window to planning egg freezing timelines, our seven clinical calculators give you instant, transparent results you can save or print anytime.",
     href: "/tools",
-    cta: "Open Planning Tools",
+    cta: "Browse all 7 tools",
     image: "/hero_mother_baby.png",
     imageAlt: "Warm family planning portrait",
-    tag: "Calculators & Planners",
   },
   {
-    title: "Learning & Membership",
+    step: "04 · Learning Hub",
+    title: "Evidence-based reading, free of jargon",
     description:
-      "Evidence-aligned reproductive-health articles today, with structured digital guides and member programmes on the way.",
+      "Read clear guides on AMH levels, luteal phase health, and reproductive nutrition—written to inform rather than overwhelm.",
     href: "/blog",
-    cta: "Visit Learning Hub",
+    cta: "Visit the Learning Hub",
     image: "/doctors.jpg",
     imageAlt: "Reproductive health specialists collaborating",
-    tag: "Education",
   },
 ];
 
@@ -73,7 +72,7 @@ const FREE_TOOLS = [
       "Structured awareness check covering cycle history, medical background, and lifestyle factors.",
     href: "/fertility-assessment",
     icon: HeartPulse,
-    badge: "Free • No Signup",
+    badge: "4 min",
   },
   {
     title: "PCOS Assessment",
@@ -81,7 +80,7 @@ const FREE_TOOLS = [
       "Review menstrual, hormonal, and metabolic patterns to support informed doctor visits.",
     href: "/pcos-assessment",
     icon: Activity,
-    badge: "Free • No Signup",
+    badge: "Screening",
   },
   {
     title: "Period Calculator",
@@ -89,7 +88,7 @@ const FREE_TOOLS = [
       "Estimate upcoming cycle start dates and view projected cycle windows.",
     href: "/tools/period-calculator",
     icon: CalendarDays,
-    badge: "Free Calculator",
+    badge: "Instant",
   },
   {
     title: "Ovulation Calculator",
@@ -97,7 +96,7 @@ const FREE_TOOLS = [
       "Estimate your fertile window and likely ovulation days based on cycle length.",
     href: "/tools/ovulation-calculator",
     icon: CalendarHeart,
-    badge: "Free Calculator",
+    badge: "Fertile Window",
   },
   {
     title: "Due Date Calculator",
@@ -105,7 +104,7 @@ const FREE_TOOLS = [
       "Estimate pregnancy milestones for natural conception, IUI, or IVF transfer dates.",
     href: "/tools/due-date-calculator",
     icon: Baby,
-    badge: "Natural, IUI & IVF",
+    badge: "Pregnancy",
   },
   {
     title: "Egg Freezing Planner",
@@ -113,7 +112,7 @@ const FREE_TOOLS = [
       "Explore age-related fertility preservation considerations with an optional PDF summary.",
     href: "/tools/egg-freezing-planner",
     icon: Snowflake,
-    badge: "Free • PDF Option",
+    badge: "Preservation",
   },
   {
     title: "BMI Calculator",
@@ -121,36 +120,15 @@ const FREE_TOOLS = [
       "Calculate Body Mass Index with balanced context on its role and limitations in fertility.",
     href: "/tools/bmi-calculator",
     icon: Scale,
-    badge: "Free Calculator",
+    badge: "Baseline",
   },
 ];
 
-const JOURNAL_FEATURES = [
-  {
-    icon: CalendarDays,
-    title: "Cycle tracking",
-    description: "Record period start and end dates alongside personal cycle notes.",
-  },
-  {
-    icon: NotebookPen,
-    title: "Daily health journal",
-    description: "Log daily symptoms, mood, energy, and observations privately in-app.",
-  },
-  {
-    icon: Sparkles,
-    title: "Personal timeline",
-    description: "See cycle records, milestones, and notes organised chronologically.",
-  },
-  {
-    icon: FolderLock,
-    title: "Medical report vault",
-    description: "Keep lab reports and scan summaries stored securely in one private space.",
-  },
-  {
-    icon: Stethoscope,
-    title: "Appointment records",
-    description: "Track consultation dates, provider details, and questions for your clinician.",
-  },
+const WORKSPACE_MODULES = [
+  { icon: CalendarDays, title: "Cycle Records", href: "/my-journey/cycle" },
+  { icon: NotebookPen, title: "Daily Journal", href: "/my-journey/journal" },
+  { icon: FileText, title: "Medications", href: "/my-journey/medications" },
+  { icon: FolderLock, title: "Document Vault", href: "/my-journey/reports" },
 ];
 
 export default function ClientHome({ featuredPosts = [] }) {
@@ -163,24 +141,21 @@ export default function ClientHome({ featuredPosts = [] }) {
         <section className={styles.heroSection}>
           <div className={styles.heroInner}>
             <div className={styles.heroContent}>
-              <span className={styles.pillBadge}>Reproductive-Health Companion</span>
+              <span className={styles.pillBadge}>Reproductive Health Companion</span>
               <h1 className={styles.heroTitle}>
-                Your Fertility Journey, With More Clarity.
+                Understand your fertility with calm, clinical clarity
               </h1>
               <p className={styles.heroDesc}>
-                Understand your reproductive health, explore fertility planning tools, and keep your personal journey organised in one place.
+                Navigate cycle tracking, hormonal health, and family planning with evidence-based calculators and a private, judgment-free workspace designed for your pace.
               </p>
               <div className={styles.heroActions}>
-                <Link href="/tools" className={styles.btnPrimary}>
-                  Explore Free Tools <ArrowRight size={18} aria-hidden="true" />
+                <Link href="/fertility-assessment" className={styles.btnPrimary}>
+                  Start Fertility Assessment
                 </Link>
-                <Link href="/fertility-assessment" className={styles.btnSecondary}>
-                  Start Your Fertility Journey
+                <Link href="/tools" className={styles.heroTextLink}>
+                  Explore Free Tools <ArrowRight size={16} aria-hidden="true" />
                 </Link>
               </div>
-              <p className={styles.heroNote}>
-                Free calculators and awareness assessments are available immediately—no account required.
-              </p>
             </div>
 
             <div className={styles.heroVisual}>
@@ -198,125 +173,136 @@ export default function ClientHome({ featuredPosts = [] }) {
           </div>
         </section>
 
-        {/* SECTION 2: FOUR OFFERINGS */}
+        {/* SECTION 2: FOUR OFFERINGS (ALTERNATING EDITORIAL ROWS) */}
         <section id="offerings" className={styles.offeringsSection}>
           <div className={styles.sectionInner}>
             <div className={styles.sectionHeader}>
               <span className={styles.sectionEyebrow}>What SORA Offers</span>
-              <h2 className={styles.sectionTitle}>Support tailored to where you are</h2>
-              <p className={styles.sectionSubtitle}>
-                Whether you are trying to conceive, navigating PCOS, planning ahead, or learning more about your cycle.
-              </p>
+              <h2 className={styles.sectionTitle}>Thoughtful guidance across every stage of reproductive care</h2>
             </div>
 
-            <div className={styles.offeringsGrid}>
-              {OFFERINGS.map((item) => (
-                <Link key={item.title} href={item.href} className={styles.offeringCard}>
-                  <div className={styles.offeringImageWrap}>
+            <div className={styles.offeringsRows}>
+              {OFFERINGS.map((item, idx) => (
+                <div
+                  key={item.title}
+                  className={`${styles.offeringRow} ${idx % 2 === 1 ? styles.offeringRowReverse : ""}`}
+                >
+                  <div className={styles.offeringMedia}>
                     <Image
                       src={item.image}
                       alt={item.imageAlt}
-                      width={480}
-                      height={300}
-                      className={styles.offeringImage}
+                      width={560}
+                      height={360}
+                      className={styles.offeringRowImage}
                     />
                   </div>
-                  <div className={styles.offeringBody}>
-                    <span className={styles.offeringTag}>{item.tag}</span>
-                    <h3 className={styles.offeringTitle}>{item.title}</h3>
-                    <p className={styles.offeringDesc}>{item.description}</p>
-                    <span className={styles.offeringLink}>
+                  <div className={styles.offeringRowBody}>
+                    <span className={styles.offeringMobileNum}>0{idx + 1}</span>
+                    <span className={styles.offeringStepPill}>{item.step}</span>
+                    <h3 className={styles.offeringRowTitle}>{item.title}</h3>
+                    <p className={styles.offeringRowDesc}>{item.description}</p>
+                    <Link href={item.href} className={styles.offeringLink}>
                       {item.cta} <ArrowRight size={15} aria-hidden="true" />
-                    </span>
+                    </Link>
                   </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* SECTION 3: FREE TOOLS DIRECTORY (2-COLUMN EDITORIAL LIST) */}
+        <section className={styles.toolsSection}>
+          <div className={styles.sectionInner}>
+            <div className={styles.toolsHeaderRow}>
+              <div>
+                <span className={styles.sectionEyebrow}>Free Tools Directory</span>
+                <h2 className={styles.sectionTitle}>Seven clinical calculators &amp; assessments</h2>
+              </div>
+              <p className={styles.toolsHeaderNote}>
+                No account required. Every tool runs privately in your browser with clear clinical context.
+              </p>
+            </div>
+
+            <div className={styles.toolsDirectoryList}>
+              {FREE_TOOLS.map((tool) => (
+                <Link key={tool.title} href={tool.href} className={styles.toolDirectoryRow}>
+                  <div className={styles.toolDirectoryText}>
+                    <div className={styles.toolDirectoryTitleRow}>
+                      <h3 className={styles.toolTitle}>{tool.title}</h3>
+                      <span className={styles.toolTagInline}>{tool.badge}</span>
+                    </div>
+                    <p className={styles.toolDirectoryDesc}>{tool.description}</p>
+                  </div>
+                  <ArrowRight size={18} className={styles.toolDirectoryArrow} aria-hidden="true" />
                 </Link>
               ))}
             </div>
           </div>
         </section>
 
-        {/* SECTION 3: FREE FERTILITY TOOLS */}
-        <section className={styles.toolsSection}>
-          <div className={styles.sectionInner}>
-            <div className={styles.sectionHeader}>
-              <span className={styles.sectionEyebrow}>Free Tools</span>
-              <h2 className={styles.sectionTitle}>Evidence-aligned calculators &amp; assessments</h2>
-              <p className={styles.sectionSubtitle}>
-                Private, straightforward tools you can use right away to explore your cycle, timeline, and health context.
-              </p>
-            </div>
-
-            <div className={styles.toolsGrid}>
-              {FREE_TOOLS.map((tool) => {
-                const Icon = tool.icon;
-                return (
-                  <Link key={tool.title} href={tool.href} className={styles.toolCard}>
-                    <div className={styles.toolCardTop}>
-                      <div className={styles.toolIcon}>
-                        <Icon size={22} aria-hidden="true" />
-                      </div>
-                      <span className={styles.toolBadge}>{tool.badge}</span>
-                    </div>
-                    <h3 className={styles.toolTitle}>{tool.title}</h3>
-                    <p className={styles.toolDesc}>{tool.description}</p>
-                    <span className={styles.toolLink}>
-                      Open tool <ArrowRight size={15} aria-hidden="true" />
-                    </span>
-                  </Link>
-                );
-              })}
-            </div>
-
-            <div className={styles.centerAction}>
-              <Link href="/tools" className={styles.btnSecondary}>
-                Browse Full Tools Directory
-              </Link>
-            </div>
-          </div>
-        </section>
-
-        {/* SECTION 4: YOUR PERSONAL FERTILITY JOURNEY */}
+        {/* SECTION 4: PRIVATE WORKSPACE */}
         <section id="personal-journey" className={styles.journalSection}>
           <div className={styles.journalInner}>
             <div className={styles.journalContent}>
-              <span className={styles.sageBadge}>In-App Experience — Coming Soon</span>
-              <h2 className={styles.sectionTitle}>Your Personal Fertility Journey</h2>
+              <span className={styles.sectionEyebrow}>Private Workspace</span>
+              <h2 className={styles.sectionTitle}>Your private fertility record, kept quietly in one place</h2>
               <p className={styles.journalLead}>
-                We are building a private, in-app personal workspace so you can keep your reproductive-health records in one calm place—no paper logbooks required.
-              </p>
-              <p className={styles.journalNotice}>
-                Note: The personal journal and account workspace below are forthcoming features currently in development and are not yet active.
+                Create a free, private account to organize your cycle history, daily reflections, medications, and lab documents—ready whenever you need to share with a specialist.
               </p>
 
-              <div className={styles.journalFeatureList}>
-                {JOURNAL_FEATURES.map((feat) => {
-                  const Icon = feat.icon;
+              <div className={styles.workspaceModuleGrid}>
+                {WORKSPACE_MODULES.map((mod, idx) => {
+                  const Icon = mod.icon;
                   return (
-                    <div key={feat.title} className={styles.journalFeatureItem}>
-                      <div className={styles.journalFeatureIcon}>
-                        <Icon size={18} aria-hidden="true" />
-                      </div>
-                      <div>
-                        <h3 className={styles.journalFeatureTitle}>{feat.title}</h3>
-                        <p className={styles.journalFeatureDesc}>{feat.description}</p>
-                      </div>
-                    </div>
+                    <Link
+                      key={mod.title}
+                      href={mod.href}
+                      className={`${styles.workspaceModuleTile} ${idx === 0 ? styles.workspaceModuleTileActive : ""}`}
+                    >
+                      <Icon size={17} aria-hidden="true" className={styles.workspaceModuleIcon} />
+                      <span>{mod.title}</span>
+                    </Link>
                   );
                 })}
               </div>
+
+              <Link href="/my-account/register" className={styles.btnPrimary}>
+                Create Free Account
+              </Link>
             </div>
 
             <div className={styles.journalVisual}>
-              <div className={styles.journalPreviewCard}>
-                <Image
-                  src="/patient-portal-mobile.png"
-                  alt="Preview of the forthcoming SORA personal fertility journey interface"
-                  width={460}
-                  height={520}
-                  className={styles.journalImage}
-                />
-                <div className={styles.journalCaption}>
-                  Upcoming personal journey preview — private by design.
+              <div className={styles.workspacePreviewCard}>
+                <div className={styles.workspacePreviewTop}>
+                  <div>
+                    <span className={styles.workspacePreviewEyebrow}>My Journey · Illustrative Preview</span>
+                    <h3 className={styles.workspacePreviewTitle}>Cycle Records</h3>
+                  </div>
+                  <span className={styles.workspacePreviewBadge}>Private · Encrypted</span>
+                </div>
+
+                <div className={styles.workspaceCycleBanner}>
+                  <div>
+                    <div className={styles.workspaceCycleDay}>Current Cycle · Day 14</div>
+                    <div className={styles.workspaceCycleSub}>Estimated fertile window · 29-day average</div>
+                  </div>
+                  <span className={styles.workspacePhaseTag}>Ovulation</span>
+                </div>
+
+                <div className={styles.workspaceStatsGrid}>
+                  <div className={styles.workspaceStatBox}>
+                    <span className={styles.workspaceStatLabel}>Cycle Length</span>
+                    <strong className={styles.workspaceStatVal}>29 days</strong>
+                  </div>
+                  <div className={styles.workspaceStatBox}>
+                    <span className={styles.workspaceStatLabel}>Luteal Phase</span>
+                    <strong className={styles.workspaceStatVal}>14 days</strong>
+                  </div>
+                  <div className={styles.workspaceStatBox}>
+                    <span className={styles.workspaceStatLabel}>Logged Cycles</span>
+                    <strong className={styles.workspaceStatVal}>6 months</strong>
+                  </div>
                 </div>
               </div>
             </div>
@@ -328,14 +314,11 @@ export default function ClientHome({ featuredPosts = [] }) {
           <div className={styles.sectionInner}>
             <div className={styles.learnHeader}>
               <div>
-                <span className={styles.sectionEyebrow}>Learn &amp; Explore</span>
-                <h2 className={styles.sectionTitle}>Clear reproductive-health reading</h2>
-                <p className={styles.sectionSubtitle}>
-                  Practical, jargon-free articles on trying to conceive, PCOS, and fertility planning.
-                </p>
+                <span className={styles.sectionEyebrow}>Featured Articles</span>
+                <h2 className={styles.sectionTitle}>From the Learning Hub</h2>
               </div>
-              <Link href="/blog" className={styles.btnSecondary}>
-                View All Articles
+              <Link href="/blog" className={styles.heroTextLink}>
+                View all articles <ArrowRight size={15} aria-hidden="true" />
               </Link>
             </div>
 
@@ -382,81 +365,6 @@ export default function ClientHome({ featuredPosts = [] }) {
                 </Link>
               </div>
             )}
-          </div>
-        </section>
-
-        {/* SECTION 6: MEMBERSHIP */}
-        <section id="membership" className={styles.membershipSection}>
-          <div className={styles.sectionInner}>
-            <div className={styles.sectionHeader}>
-              <span className={styles.sectionEyebrow}>Access &amp; Membership</span>
-              <h2 className={styles.sectionTitle}>Free tools today, thoughtful membership ahead</h2>
-              <p className={styles.sectionSubtitle}>
-                Core calculators and educational resources remain freely accessible. Optional digital guides and expanded membership features are planned for a future release.
-              </p>
-            </div>
-
-            <div className={styles.membershipGrid}>
-              <div className={styles.membershipCard}>
-                <span className={styles.membershipTier}>Available Now &amp; Core Free</span>
-                <h3 className={styles.membershipTitle}>Free Public Access</h3>
-                <p className={styles.membershipDesc}>
-                  Explore our reproductive-health calculators, assessments, and articles without paying or creating an account.
-                </p>
-                <ul className={styles.membershipList}>
-                  <li>Public fertility and PCOS risk awareness assessments</li>
-                  <li>Period, ovulation, due-date, BMI, and egg-freezing tools</li>
-                  <li>Educational articles in the SORA Learning Hub</li>
-                  <li>Upcoming basic personal cycle and journal workspace</li>
-                </ul>
-                <Link href="/tools" className={styles.btnSecondary}>
-                  Use Free Tools Now
-                </Link>
-              </div>
-
-              <div className={`${styles.membershipCard} ${styles.membershipCardMuted}`}>
-                <span className={styles.sageBadge}>Planned Future Offering</span>
-                <h3 className={styles.membershipTitle}>Digital Guides &amp; Membership</h3>
-                <p className={styles.membershipDesc}>
-                  For those who want deeper structure, we are designing optional one-time digital guides and a recurring membership. Pricing and exact plan limits will be published when launched.
-                </p>
-                <ul className={styles.membershipList}>
-                  <li>Structured educational programmes and digital guides</li>
-                  <li>Expanded personal document and report organization</li>
-                  <li>Configurable reminders for user-entered events</li>
-                  <li>Member-only learning sessions and appointment prep summaries</li>
-                </ul>
-                <Link href="/contact" className={styles.btnSecondary}>
-                  Ask a Question
-                </Link>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* SECTION 7: TRUST AND MEDICAL DISCLAIMER */}
-        <section className={styles.trustSection}>
-          <div className={styles.trustInner}>
-            <div className={styles.trustIcon}>
-              <ShieldCheck size={28} aria-hidden="true" />
-            </div>
-            <div className={styles.trustContent}>
-              <h2 className={styles.trustTitle}>Clear boundaries &amp; medical disclaimer</h2>
-              <p className={styles.trustText}>
-                SORA is an educational and personal organization companion. Our assessments and calculators provide informational context based on your inputs—they do not diagnose infertility, treat PCOS, guarantee conception, or replace care from a qualified reproductive-health clinician.
-              </p>
-              <div className={styles.trustLinks}>
-                <Link href="/about" className={styles.trustLink}>
-                  About SORA&apos;s Mission
-                </Link>
-                <Link href="/privacy-policy" className={styles.trustLink}>
-                  Privacy Policy
-                </Link>
-                <Link href="/sample-report" className={styles.trustLink}>
-                  View Illustrative Sample Report
-                </Link>
-              </div>
-            </div>
           </div>
         </section>
       </main>

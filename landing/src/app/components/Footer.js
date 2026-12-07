@@ -35,10 +35,12 @@ export default function Footer() {
             </div>
 
             <div className={styles.linkGroup}>
-              <div className={styles.linkGroupTitle}>Company</div>
+              <div className={styles.linkGroupTitle}>Company &amp; Account</div>
+              <Link href="/my-journey" className={styles.linkItem}>My Journey</Link>
+              <Link href="/membership" className={styles.linkItem}>Membership</Link>
+              <Link href="/products" className={styles.linkItem}>Digital Guides</Link>
               <Link href="/about" className={styles.linkItem}>About Us</Link>
               <Link href="/contact" className={styles.linkItem}>Contact Support</Link>
-              <Link href="/#membership" className={styles.linkItem}>Learning &amp; Membership</Link>
               <Link href="/sample-report" className={styles.linkItem}>Sample Fertility Report</Link>
             </div>
 

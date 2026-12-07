@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { authorizeSuperadminRequest } from "../../../lib/superadminAuth";
 
 export async function GET(request) {
+  const auth = await authorizeSuperadminRequest(request);
+  if (!auth.ok) return auth.response;
+
   try {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;

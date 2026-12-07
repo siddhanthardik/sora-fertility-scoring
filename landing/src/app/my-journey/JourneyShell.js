@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   CalendarDays,
   Clock,
+  Crown,
   FolderLock,
   LayoutDashboard,
   LogOut,
@@ -14,6 +15,7 @@ import {
   NotebookPen,
   Pill,
   Settings,
+  ShoppingBag,
   Stethoscope,
   X,
 } from "lucide-react";
@@ -27,6 +29,8 @@ const NAV_ITEMS = [
   { href: "/my-journey/reports", label: "Document Vault", icon: FolderLock },
   { href: "/my-journey/appointments", label: "Appointments", icon: Stethoscope },
   { href: "/my-journey/timeline", label: "Timeline", icon: Clock },
+  { href: "/my-journey/library", label: "My Library", icon: ShoppingBag },
+  { href: "/my-journey/membership", label: "Membership", icon: Crown },
   { href: "/my-journey/settings", label: "Settings", icon: Settings },
 ];
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Trash2 } from "lucide-react";
 import styles from "../journey.module.css";
 
 function getMonthDays(year, month) {
@@ -107,23 +107,77 @@ export default function CycleRecordsPage() {
         </p>
       </header>
 
-      <section className={styles.card}>
-        <h2 className={styles.cardTitle}>Log a Cycle</h2>
-        {error && <div className={styles.errorBanner} role="alert">{error}</div>}
-        <form onSubmit={handleCreate}>
-          <div className={styles.formRow}>
-            <div>
+      <div className={styles.twoColSplit}>
+        <section className={styles.card}>
+          <div className={styles.cardTitle}>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+              <span>
+                {new Date(calYear, calMonth, 1).toLocaleString("en-US", { month: "long", year: "numeric" })}
+              </span>
+              <div style={{ display: "flex", gap: "4px" }}>
+                <button
+                  type="button"
+                  className={styles.btnSecondary}
+                  style={{ padding: "5px 8px" }}
+                  aria-label="Previous month"
+                  onClick={() => {
+                    if (calMonth === 0) { setCalMonth(11); setCalYear((y) => y - 1); }
+                    else setCalMonth((m) => m - 1);
+                  }}
+                >
+                  <ChevronLeft size={15} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className={styles.btnSecondary}
+                  style={{ padding: "5px 8px" }}
+                  aria-label="Next month"
+                  onClick={() => {
+                    if (calMonth === 11) { setCalMonth(0); setCalYear((y) => y + 1); }
+                    else setCalMonth((m) => m + 1);
+                  }}
+                >
+                  <ChevronRight size={15} aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+            <span style={{ fontSize: "0.75rem", fontWeight: 500, color: "#b85d6f", display: "inline-flex", alignItems: "center", gap: "6px" }}>
+              <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#b85d6f" }} aria-hidden="true" />
+              Logged Period
+            </span>
+          </div>
+          <div className={styles.calendarGrid} style={{ marginBottom: "6px" }}>
+            {["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"].map((d) => (
+              <div key={d} style={{ textAlign: "center", fontSize: "0.68rem", fontWeight: 700, color: "#7d7678", letterSpacing: "0.05em" }}>
+                {d}
+              </div>
+            ))}
+          </div>
+          <div className={styles.calendarGrid}>
+            {days.map((d) => (
+              <div
+                key={d.iso}
+                className={`${styles.calendarCell} ${isPeriodDay(d.iso) ? styles.calendarCellPeriod : ""}`}
+              >
+                {d.day}
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className={styles.card}>
+          <h2 className={styles.cardTitle}>Log Cycle</h2>
+          {error && <div className={styles.errorBanner} role="alert">{error}</div>}
+          <form onSubmit={handleCreate}>
+            <div style={{ marginBottom: "14px" }}>
               <label htmlFor="periodStart" className={styles.label}>Period Start Date *</label>
               <input id="periodStart" type="date" required value={periodStart} onChange={(e) => setPeriodStart(e.target.value)} className={styles.input} />
             </div>
-            <div>
+            <div style={{ marginBottom: "14px" }}>
               <label htmlFor="periodEnd" className={styles.label}>Period End Date</label>
               <input id="periodEnd" type="date" value={periodEnd} onChange={(e) => setPeriodEnd(e.target.value)} className={styles.input} />
             </div>
-          </div>
-
-          <div className={styles.formRow}>
-            <div>
+            <div style={{ marginBottom: "14px" }}>
               <label htmlFor="flowIntensity" className={styles.label}>Flow Intensity</label>
               <select id="flowIntensity" value={flowIntensity} onChange={(e) => setFlowIntensity(e.target.value)} className={styles.select}>
                 <option value="">Select (optional)</option>
@@ -133,60 +187,25 @@ export default function CycleRecordsPage() {
                 <option value="heavy">Heavy</option>
               </select>
             </div>
-            <div>
+            <div style={{ marginBottom: "16px" }}>
               <label htmlFor="cycleNotes" className={styles.label}>Notes</label>
               <input id="cycleNotes" type="text" value={notes} onChange={(e) => setNotes(e.target.value)} className={styles.input} placeholder="Optional cycle notes" />
             </div>
-          </div>
 
-          <button type="submit" disabled={saving} className={styles.btnPrimary}>
-            {saving ? "Saving..." : "Save Cycle Record"}
-          </button>
-        </form>
-      </section>
+            <button type="submit" disabled={saving} className={styles.btnPrimary} style={{ width: "100%", justifyContent: "center" }}>
+              {saving ? "Saving..." : "Save Cycle Record"}
+            </button>
+          </form>
+        </section>
+      </div>
 
       <section className={styles.card}>
-        <div className={styles.cardTitle}>
-          <span>
-            Calendar View — {new Date(calYear, calMonth, 1).toLocaleString("en-US", { month: "long", year: "numeric" })}
+        <h2 className={styles.cardTitle}>
+          <span>Cycle History</span>
+          <span style={{ fontSize: "0.8rem", fontWeight: 500, color: "#7d7678" }}>
+            {records.length} logged {records.length === 1 ? "cycle" : "cycles"}
           </span>
-          <div style={{ display: "flex", gap: "8px" }}>
-            <button
-              type="button"
-              className={styles.btnSecondary}
-              onClick={() => {
-                if (calMonth === 0) { setCalMonth(11); setCalYear((y) => y - 1); }
-                else setCalMonth((m) => m - 1);
-              }}
-            >
-              Prev
-            </button>
-            <button
-              type="button"
-              className={styles.btnSecondary}
-              onClick={() => {
-                if (calMonth === 11) { setCalMonth(0); setCalYear((y) => y + 1); }
-                else setCalMonth((m) => m + 1);
-              }}
-            >
-              Next
-            </button>
-          </div>
-        </div>
-        <div className={styles.calendarGrid}>
-          {days.map((d) => (
-            <div
-              key={d.iso}
-              className={`${styles.calendarCell} ${isPeriodDay(d.iso) ? styles.calendarCellPeriod : ""}`}
-            >
-              {d.day}
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className={styles.card}>
-        <h2 className={styles.cardTitle}>Cycle History</h2>
+        </h2>
         {loading ? (
           <p className={styles.emptyText}>Loading cycle records...</p>
         ) : records.length === 0 ? (

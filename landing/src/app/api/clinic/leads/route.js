@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { supabaseAdmin } from "../../../lib/supabaseClient";
+import { getVerifiedClinicId } from "../../../../lib/clinic-session";
 
 export async function GET(request) {
   try {
     const cookieStore = await cookies();
-    const clinicId = cookieStore.get("sora_clinic_session")?.value;
+    const clinicId = await getVerifiedClinicId(cookieStore);
 
     if (!clinicId) {
       return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
@@ -33,7 +34,7 @@ export async function GET(request) {
 export async function PATCH(request) {
   try {
     const cookieStore = await cookies();
-    const clinicId = cookieStore.get("sora_clinic_session")?.value;
+    const clinicId = await getVerifiedClinicId(cookieStore);
 
     if (!clinicId) return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
 

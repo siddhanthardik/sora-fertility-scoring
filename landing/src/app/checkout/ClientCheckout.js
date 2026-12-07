@@ -10,9 +10,9 @@ import Footer from "../components/Footer";
 import { formatPriceMinorUnits, PRODUCT_TYPE_LABELS } from "@/lib/commerce/format";
 import styles from "./checkout.module.css";
 
-export default function ClientCheckout({ product }) {
+export default function ClientCheckout({ product, initialEmail = "" }) {
   const router = useRouter();
-  const [customerEmail, setCustomerEmail] = useState("");
+  const [customerEmail, setCustomerEmail] = useState(initialEmail);
   const [customerName, setCustomerName] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -102,7 +102,7 @@ export default function ClientCheckout({ product }) {
             const verifyData = await verifyRes.json();
             if (!verifyRes.ok || !verifyData.success) {
               router.push(
-                `/order/failed?order=${encodeURIComponent(orderRef)}&reason=verification_failed`
+                `/order/failed?order=${encodeURIComponent(orderRef)}&product=${encodeURIComponent(product.slug)}&reason=verification_failed`
               );
               return;
             }
@@ -112,20 +112,23 @@ export default function ClientCheckout({ product }) {
             );
           } catch {
             router.push(
-              `/order/failed?order=${encodeURIComponent(orderRef)}&reason=verification_error`
+              `/order/failed?order=${encodeURIComponent(orderRef)}&product=${encodeURIComponent(product.slug)}&reason=verification_error`
             );
           }
         },
         modal: {
           ondismiss: function () {
             setSubmitting(false);
+            setError("Checkout was closed before payment was completed. You can retry whenever you are ready.");
           },
         },
       });
 
       rzp.on("payment.failed", function () {
         setSubmitting(false);
-        router.push(`/order/failed?order=${encodeURIComponent(orderRef)}&reason=payment_failed`);
+        router.push(
+          `/order/failed?order=${encodeURIComponent(orderRef)}&product=${encodeURIComponent(product.slug)}&reason=payment_failed`
+        );
       });
 
       rzp.open();

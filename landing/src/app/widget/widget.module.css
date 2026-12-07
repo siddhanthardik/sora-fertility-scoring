@@ -1,0 +1,116 @@
+.pageShell {
+  min-height: 100vh;
+  background-color: #faf7f2;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 40px 16px;
+}
+
+.widgetCard {
+  width: 100%;
+  max-width: 720px;
+  background: #ffffff;
+  border: 1px solid #e6ddd3;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 10px 28px rgba(36, 33, 36, 0.04);
+}
+
+.widgetHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 28px;
+  border-bottom: 1px solid #efe7de;
+  background: #ffffff;
+}
+
+.clinicBrand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.clinicIcon {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: #f5f0e8;
+  border: 1px solid #e6ddd3;
+  color: #5e7c6b;
+  font-weight: 700;
+  font-size: 1rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.clinicLogoImg {
+  height: 28px;
+  width: auto;
+  object-fit: contain;
+}
+
+.clinicName {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: #242124;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.poweredBy {
+  font-size: 0.74rem;
+  color: #6b6466;
+  white-space: nowrap;
+}
+
+.poweredBy strong {
+  color: #242124;
+  letter-spacing: 0.04em;
+}
+
+.wizardBody {
+  padding: 4px;
+}
+
+.wizardBody :global([class*="quizContainer"]) {
+  max-width: 100%;
+}
+
+.wizardBody :global([class*="quizCardInline"]) {
+  border: none;
+  border-radius: 0;
+  padding: 24px 28px 28px;
+}
+
+@media (max-width: 600px) {
+  .pageShell {
+    padding: 0;
+    background: #ffffff;
+  }
+
+  .widgetCard {
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    min-height: 100vh;
+  }
+
+  .widgetHeader {
+    padding: 14px 18px;
+  }
+
+  .wizardBody {
+    padding: 16px 18px 24px;
+  }
+
+  .wizardBody :global([class*="quizCardInline"]) {
+    padding: 0;
+  }
+}

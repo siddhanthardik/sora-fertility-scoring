@@ -29,7 +29,13 @@ export default function SuperadminLeads() {
   };
 
   useEffect(() => {
-    fetchLeads();
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) fetchLeads();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const filteredLeads = leads.filter(l => 

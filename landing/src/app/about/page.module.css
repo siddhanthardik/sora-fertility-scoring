@@ -5,192 +5,271 @@
   background-color: var(--color-ivory, #faf7f2);
 }
 
+.main {
+  flex: 1;
+  width: 100%;
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 64px 24px 96px;
+}
+
 .hero {
-  background: var(--color-ivory-soft, #f4efe8);
-  padding: 72px 24px;
-  text-align: center;
-  border-bottom: 1px solid var(--color-border, #e9e2d9);
+  padding-bottom: 48px;
+  border-bottom: 1px solid var(--color-border, #e6ddd3);
+}
+
+.eyebrowPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--color-sage-tint, #edf2ee);
+  color: var(--color-sage, #5e7c6b);
+  font-size: 0.78rem;
+  font-weight: 600;
+  margin-bottom: 20px;
+}
+
+.eyebrowDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-sage, #5e7c6b);
 }
 
 .heroTitle {
-  font-size: clamp(2.1rem, 4vw, 3rem);
-  font-weight: 700;
-  color: var(--color-charcoal, #242124);
-  margin-bottom: 16px;
   font-family: var(--font-display);
+  font-size: clamp(2.4rem, 4.5vw, 3.25rem);
+  font-weight: 500;
+  line-height: 1.1;
+  color: var(--color-charcoal, #242124);
+  margin: 0 0 16px 0;
+  letter-spacing: -0.02em;
 }
 
 .heroDesc {
-  font-size: 1.15rem;
-  color: var(--color-charcoal-muted, #5c5658);
-  max-width: 680px;
-  margin: 0 auto;
+  font-size: 1.125rem;
   line-height: 1.65;
-}
-
-.main {
-  flex: 1;
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 72px 24px;
-  width: 100%;
+  color: var(--color-charcoal-muted, #5c5658);
+  max-width: 580px;
+  margin: 0;
 }
 
 .missionSection {
-  text-align: center;
-  margin-bottom: 72px;
+  padding: 56px 0;
+  border-bottom: 1px solid var(--color-border, #e6ddd3);
 }
 
-.missionSection h2 {
-  font-size: clamp(1.75rem, 3vw, 2.25rem);
-  font-weight: 700;
-  color: var(--color-charcoal, #242124);
-  margin-bottom: 20px;
-  font-family: var(--font-display);
-}
-
-.missionSection p {
-  font-size: 1.08rem;
-  color: var(--color-charcoal-muted, #5c5658);
-  max-width: 780px;
-  margin: 0 auto;
-  line-height: 1.75;
-}
-
-.valuesSection {
-  margin-bottom: 72px;
-}
-
-.valuesSection h2 {
-  font-size: clamp(1.75rem, 3vw, 2.25rem);
-  font-weight: 700;
-  color: var(--color-charcoal, #242124);
-  margin-bottom: 40px;
-  text-align: center;
-  font-family: var(--font-display);
-}
-
-.valuesGrid {
+.sectionGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: 1fr;
   gap: 24px;
 }
 
-.valueCard {
-  background: #ffffff;
-  padding: 32px 28px;
-  border-radius: 18px;
-  box-shadow: var(--shadow-subtle);
-  border: 1px solid var(--color-border, #e9e2d9);
-  text-align: center;
-  transition: transform 0.25s ease, box-shadow 0.25s ease;
+@media (min-width: 768px) {
+  .sectionGrid {
+    grid-template-columns: 270px 1fr;
+    gap: 48px;
+  }
 }
 
-.valueCard:hover {
-  transform: translateY(-3px);
-  box-shadow: var(--shadow-premium);
+.sectionHeadingCol {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
-.iconWrapper {
-  width: 60px;
-  height: 60px;
-  background: var(--color-rose-tint, #f8ecee);
-  border-radius: 16px;
+.sectionNumber {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--color-charcoal-subtle, #7d7678);
+}
+
+.sectionTitle {
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 2.5vw, 1.85rem);
+  font-weight: 500;
+  color: var(--color-charcoal, #242124);
+  margin: 0;
+  line-height: 1.25;
+}
+
+.missionBody {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.missionBody p {
+  font-size: 1rem;
+  line-height: 1.75;
+  color: var(--color-charcoal-muted, #5c5658);
+  margin: 0;
+}
+
+.principlesSection {
+  padding: 56px 0 64px;
+}
+
+.principlesHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 36px;
+}
+
+.principlesList {
+  border-top: 1px solid var(--color-border, #e6ddd3);
+}
+
+.principleRow {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  padding: 28px 0;
+  border-bottom: 1px solid var(--color-border, #e6ddd3);
+  align-items: start;
+}
+
+@media (min-width: 768px) {
+  .principleRow {
+    grid-template-columns: 270px 1fr;
+    gap: 48px;
+    padding: 32px 0;
+  }
+}
+
+.principleLead {
   display: flex;
   align-items: center;
-  justify-content: center;
-  margin: 0 auto 20px;
-  color: var(--color-rose, #b85d6f);
+  gap: 12px;
 }
 
-.valueCard h3 {
-  font-size: 1.3rem;
-  font-weight: 700;
-  color: var(--color-charcoal, #242124);
-  margin-bottom: 12px;
-}
-
-.valueCard p {
+.principleIcon {
   color: var(--color-charcoal-muted, #5c5658);
-  line-height: 1.6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.principleTitle {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--color-charcoal, #242124);
+  margin: 0;
+}
+
+.principleDesc {
   font-size: 0.95rem;
+  line-height: 1.7;
+  color: var(--color-charcoal-muted, #5c5658);
+  margin: 0;
 }
 
 .ctaSection {
+  padding-top: 16px;
+}
+
+.ctaCard {
   background: #ffffff;
-  border: 1px solid var(--color-border, #e9e2d9);
-  border-radius: 24px;
-  padding: 56px 32px;
+  border: 1px solid var(--color-border, #e6ddd3);
+  border-radius: 16px;
+  padding: 48px 32px;
   text-align: center;
-  color: var(--color-charcoal, #242124);
-  box-shadow: var(--shadow-subtle);
 }
 
-.ctaSection h2 {
-  font-size: clamp(1.65rem, 3vw, 2.15rem);
-  font-weight: 700;
-  margin-bottom: 16px;
+.ctaTitle {
   font-family: var(--font-display);
+  font-size: clamp(1.5rem, 2.6vw, 1.9rem);
+  font-weight: 500;
+  color: var(--color-charcoal, #242124);
+  margin: 0 0 12px 0;
 }
 
-.ctaSection p {
-  font-size: 1.05rem;
-  color: var(--color-charcoal-muted, #5c5658);
-  max-width: 600px;
-  margin: 0 auto 32px;
+.ctaDesc {
+  font-size: 0.98rem;
   line-height: 1.6;
+  color: var(--color-charcoal-muted, #5c5658);
+  max-width: 460px;
+  margin: 0 auto 28px;
 }
 
 .ctaButtons {
   display: flex;
-  gap: 14px;
+  flex-direction: column;
+  gap: 12px;
   justify-content: center;
-  flex-wrap: wrap;
+  align-items: stretch;
+}
+
+@media (min-width: 520px) {
+  .ctaButtons {
+    flex-direction: row;
+    align-items: center;
+  }
 }
 
 .primaryCta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background: var(--color-rose, #b85d6f);
   color: #ffffff;
-  padding: 14px 28px;
-  border-radius: 9999px;
+  padding: 12px 24px;
+  border-radius: 8px;
   font-weight: 600;
-  font-size: 1rem;
+  font-size: 0.92rem;
   text-decoration: none;
-  transition: background-color 0.2s ease;
-  border: 1px solid var(--color-rose, #b85d6f);
 }
 
 .primaryCta:hover {
-  background: var(--color-rose-hover, #a24b5d);
+  background: var(--color-rose-hover, #9e4b5c);
 }
 
 .secondaryCta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background: #ffffff;
   color: var(--color-charcoal, #242124);
-  padding: 14px 28px;
-  border-radius: 9999px;
+  border: 1px solid var(--color-border, #e6ddd3);
+  padding: 12px 24px;
+  border-radius: 8px;
   font-weight: 600;
-  font-size: 1rem;
+  font-size: 0.92rem;
   text-decoration: none;
-  border: 1px solid var(--color-border-strong, #d6ccc0);
-  transition: background-color 0.2s ease;
 }
 
 .secondaryCta:hover {
-  background: var(--color-ivory-soft, #f4efe8);
+  border-color: var(--color-charcoal-subtle, #7d7678);
 }
 
-@media (max-width: 768px) {
-  .ctaSection {
-    padding: 40px 20px;
+@media (max-width: 767px) {
+  .main {
+    padding: 36px 20px 64px;
   }
 
-  .ctaButtons {
-    flex-direction: column;
+  .hero {
+    padding-bottom: 32px;
   }
 
-  .primaryCta,
-  .secondaryCta {
-    width: 100%;
+  .missionSection {
+    padding: 36px 0;
+  }
+
+  .principlesSection {
+    padding: 36px 0 44px;
+  }
+
+  .principleIcon {
+    color: var(--color-rose, #b85d6f);
+  }
+
+  .ctaCard {
+    padding: 36px 20px;
   }
 }

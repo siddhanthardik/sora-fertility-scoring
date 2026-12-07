@@ -2,9 +2,11 @@ import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/app/lib/supabaseClient";
 import { verifyRazorpayWebhookSignature } from "@/lib/commerce/security";
 import { processConsumerWebhookEvent } from "@/lib/commerce/service";
+import { processMembershipWebhookEvent } from "@/lib/membership/subscriptions";
 
 export async function POST(request) {
   try {
+    // Exact raw HTTP body must be used for HMAC-SHA256 signature verification
     const rawBody = await request.text();
     const signature = request.headers.get("x-razorpay-signature");
     const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
@@ -25,23 +27,53 @@ export async function POST(request) {
     const payload = JSON.parse(rawBody);
     const eventType = payload.event;
     const payment = payload.payload?.payment?.entity || null;
+    const orderEntity = payload.payload?.order?.entity || null;
     const refund = payload.payload?.refund?.entity || null;
-    const notes = payment?.notes || refund?.notes || {};
+    const subscription = payload.payload?.subscription?.entity || null;
+    const notes =
+      subscription?.notes ||
+      payment?.notes ||
+      orderEntity?.notes ||
+      refund?.notes ||
+      {};
 
-    // 1. Consumer Digital Product Commerce (Phase 2)
+    const eventId =
+      request.headers.get("x-razorpay-event-id") ||
+      `${eventType}:${subscription?.id || payment?.id || orderEntity?.id || refund?.id || Date.now()}`;
+
+    // 1. Razorpay Membership Subscriptions Lifecycle
+    if (String(eventType || "").startsWith("subscription.")) {
+      const subRes = await processMembershipWebhookEvent({
+        eventId,
+        eventType,
+        subscriptionEntity: subscription,
+        paymentEntity: payment,
+        supabaseAdmin,
+      });
+      if (!subRes.ok) {
+        return NextResponse.json(
+          { success: false, message: subRes.message },
+          { status: subRes.status || 400 }
+        );
+      }
+      return NextResponse.json(
+        { success: true, duplicate: Boolean(subRes.duplicate) },
+        { status: 200 }
+      );
+    }
+
+    // 2. Consumer Digital Product Commerce (Phase 2 + Phase 17)
     if (
       notes?.type === "consumer_digital_product" ||
+      eventType === "order.paid" ||
       eventType === "refund.created" ||
       eventType === "payment.refunded"
     ) {
-      const eventId =
-        request.headers.get("x-razorpay-event-id") ||
-        `${eventType}:${payment?.id || refund?.id || Date.now()}`;
-
+      const paymentOrOrder = payment || (orderEntity ? { order_id: orderEntity.id, amount: orderEntity.amount, currency: orderEntity.currency } : null);
       const result = await processConsumerWebhookEvent({
         eventId,
         eventType,
-        paymentEntity: payment,
+        paymentEntity: paymentOrOrder,
         refundEntity: refund,
       });
 
@@ -58,7 +90,7 @@ export async function POST(request) {
       );
     }
 
-    // 2. Preserved Legacy Clinic & Widget Handlers
+    // 3. Preserved Legacy Clinic & Widget Handlers
     if (eventType === "payment.captured" && payment && supabaseAdmin) {
       if (notes && notes.type === "consumer_report") {
         await supabaseAdmin

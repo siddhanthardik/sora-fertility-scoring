@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Eye, EyeOff } from "lucide-react";
 import styles from "../account.module.css";
 
 export default function ConsumerRegisterPage() {
@@ -10,6 +11,7 @@ export default function ConsumerRegisterPage() {
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [consentAccepted, setConsentAccepted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -71,7 +73,7 @@ export default function ConsumerRegisterPage() {
       <form onSubmit={handleSubmit}>
         <div className={styles.formGroup}>
           <label htmlFor="displayName" className={styles.label}>
-            First Name or Nickname (optional)
+            First Name or Nickname <span className={styles.optionalTag}>(optional)</span>
           </label>
           <input
             id="displayName"
@@ -101,18 +103,31 @@ export default function ConsumerRegisterPage() {
 
         <div className={styles.formGroup}>
           <label htmlFor="password" className={styles.label}>
-            Password (8+ characters, letter &amp; number)
+            Password
           </label>
-          <input
-            id="password"
-            type="password"
-            required
-            autoComplete="new-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className={styles.input}
-            placeholder="Create a strong password"
-          />
+          <div className={styles.passwordWrap}>
+            <input
+              id="password"
+              type={showPassword ? "text" : "password"}
+              required
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className={styles.input}
+              placeholder="Create a password"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              className={styles.eyeBtn}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+            >
+              {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
+          </div>
+          <p className={styles.fieldHint}>
+            Minimum 8 characters, including a letter and a number
+          </p>
         </div>
 
         <label className={styles.checkboxRow}>
@@ -139,7 +154,7 @@ export default function ConsumerRegisterPage() {
         </button>
       </form>
 
-      <div className={styles.footerLinks}>
+      <div className={`${styles.footerLinks} ${styles.footerLinksCentered}`}>
         <span>
           Already have an account?{" "}
           <Link href="/my-account/login" className={styles.link}>

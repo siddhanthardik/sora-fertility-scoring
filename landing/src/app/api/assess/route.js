@@ -139,15 +139,19 @@ export async function POST(request) {
         patient_phone: patientInfo.phone,
         age: Number(patientInfo.age),
         bmi: Number(payload.bmi) || null,
-        payload: payload,
+        payload: {
+          ...payload,
+          _meta: {
+            report_type: reportType,
+            payment_status: paymentStatus,
+            razorpay_order_id: razorpayOrderId,
+          },
+        },
         fertistat_score: assessment.weightedTotal,
         risk_band: assessment.category,
         flagged_factors: assessment.flaggedFactors || [],
         pdf_url: pdfUrl,
         status: 'new',
-        report_type: reportType,
-        payment_status: paymentStatus,
-        razorpay_order_id: razorpayOrderId
       }]);
 
       if (dbError) {

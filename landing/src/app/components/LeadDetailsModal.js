@@ -2,6 +2,15 @@
 
 import { X } from "lucide-react";
 
+function DataRow({ label, value }) {
+  return (
+    <div style={{ display: "flex", borderBottom: "1px solid #f3f4f6", padding: "12px 0" }}>
+      <div style={{ width: "40%", color: "#6b7280", fontSize: "14px", fontWeight: "500" }}>{label}</div>
+      <div style={{ width: "60%", color: "#111827", fontSize: "14px", fontWeight: "600" }}>{value}</div>
+    </div>
+  );
+}
+
 export default function LeadDetailsModal({ lead, onClose }) {
   if (!lead) return null;
 
@@ -40,13 +49,6 @@ export default function LeadDetailsModal({ lead, onClose }) {
 
     return mapping[key]?.[value] ?? String(value);
   };
-
-  const DataRow = ({ label, value }) => (
-    <div style={{ display: "flex", borderBottom: "1px solid #f3f4f6", padding: "12px 0" }}>
-      <div style={{ width: "40%", color: "#6b7280", fontSize: "14px", fontWeight: "500" }}>{label}</div>
-      <div style={{ width: "60%", color: "#111827", fontSize: "14px", fontWeight: "600" }}>{value}</div>
-    </div>
-  );
 
   return (
     <div style={{

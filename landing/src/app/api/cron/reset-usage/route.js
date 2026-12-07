@@ -1,14 +1,13 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "../../../lib/supabaseClient";
+import { verifyCronAuthorization } from "../../../../lib/cron-auth";
 
 export async function GET(request) {
   try {
-    // Basic security: require an Authorization header or secret token
-    const authHeader = request.headers.get('authorization');
-    const expectedSecret = process.env.CRON_SECRET || 'sora_cron_secret';
-    
-    if (authHeader !== `Bearer ${expectedSecret}`) {
-      return NextResponse.json({ success: false, message: "Unauthorized cron request." }, { status: 401 });
+    const authHeader = request.headers.get("authorization");
+    const auth = verifyCronAuthorization(authHeader, process.env.CRON_SECRET);
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
     }
 
     if (!supabaseAdmin) {

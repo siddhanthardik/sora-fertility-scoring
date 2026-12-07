@@ -2,7 +2,9 @@
  * robots.js — Next.js App Router metadata file
  *
  * Next.js automatically serves this as /robots.txt at build time.
- * Note: robots.txt only provides crawler directives and is NOT an access-control mechanism.
+ * Note: Private application routes (/clinic, /superadmin, /my-journey, /my-account, /checkout, /order)
+ * are NOT disallowed here so search engines can read their server-side `noindex` directives
+ * and are independently protected by authentication.
  */
 export default function robots() {
   return {
@@ -16,8 +18,10 @@ export default function robots() {
           "/contact",
           "/fertility-assessment",
           "/ivf-clinics",
+          "/membership",
           "/pcos-assessment",
           "/pcos-assessment/sample",
+          "/products",
           "/tools/",
           "/tools/due-date-calculator",
           "/tools/egg-freezing-planner",
@@ -30,21 +34,10 @@ export default function robots() {
           "/sample-report",
           "/book-appointment",
         ],
-        disallow: [
-          "/api/",
-          "/my-journey/",
-          "/my-account/",
-          "/checkout",
-          "/order/",
-          "/superadmin/",
-          "/crm/",
-          "/clinic/",
-          "/widget/",
-          "/_next/",
-        ],
+        disallow: ["/api/", "/widget/", "/_next/"],
       },
     ],
-    sitemap: "https://sorafertility.com/sitemap.xml",
-    host: "https://sorafertility.com",
+    sitemap: "https://www.sorafertility.com/sitemap.xml",
+    host: "https://www.sorafertility.com",
   };
 }

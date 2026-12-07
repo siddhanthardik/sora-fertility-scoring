@@ -1,26 +1,31 @@
 import { NextResponse } from "next/server";
-import { requireSuperadmin } from "@/app/lib/superadminAuth";
+import { authorizeSuperadminRequest } from "@/app/lib/superadminAuth";
 import { getPackages, createPackage } from "@/app/lib/settingsRegistry";
 
-export async function GET() {
+export async function GET(request) {
+  const auth = await authorizeSuperadminRequest(request);
+  if (!auth.ok) return auth.response;
+
   try {
-    await requireSuperadmin();
     const packages = await getPackages();
     return NextResponse.json({ success: true, packages });
   } catch (error) {
-    return NextResponse.json({ success: false, message: "Unauthorized." }, { status: 401 });
+    return NextResponse.json({ success: false, message: error.message || "Unable to fetch packages." }, { status: 500 });
   }
 }
 
 export async function POST(request) {
+  const auth = await authorizeSuperadminRequest(request, { checkOrigin: true });
+  if (!auth.ok) return auth.response;
+
   try {
-    await requireSuperadmin();
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ success: false, message: "Invalid package payload." }, { status: 400 });
+    }
     const newPackage = await createPackage(body);
     return NextResponse.json({ success: true, package: newPackage });
   } catch (error) {
-    return NextResponse.json({ success: false, message: error.message }, { status: 400 });
+    return NextResponse.json({ success: false, message: error.message || "Could not create package." }, { status: 400 });
   }
 }
-
-// force reload

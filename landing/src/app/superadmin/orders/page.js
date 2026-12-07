@@ -1,0 +1,328 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import SuperadminShell from "@/components/SuperadminShell";
+import { formatPriceMinorUnits } from "@/lib/commerce/format";
+
+const ORDER_BADGES = {
+  paid: { bg: "#E7F4EC", color: "#1B6E3D" },
+  pending: { bg: "#FEF9C3", color: "#854D0E" },
+  failed: { bg: "#FCE8E6", color: "#9E2A2B" },
+  refunded: { bg: "#EDE9FE", color: "#5B21B6" },
+  cancelled: { bg: "#F3EFEA", color: "#5C4D52" },
+};
+
+export default function SuperadminOrdersPage() {
+  const [metrics, setMetrics] = useState(null);
+  const [orders, setOrders] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const [status, setStatus] = useState("all");
+  const [email, setEmail] = useState("");
+  const [productId, setProductId] = useState("all");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+
+  const [selectedOrder, setSelectedOrder] = useState(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [reconcileMsg, setReconcileMsg] = useState("");
+
+  async function loadAll() {
+    setLoading(true);
+    setError("");
+    try {
+      const qs = new URLSearchParams({ status, email, productId, from: fromDate, to: toDate });
+      const [ordersRes, analyticsRes, productsRes] = await Promise.all([
+        fetch(`/api/superadmin/commerce/orders?${qs.toString()}`),
+        fetch("/api/superadmin/commerce/analytics"),
+        fetch("/api/superadmin/commerce/products?limit=100"),
+      ]);
+      const ordersData = await ordersRes.json().catch(() => ({}));
+      const analyticsData = await analyticsRes.json().catch(() => ({}));
+      const productsData = await productsRes.json().catch(() => ({}));
+
+      if (!ordersRes.ok || !ordersData.success) {
+        setError(ordersData.message || "Failed to load orders.");
+      } else {
+        setOrders(ordersData.orders || []);
+      }
+      if (analyticsRes.ok && analyticsData.success) setMetrics(analyticsData.metrics);
+      if (productsRes.ok && productsData.success) setProducts(productsData.products || []);
+    } catch {
+      setError("Network error while loading orders & sales.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) loadAll();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [status, productId]);
+
+  async function openOrderDetail(orderId) {
+    setDetailLoading(true);
+    setReconcileMsg("");
+    setSelectedOrder(null);
+    const res = await fetch(`/api/superadmin/commerce/orders/${orderId}`);
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.success) {
+      setSelectedOrder(data);
+    }
+    setDetailLoading(false);
+  }
+
+  async function handleReconcileOrder(orderId) {
+    setReconcileMsg("");
+    const res = await fetch(`/api/superadmin/commerce/orders/${orderId}/reconcile`, {
+      method: "POST",
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      setReconcileMsg(data.message || "Unable to reconcile order.");
+      return;
+    }
+    setReconcileMsg(
+      data.reconciled
+        ? `Order reconciled: status is now ${data.orderStatus}.`
+        : `Order checked: status remains ${data.orderStatus}.`
+    );
+    await openOrderDetail(orderId);
+    loadAll();
+  }
+
+  return (
+    <SuperadminShell
+      title="Orders & Sales"
+      subtitle="Monitor digital product orders, payment verification, webhooks, and revenue."
+    >
+      {metrics && (
+        <section style={{ marginBottom: "22px", display: "grid", gap: "14px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px" }}>
+            {[
+              { label: "Total Paid Orders", value: String(metrics.totalPaidOrders) },
+              { label: "Gross Digital Sales", value: formatPriceMinorUnits(metrics.grossSalesPaise, "INR") },
+              { label: "Refunded Amount", value: formatPriceMinorUnits(metrics.refundedAmountPaise, "INR") },
+              { label: "Net Digital Sales", value: formatPriceMinorUnits(metrics.netSalesPaise, "INR") },
+              { label: "Pending Payments", value: formatPriceMinorUnits(metrics.pendingAmountPaise, "INR") },
+              { label: "Average Order Value", value: formatPriceMinorUnits(metrics.averageOrderValuePaise, "INR") },
+              { label: "Published Products", value: String(metrics.publishedProductsCount) },
+              { label: "Purchasing Customers", value: String(metrics.uniqueCustomersCount) },
+            ].map((kpi) => (
+              <div key={kpi.label} style={{ background: "#fff", border: "1px solid #E5D7CE", borderRadius: "12px", padding: "14px 16px" }}>
+                <div style={{ fontSize: "0.78rem", color: "#6E5D63", marginBottom: "4px" }}>{kpi.label}</div>
+                <div style={{ fontSize: "1.2rem", fontWeight: 700, color: "#3C1628" }}>{kpi.value}</div>
+              </div>
+            ))}
+          </div>
+
+          {metrics.topProducts?.length > 0 && (
+            <div style={{ background: "#fff", border: "1px solid #E5D7CE", borderRadius: "12px", padding: "16px" }}>
+              <h2 style={{ margin: "0 0 10px", fontSize: "0.98rem", color: "#3C1628" }}>Top-Selling Digital Products</h2>
+              <div style={{ display: "grid", gap: "8px" }}>
+                {metrics.topProducts.slice(0, 5).map((tp) => (
+                  <div key={tp.productId} style={{ display: "flex", justifyContent: "space-between", fontSize: "0.88rem", borderBottom: "1px solid #F4EDE7", paddingBottom: "6px" }}>
+                    <span><strong>{tp.title}</strong> ({tp.unitsSold} sold)</span>
+                    <span style={{ fontWeight: 600, color: "#3C1628" }}>{formatPriceMinorUnits(tp.revenuePaise, "INR")}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          loadAll();
+        }}
+        style={{ background: "#fff", border: "1px solid #E5D7CE", borderRadius: "14px", padding: "14px 16px", marginBottom: "18px", display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center" }}
+      >
+        <select value={status} onChange={(e) => setStatus(e.target.value)} style={{ padding: "8px 10px", borderRadius: "8px", border: "1px solid #D8C7BE" }}>
+          <option value="all">All Order Statuses</option>
+          <option value="pending">Pending</option>
+          <option value="paid">Paid</option>
+          <option value="failed">Failed</option>
+          <option value="refunded">Refunded</option>
+        </select>
+
+        <select value={productId} onChange={(e) => setProductId(e.target.value)} style={{ padding: "8px 10px", borderRadius: "8px", border: "1px solid #D8C7BE" }}>
+          <option value="all">All Products</option>
+          {products.map((p) => (
+            <option key={p.id} value={p.id}>{p.title}</option>
+          ))}
+        </select>
+
+        <input type="text" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Customer email..." style={{ padding: "8px 10px", borderRadius: "8px", border: "1px solid #D8C7BE", minWidth: "200px" }} />
+        <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} style={{ padding: "8px 10px", borderRadius: "8px", border: "1px solid #D8C7BE" }} />
+        <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} style={{ padding: "8px 10px", borderRadius: "8px", border: "1px solid #D8C7BE" }} />
+
+        <button type="submit" style={{ padding: "8px 14px", borderRadius: "8px", border: "none", background: "#3C1628", color: "#fff", fontWeight: 600, cursor: "pointer" }}>
+          Apply Filters
+        </button>
+      </form>
+
+      {error && (
+        <div style={{ background: "#FCE8E6", color: "#9E2A2B", padding: "12px 16px", borderRadius: "10px", marginBottom: "16px" }}>{error}</div>
+      )}
+
+      {loading ? (
+        <div style={{ background: "#fff", border: "1px solid #E5D7CE", borderRadius: "14px", padding: "36px", textAlign: "center", color: "#6E5D63" }}>
+          Loading digital commerce orders...
+        </div>
+      ) : orders.length === 0 ? (
+        <div style={{ background: "#fff", border: "1px solid #E5D7CE", borderRadius: "14px", padding: "40px", textAlign: "center", color: "#6E5D63" }}>
+          No digital product orders match the current filters.
+        </div>
+      ) : (
+        <div style={{ background: "#fff", border: "1px solid #E5D7CE", borderRadius: "14px", overflowX: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.86rem" }}>
+            <thead>
+              <tr style={{ background: "#FAF6F2", borderBottom: "1px solid #E5D7CE", textAlign: "left", color: "#5C4D52" }}>
+                <th style={{ padding: "12px 14px" }}>Order #</th>
+                <th style={{ padding: "12px 14px" }}>Customer</th>
+                <th style={{ padding: "12px 14px" }}>Product</th>
+                <th style={{ padding: "12px 14px" }}>Amount</th>
+                <th style={{ padding: "12px 14px" }}>Order</th>
+                <th style={{ padding: "12px 14px" }}>Payment</th>
+                <th style={{ padding: "12px 14px" }}>Razorpay Payment ID</th>
+                <th style={{ padding: "12px 14px" }}>Created</th>
+                <th style={{ padding: "12px 14px" }}>Details</th>
+              </tr>
+            </thead>
+            <tbody>
+              {orders.map((o) => {
+                const badge = ORDER_BADGES[o.orderStatus] || ORDER_BADGES.pending;
+                return (
+                  <tr key={o.id} style={{ borderBottom: "1px solid #F1EAE4" }}>
+                    <td style={{ padding: "12px 14px", fontWeight: 600, color: "#3C1628" }}>{o.orderRef}</td>
+                    <td style={{ padding: "12px 14px" }}>
+                      <div>{o.customerEmail}</div>
+                      {o.customerName && <div style={{ fontSize: "0.76rem", color: "#7C6D73" }}>{o.customerName}</div>}
+                    </td>
+                    <td style={{ padding: "12px 14px" }}>
+                      {o.products?.map((p) => p.title).join(", ") || "-"}
+                    </td>
+                    <td style={{ padding: "12px 14px", fontWeight: 600 }}>
+                      {formatPriceMinorUnits(o.amountPaise, o.currency)}
+                    </td>
+                    <td style={{ padding: "12px 14px" }}>
+                      <span style={{ padding: "3px 8px", borderRadius: "999px", fontSize: "0.75rem", fontWeight: 600, background: badge.bg, color: badge.color }}>
+                        {o.orderStatus}
+                      </span>
+                    </td>
+                    <td style={{ padding: "12px 14px" }}>{o.paymentStatus}</td>
+                    <td style={{ padding: "12px 14px", fontFamily: "monospace", fontSize: "0.78rem" }}>
+                      {o.razorpayPaymentId || "-"}
+                    </td>
+                    <td style={{ padding: "12px 14px", color: "#6E5D63", fontSize: "0.8rem" }}>
+                      {new Date(o.createdAt).toLocaleString("en-IN")}
+                    </td>
+                    <td style={{ padding: "12px 14px" }}>
+                      <button
+                        type="button"
+                        onClick={() => openOrderDetail(o.id)}
+                        style={{ padding: "5px 10px", borderRadius: "7px", border: "1px solid #D8C7BE", background: "#FAF6F2", color: "#3C1628", fontWeight: 600, cursor: "pointer" }}
+                      >
+                        Inspect
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {(detailLoading || selectedOrder) && (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(32,16,24,0.45)", display: "flex", justifyContent: "flex-end", zIndex: 50 }}>
+          <div style={{ width: "min(560px, 100%)", background: "#fff", height: "100%", overflowY: "auto", padding: "24px", boxSizing: "border-box" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "18px" }}>
+              <h2 style={{ margin: 0, color: "#3C1628" }}>Order Details</h2>
+              <button type="button" onClick={() => setSelectedOrder(null)} style={{ padding: "6px 12px", borderRadius: "8px", border: "1px solid #D8C7BE", background: "#fff", cursor: "pointer" }}>
+                Close
+              </button>
+            </div>
+            {detailLoading ? (
+              <p>Loading order details...</p>
+            ) : (
+              <div style={{ display: "grid", gap: "16px", fontSize: "0.88rem" }}>
+                <div style={{ background: "#FAF6F2", padding: "14px", borderRadius: "10px" }}>
+                  <div><strong>Internal Order ID:</strong> <code>{selectedOrder.order.id}</code></div>
+                  <div><strong>Order Ref:</strong> {selectedOrder.order.order_ref}</div>
+                  <div><strong>Customer:</strong> {selectedOrder.order.customer_name || "-"} ({selectedOrder.order.customer_email})</div>
+                  <div><strong>Amount:</strong> {formatPriceMinorUnits(selectedOrder.order.total_paise, selectedOrder.order.currency)}</div>
+                  <div><strong>Status:</strong> {selectedOrder.order.status}</div>
+                  <div><strong>Razorpay Order:</strong> {selectedOrder.order.razorpay_order_id || "-"}</div>
+                  {selectedOrder.order.status === "pending" && (
+                    <button
+                      type="button"
+                      onClick={() => handleReconcileOrder(selectedOrder.order.id)}
+                      style={{ marginTop: "10px", padding: "7px 12px", borderRadius: "8px", border: "1px solid #3C1628", background: "#fff", color: "#3C1628", fontWeight: 600, cursor: "pointer" }}
+                    >
+                      Reconcile with Razorpay
+                    </button>
+                  )}
+                  {reconcileMsg && (
+                    <div style={{ marginTop: "8px", fontSize: "0.82rem", color: "#3C1628", fontWeight: 600 }}>
+                      {reconcileMsg}
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <h3 style={{ margin: "0 0 8px", fontSize: "0.95rem", color: "#3C1628" }}>Items</h3>
+                  {selectedOrder.items.map((item) => (
+                    <div key={item.id} style={{ padding: "8px 0", borderBottom: "1px solid #EFE7DF" }}>
+                      {item.product_title} × {item.quantity} — {formatPriceMinorUnits(item.unit_price_paise, item.currency)}
+                    </div>
+                  ))}
+                </div>
+
+                <div>
+                  <h3 style={{ margin: "0 0 8px", fontSize: "0.95rem", color: "#3C1628" }}>Payments ({selectedOrder.payments.length})</h3>
+                  {selectedOrder.payments.length === 0 ? <p style={{ color: "#7C6D73" }}>No payments recorded.</p> : selectedOrder.payments.map((p) => (
+                    <div key={p.id} style={{ padding: "8px", background: "#FAF6F2", borderRadius: "8px", marginBottom: "6px" }}>
+                      <div><strong>{p.razorpay_payment_id}</strong> — {p.status} ({p.verified_via})</div>
+                      <div style={{ fontSize: "0.78rem", color: "#6E5D63" }}>{new Date(p.created_at).toLocaleString("en-IN")}</div>
+                    </div>
+                  ))}
+                </div>
+
+                <div>
+                  <h3 style={{ margin: "0 0 8px", fontSize: "0.95rem", color: "#3C1628" }}>Webhook Events ({selectedOrder.webhookEvents.length})</h3>
+                  {selectedOrder.webhookEvents.length === 0 ? <p style={{ color: "#7C6D73" }}>No webhook events recorded.</p> : selectedOrder.webhookEvents.map((w) => (
+                    <div key={w.id} style={{ padding: "6px 0", borderBottom: "1px solid #EFE7DF" }}>
+                      {w.event_type} — {w.processing_status} ({new Date(w.processed_at).toLocaleString("en-IN")})
+                    </div>
+                  ))}
+                </div>
+
+                <div>
+                  <h3 style={{ margin: "0 0 8px", fontSize: "0.95rem", color: "#3C1628" }}>Entitlements & Access Tokens</h3>
+                  {selectedOrder.entitlements.map((e) => (
+                    <div key={e.id} style={{ padding: "6px 0" }}>Entitlement: <strong>{e.status}</strong> ({e.access_type})</div>
+                  ))}
+                  {selectedOrder.accessTokens.map((t) => (
+                    <div key={t.id} style={{ fontSize: "0.8rem", color: "#6E5D63" }}>
+                      Guest token created {new Date(t.created_at).toLocaleDateString("en-IN")} • Last accessed: {t.last_accessed_at ? new Date(t.last_accessed_at).toLocaleString("en-IN") : "Never"} {t.revoked_at ? "• Revoked" : ""}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </SuperadminShell>
+  );
+}

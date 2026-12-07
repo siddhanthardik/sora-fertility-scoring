@@ -1,17 +1,19 @@
 import { createClient } from "@supabase/supabase-js";
 
 export default async function sitemap() {
-  const baseUrl = "https://sorafertility.com";
+  const baseUrl = "https://www.sorafertility.com";
 
-  // Public consumer & B2B landing routes (excludes private /clinic, /superadmin, /widget, /my-journey, /my-account, /checkout)
+  // Public consumer & B2B marketing routes (excludes private /clinic, /superadmin, /widget, /my-journey, /my-account, /checkout, /order, /crm)
   const staticRoutes = [
     "",
     "/about",
     "/blog",
+    "/book-appointment",
     "/contact",
     "/cookie-policy",
     "/fertility-assessment",
     "/ivf-clinics",
+    "/membership",
     "/pcos-assessment",
     "/pcos-assessment/sample",
     "/privacy-policy",

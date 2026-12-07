@@ -91,6 +91,117 @@ export function clearConsumerSessionCookies(response) {
   response.cookies.set(CONSUMER_REFRESH_COOKIE, "", cookieOptions(0));
 }
 
+export function getConfiguredSiteUrl({ env = process.env } = {}) {
+  const configured = (env.NEXT_PUBLIC_SITE_URL || env.SITE_URL || "").trim();
+  if (configured) {
+    try {
+      const parsed = new URL(configured);
+      const isLocal = parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
+      if (parsed.protocol === "https:" || (parsed.protocol === "http:" && isLocal)) {
+        return parsed.origin;
+      }
+    } catch {
+      // Ignore malformed env value and fall back safely below
+    }
+  }
+
+  const supaUrl = env.NEXT_PUBLIC_SUPABASE_URL || env.SUPABASE_URL || "";
+  if (env.NODE_ENV !== "production" || supaUrl.includes("ivkxtuoaxbcerrckbwwt")) {
+    return "http://localhost:3000";
+  }
+  return "https://sorafertility.com";
+}
+
+export function sanitizeConsumerRedirectPath(rawPath, fallback = "/my-journey") {
+  if (typeof rawPath !== "string") return fallback;
+  const trimmed = rawPath.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.includes("\\")) {
+    return fallback;
+  }
+  if (trimmed === "/my-journey" || trimmed.startsWith("/my-journey/")) {
+    return trimmed;
+  }
+  return fallback;
+}
+
+export async function confirmConsumerAuth(
+  payload,
+  { anonClient, createAuthedClient = createConsumerAuthedClient } = {}
+) {
+  if (!anonClient) {
+    return { ok: false, status: 503, message: "Authentication service is not configured." };
+  }
+  if (!payload || typeof payload !== "object") {
+    return { ok: false, status: 400, message: "Invalid confirmation payload." };
+  }
+
+  const code = typeof payload.code === "string" ? payload.code.trim() : "";
+  const tokenHash = typeof payload.tokenHash === "string" ? payload.tokenHash.trim() : "";
+  const otpTypeRaw = typeof payload.type === "string" ? payload.type.trim() : "signup";
+  const otpType = ["signup", "email", "magiclink"].includes(otpTypeRaw) ? otpTypeRaw : "signup";
+  const accessToken = typeof payload.accessToken === "string" ? payload.accessToken.trim() : "";
+  const refreshToken = typeof payload.refreshToken === "string" ? payload.refreshToken.trim() : "";
+  const expiresInNum = Number(payload.expiresIn);
+  const redirectTo = sanitizeConsumerRedirectPath(payload.next, "/my-journey");
+
+  let user = null;
+  let session = null;
+
+  if (code) {
+    const { data, error } = await anonClient.auth.exchangeCodeForSession(code);
+    if (error || !data?.session?.access_token || !data?.user?.id) {
+      return { ok: false, status: 401, message: "Confirmation link is invalid or has expired." };
+    }
+    user = data.user;
+    session = data.session;
+  } else if (tokenHash) {
+    const { data, error } = await anonClient.auth.verifyOtp({
+      token_hash: tokenHash,
+      type: otpType,
+    });
+    if (error || !data?.session?.access_token || !data?.user?.id) {
+      return { ok: false, status: 401, message: "Confirmation link is invalid or has expired." };
+    }
+    user = data.user;
+    session = data.session;
+  } else if (accessToken) {
+    const { data, error } = await anonClient.auth.getUser(accessToken);
+    if (error || !data?.user?.id) {
+      return { ok: false, status: 401, message: "Confirmation link is invalid or has expired." };
+    }
+    user = data.user;
+    session = {
+      access_token: accessToken,
+      refresh_token: refreshToken || undefined,
+      expires_in: Number.isFinite(expiresInNum) && expiresInNum > 0 ? expiresInNum : 3600,
+    };
+  } else {
+    return { ok: false, status: 400, message: "Missing confirmation code or token." };
+  }
+
+  const authed = createAuthedClient(session.access_token);
+  if (authed) {
+    await authed.from("consumer_profiles").upsert(
+      [
+        {
+          user_id: user.id,
+          display_name: user.user_metadata?.display_name || null,
+          consent_accepted_at: new Date().toISOString(),
+        },
+      ],
+      { onConflict: "user_id" }
+    );
+  }
+
+  return {
+    ok: true,
+    status: 200,
+    user: { id: user.id, email: user.email },
+    session,
+    redirectTo,
+  };
+}
+
 export async function getConsumerSession({
   cookieStoreOverride,
   supabaseAnonOverride,
