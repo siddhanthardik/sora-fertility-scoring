@@ -43,7 +43,7 @@ async function getFeaturedPosts() {
     const supabase = createClient(supabaseUrl, supabaseKey);
     const { data, error } = await supabase
       .from("blog_posts")
-      .select("id, title, slug, excerpt, category, cover_image, created_at")
+      .select("id, title, slug, excerpt, category, cover_image, content, published_at, created_at")
       .eq("published", true)
       .order("created_at", { ascending: false })
       .limit(3);
