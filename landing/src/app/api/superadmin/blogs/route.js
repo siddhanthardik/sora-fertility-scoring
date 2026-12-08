@@ -1,19 +1,20 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
-import { requireSuperadmin } from "../../../lib/superadminAuth";
+import { authorizeSuperadminRequest } from "../../../lib/superadminAuth";
+import { supabaseAdmin } from "../../../lib/supabaseClient";
+import { recordAdminAuditEvent } from "@/lib/operations";
 
 export async function GET(request) {
-  try {
-    await requireSuperadmin();
-  } catch (error) {
-    return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
+  const auth = await authorizeSuperadminRequest(request);
+  if (!auth.ok) return auth.response;
+
+  if (!supabaseAdmin) {
+    return NextResponse.json(
+      { success: false, message: "Database service unavailable." },
+      { status: 503 }
+    );
   }
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const supabase = createClient(supabaseUrl, supabaseKey);
-
-  const { data, error } = await supabase
+  const { data, error } = await supabaseAdmin
     .from("blog_posts")
     .select("*")
     .order("created_at", { ascending: false });
@@ -26,42 +27,71 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
-  try {
-    await requireSuperadmin();
-  } catch (error) {
-    return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
+  const auth = await authorizeSuperadminRequest(request, { checkOrigin: true });
+  if (!auth.ok) return auth.response;
+
+  if (!supabaseAdmin) {
+    return NextResponse.json(
+      { success: false, message: "Database service unavailable." },
+      { status: 503 }
+    );
   }
 
   try {
-    const { slug, title, excerpt, content, author_name, cover_image, published, category, meta_title, meta_description, meta_keywords, related_tool, faqs, published_at } = await request.json();
-
-    if (!slug || !title) {
-      return NextResponse.json({ success: false, message: "Slug and title are required." }, { status: 400 });
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json(
+        { success: false, message: "Invalid blog payload." },
+        { status: 400 }
+      );
     }
 
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    const supabase = createClient(supabaseUrl, supabaseKey);
+    const {
+      slug,
+      title,
+      excerpt,
+      content,
+      author_name,
+      cover_image,
+      published,
+      category,
+      meta_title,
+      meta_description,
+      meta_keywords,
+      related_tool,
+      faqs,
+      published_at,
+    } = body;
 
-    const { data, error } = await supabase
+    if (!slug || !title) {
+      return NextResponse.json(
+        { success: false, message: "Slug and title are required." },
+        { status: 400 }
+      );
+    }
+
+    const { data, error } = await supabaseAdmin
       .from("blog_posts")
-      .upsert({
-        slug,
-        title,
-        excerpt,
-        content,
-        author_name,
-        cover_image,
-        published,
-        category,
-        meta_title,
-        meta_description,
-        meta_keywords,
-        related_tool,
-        faqs: faqs || [],
-        published_at,
-        updated_at: new Date().toISOString()
-      }, { onConflict: "slug" })
+      .upsert(
+        {
+          slug: String(slug).trim(),
+          title: String(title).trim(),
+          excerpt,
+          content,
+          author_name,
+          cover_image,
+          published: Boolean(published),
+          category,
+          meta_title,
+          meta_description,
+          meta_keywords,
+          related_tool,
+          faqs: Array.isArray(faqs) ? faqs : [],
+          published_at,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "slug" }
+      )
       .select()
       .single();
 
@@ -69,9 +99,23 @@ export async function POST(request) {
       throw error;
     }
 
-    return NextResponse.json({ success: true, message: "Blog saved successfully.", blog: data }, { status: 200 });
+    await recordAdminAuditEvent(supabaseAdmin, {
+      action: "blog_saved",
+      adminIdentity: "superadmin",
+      targetType: "blog_post",
+      targetId: String(data?.id || slug),
+      summary: { slug: String(slug).trim(), published: Boolean(published) },
+    });
+
+    return NextResponse.json(
+      { success: true, message: "Blog saved successfully.", blog: data },
+      { status: 200 }
+    );
   } catch (error) {
     console.error("Blog Upsert Error:", error);
-    return NextResponse.json({ success: false, message: "Internal server error", error: error.message }, { status: 500 });
+    return NextResponse.json(
+      { success: false, message: "Internal server error", error: error.message },
+      { status: 500 }
+    );
   }
 }

@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Activity,
@@ -15,6 +14,7 @@ import {
   Settings,
   Sparkles,
 } from "lucide-react";
+import { SuperadminShell } from "@/components/superadmin";
 import {
   CartesianGrid,
   Line,
@@ -35,6 +35,7 @@ const TABS = [
   { id: "competitors", label: "Competitors", icon: Globe },
   { id: "aeo", label: "AEO Intelligence", icon: Sparkles },
   { id: "content", label: "Content Planner", icon: FileCheck2 },
+  { id: "pagemeta", label: "Page Meta Settings", icon: FileCheck2 },
   { id: "settings", label: "SEO Settings", icon: Settings },
 ];
 
@@ -59,6 +60,8 @@ export default function SuperadminSeoCommandCentre() {
   const [aeoState, setAeoState] = useState({ targetRoutes: [], latestAeoAudit: null });
   const [contentPlans, setContentPlans] = useState([]);
   const [settingsData, setSettingsData] = useState(null);
+  const [pageMetaList, setPageMetaList] = useState([]);
+  const [editingPageMeta, setEditingPageMeta] = useState(null);
 
   // Interactive form states
   const [busy, setBusy] = useState(false);
@@ -139,6 +142,12 @@ export default function SuperadminSeoCommandCentre() {
       if (!res.ok) throw new Error(json.message || "Failed to load SEO settings.");
       return { tab: "settings", json };
     }
+    if (activeTab === "pagemeta") {
+      const res = await fetch("/api/superadmin/seo");
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.message || "Failed to load page meta settings.");
+      return { tab: "pagemeta", json };
+    }
     return null;
   }, [activeTab, buildDateQuery, selectedSite, router]);
 
@@ -153,6 +162,7 @@ export default function SuperadminSeoCommandCentre() {
     else if (tab === "competitors") setCompetitors(json.competitors || []);
     else if (tab === "aeo") setAeoState(json);
     else if (tab === "content") setContentPlans(json.plans || []);
+    else if (tab === "pagemeta") setPageMetaList(json.seoSettings || []);
     else if (tab === "settings") setSettingsData(json);
   }, []);
 
@@ -359,70 +369,92 @@ export default function SuperadminSeoCommandCentre() {
     }
   }
 
+  async function savePageMeta(e) {
+    e.preventDefault();
+    if (!editingPageMeta) return;
+    setBusy(true);
+    setError("");
+    setActionMsg("");
+    try {
+      const res = await fetch("/api/superadmin/seo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(editingPageMeta),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.message || "Failed to save page meta.");
+      setEditingPageMeta(null);
+      setActionMsg("Saved page SEO metadata.");
+      await loadTabData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save page meta.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const latestAuditSummary = audits[0]?.issues_summary || overview?.latestAudit?.issues_summary || null;
 
   return (
-    <div className={styles.page}>
-      <aside className={styles.sidebar}>
-        <div className={styles.brand}>
-          <h2 className={styles.brandTitle}>SORA SEO</h2>
-          <p className={styles.brandSub}>Zero-Subscription Command Centre</p>
-        </div>
-
-        <nav className={styles.navList}>
-          {TABS.map((tab) => {
-            const Icon = tab.icon;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                className={`${styles.navBtn} ${activeTab === tab.id ? styles.navBtnActive : ""}`}
-                onClick={() => {
-                  setLoading(true);
-                  setActiveTab(tab.id);
-                }}
-              >
-                <Icon size={17} />
-                {tab.label}
-              </button>
-            );
-          })}
-        </nav>
-
-        <Link href="/superadmin" className={styles.backLink}>
-          Back to Superadmin
-        </Link>
-      </aside>
-
-      <main className={styles.main}>
-        <div className={styles.topBar}>
-          <div>
-            <h1 className={styles.heading}>SEO Command Centre</h1>
-            <p className={styles.subHeading}>
-              Native SORA organic intelligence · ₹0 third-party SEO subscriptions · Canonical: www.sorafertility.com
-            </p>
+    <SuperadminShell
+      title="SEO Command Centre"
+      subtitle="Native SORA organic intelligence · ₹0 third-party SEO subscriptions · Canonical: www.sorafertility.com"
+      actions={
+        (activeTab === "overview" || activeTab === "gsc" || activeTab === "ga4") ? (
+          <div className={styles.controls}>
+            <select className={styles.select} value={days} onChange={(e) => setDays(e.target.value)}>
+              <option value="7">Last 7 days</option>
+              <option value="28">Last 28 days</option>
+              <option value="90">Last 90 days</option>
+              <option value="custom">Custom range</option>
+            </select>
+            {days === "custom" && (
+              <>
+                <input type="date" className={styles.input} value={customStart} onChange={(e) => setCustomStart(e.target.value)} />
+                <input type="date" className={styles.input} value={customEnd} onChange={(e) => setCustomEnd(e.target.value)} />
+              </>
+            )}
+            <button type="button" className={styles.btnSecondary} onClick={loadTabData}>
+              Refresh
+            </button>
           </div>
+        ) : null
+      }
+    >
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: "18px" }}>
+        {TABS.map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => {
+                setLoading(true);
+                setActiveTab(tab.id);
+              }}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+                padding: "8px 13px",
+                borderRadius: "999px",
+                border: active ? "1px solid #B85D6F" : "1px solid #D6CCC0",
+                background: active ? "#B85D6F" : "#FFFFFF",
+                color: active ? "#FFFFFF" : "#3C1628",
+                fontSize: "0.84rem",
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              <Icon size={15} />
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
 
-          {(activeTab === "overview" || activeTab === "gsc" || activeTab === "ga4") && (
-            <div className={styles.controls}>
-              <select className={styles.select} value={days} onChange={(e) => setDays(e.target.value)}>
-                <option value="7">Last 7 days</option>
-                <option value="28">Last 28 days</option>
-                <option value="90">Last 90 days</option>
-                <option value="custom">Custom range</option>
-              </select>
-              {days === "custom" && (
-                <>
-                  <input type="date" className={styles.input} value={customStart} onChange={(e) => setCustomStart(e.target.value)} />
-                  <input type="date" className={styles.input} value={customEnd} onChange={(e) => setCustomEnd(e.target.value)} />
-                </>
-              )}
-              <button type="button" className={styles.btnSecondary} onClick={loadTabData}>
-                Refresh
-              </button>
-            </div>
-          )}
-        </div>
+      <div>
 
         {error && <div className={styles.notice}>{error}</div>}
         {actionMsg && <div className={styles.sageNotice}>{actionMsg}</div>}
@@ -922,6 +954,65 @@ export default function SuperadminSeoCommandCentre() {
           </div>
         )}
 
+        {!loading && activeTab === "pagemeta" && (
+          <div className={styles.card}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14, flexWrap: "wrap", gap: 10 }}>
+              <h3 className={styles.cardTitle} style={{ margin: 0 }}>Per-Route Meta &amp; AEO Overrides ({pageMetaList.length})</h3>
+              <button
+                type="button"
+                className={styles.btnPrimary}
+                onClick={() =>
+                  setEditingPageMeta({
+                    page_route: "/",
+                    meta_title: "",
+                    meta_description: "",
+                    meta_keywords: "",
+                    canonical_url: "",
+                    noindex: false,
+                    nofollow: false,
+                    ai_summary: "",
+                    target_entities: "",
+                  })
+                }
+              >
+                + Add Page Meta
+              </button>
+            </div>
+            {editingPageMeta ? (
+              <form onSubmit={savePageMeta} style={{ display: "grid", gap: 12 }}>
+                <input className={styles.input} required placeholder="Route (e.g. / or /tools)" value={editingPageMeta.page_route || ""} onChange={(e) => setEditingPageMeta({ ...editingPageMeta, page_route: e.target.value })} />
+                <input className={styles.input} required placeholder="Meta Title" value={editingPageMeta.meta_title || ""} onChange={(e) => setEditingPageMeta({ ...editingPageMeta, meta_title: e.target.value })} />
+                <textarea className={styles.input} rows={2} placeholder="Meta Description" value={editingPageMeta.meta_description || ""} onChange={(e) => setEditingPageMeta({ ...editingPageMeta, meta_description: e.target.value })} />
+                <input className={styles.input} placeholder="Canonical URL" value={editingPageMeta.canonical_url || ""} onChange={(e) => setEditingPageMeta({ ...editingPageMeta, canonical_url: e.target.value })} />
+                <textarea className={styles.input} rows={2} placeholder="AI Assistant Summary (AIO)" value={editingPageMeta.ai_summary || ""} onChange={(e) => setEditingPageMeta({ ...editingPageMeta, ai_summary: e.target.value })} />
+                <div style={{ display: "flex", gap: 16 }}>
+                  <label><input type="checkbox" checked={Boolean(editingPageMeta.noindex)} onChange={(e) => setEditingPageMeta({ ...editingPageMeta, noindex: e.target.checked })} /> NoIndex</label>
+                  <label><input type="checkbox" checked={Boolean(editingPageMeta.nofollow)} onChange={(e) => setEditingPageMeta({ ...editingPageMeta, nofollow: e.target.checked })} /> NoFollow</label>
+                </div>
+                <div style={{ display: "flex", gap: 10 }}>
+                  <button type="submit" disabled={busy} className={styles.btnPrimary}>Save Page Meta</button>
+                  <button type="button" className={styles.btnSecondary} onClick={() => setEditingPageMeta(null)}>Cancel</button>
+                </div>
+              </form>
+            ) : (
+              <div className={styles.tableWrap}>
+                <table className={styles.table}>
+                  <thead><tr><th>Route</th><th>Meta Title</th><th></th></tr></thead>
+                  <tbody>
+                    {pageMetaList.map((row) => (
+                      <tr key={row.page_route}>
+                        <td><code>{row.page_route}</code></td>
+                        <td>{row.meta_title}</td>
+                        <td><button type="button" className={styles.btnSecondary} onClick={() => setEditingPageMeta(row)}>Edit</button></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
         {!loading && activeTab === "settings" && settingsData && (
           <div className={styles.card}>
             <h3 className={styles.cardTitle}>SEO Command Centre Settings</h3>
@@ -962,7 +1053,7 @@ export default function SuperadminSeoCommandCentre() {
             )}
           </div>
         )}
-      </main>
-    </div>
+      </div>
+    </SuperadminShell>
   );
 }

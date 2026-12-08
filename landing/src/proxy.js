@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
 import { CLINIC_SESSION_COOKIE, verifyClinicSessionToken } from "./lib/clinic-session";
+import {
+  SUPERADMIN_COOKIE_NAME,
+  verifySuperadminCookieToken,
+} from "./lib/superadmin-session-token";
 
 const PUBLIC_CLINIC_PATHS = new Set([
   "/clinic/login",
@@ -34,9 +38,33 @@ export async function proxy(request) {
     }
   }
 
+  if (pathname.startsWith("/superadmin")) {
+    const superadminToken = request.cookies.get(SUPERADMIN_COOKIE_NAME)?.value;
+    const isValidAdmin = await verifySuperadminCookieToken(superadminToken);
+
+    if (pathname === "/superadmin/login") {
+      if (isValidAdmin) {
+        return NextResponse.redirect(new URL("/superadmin", request.url));
+      }
+      return NextResponse.next();
+    }
+
+    if (!isValidAdmin) {
+      const loginUrl = new URL("/superadmin/login", request.url);
+      if (pathname !== "/superadmin") {
+        loginUrl.searchParams.set("next", pathname);
+      }
+      const response = NextResponse.redirect(loginUrl);
+      if (superadminToken) {
+        response.cookies.delete(SUPERADMIN_COOKIE_NAME);
+      }
+      return response;
+    }
+  }
+
   return NextResponse.next();
 }
 
 export const config = {
-  matcher: ["/my-journey/:path*", "/clinic/:path*"],
+  matcher: ["/my-journey/:path*", "/clinic/:path*", "/superadmin/:path*"],
 };

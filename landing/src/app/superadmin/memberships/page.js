@@ -1,17 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import Image from "next/image";
-import { ShieldCheck } from "lucide-react";
+import { SuperadminShell } from "@/components/superadmin";
 
 export default function SuperadminMembershipsPage() {
-  const [authenticated, setAuthenticated] = useState(false);
-  const [checking, setChecking] = useState(true);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [authError, setAuthError] = useState("");
-
   const [plans, setPlans] = useState([]);
   const [memberships, setMemberships] = useState([]);
   const [events, setEvents] = useState([]);
@@ -63,38 +55,13 @@ export default function SuperadminMembershipsPage() {
 
   useEffect(() => {
     let active = true;
-    async function check() {
-      const res = await fetch("/api/superadmin/session");
-      if (!active) return;
-      if (res.ok) {
-        setAuthenticated(true);
-        await refreshAll();
-      }
-      if (active) setChecking(false);
-    }
-    check();
+    queueMicrotask(() => {
+      if (active) refreshAll();
+    });
     return () => {
       active = false;
     };
   }, []);
-
-  const handleLogin = async (e) => {
-    e.preventDefault();
-    setAuthError("");
-    const res = await fetch("/api/superadmin/session", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.success) {
-      setAuthError(data.message || "Invalid superadmin password.");
-      return;
-    }
-    setPassword("");
-    setAuthenticated(true);
-    await refreshAll();
-  };
 
   const handleLookup = async (e) => {
     e.preventDefault();
@@ -215,103 +182,12 @@ export default function SuperadminMembershipsPage() {
     if (res.ok) await refreshAll();
   };
 
-  if (checking) {
-    return <main style={{ padding: 40, fontFamily: "sans-serif" }}>Checking superadmin session...</main>;
-  }
-
-  if (!authenticated) {
-    return (
-      <div style={{ minHeight: "100vh", background: "#faf7f2", display: "flex", alignItems: "center", justifyContent: "center", padding: "24px 16px" }}>
-        <main style={{ width: "100%", maxWidth: 440, background: "#ffffff", border: "1px solid #e6ddd3", borderRadius: 16, padding: "34px 32px", boxShadow: "0 8px 24px rgba(36, 33, 36, 0.03)", fontFamily: "var(--font-sans)" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 22 }}>
-            <Image src="/sora-logo.png" alt="SORA Logo" width={116} height={36} style={{ width: "auto", height: 30, objectFit: "contain" }} priority />
-            <span style={{ fontSize: "0.72rem", fontWeight: 600, color: "#5c5658", background: "#faf7f2", border: "1px solid #e6ddd3", padding: "3px 10px", borderRadius: 999 }}>
-              Superadmin Console
-            </span>
-          </div>
-          <h1 style={{ fontSize: "1.35rem", fontWeight: 600, color: "#242124", margin: "0 0 6px" }}>Superadmin Access</h1>
-          <p style={{ color: "#5c5658", fontSize: "0.86rem", lineHeight: 1.5, margin: "0 0 20px" }}>
-            Enter your platform access code to manage SORA consumer membership plans, grants, and entitlements.
-          </p>
-          {authError && <p style={{ color: "#913443", background: "#fae8ea", border: "1px solid #e8c9cf", borderRadius: 8, padding: "10px 12px", fontSize: "0.875rem", marginBottom: 14 }}>{authError}</p>}
-          <form onSubmit={handleLogin} style={{ display: "grid", gap: 14 }}>
-            <div>
-              <label htmlFor="memberships-email" style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, color: "#242124", marginBottom: 6 }}>
-                Superadmin Email
-              </label>
-              <input
-                id="memberships-email"
-                type="email"
-                required
-                placeholder="admin@sorafertility.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                style={{ width: "100%", boxSizing: "border-box", padding: "11px 14px", borderRadius: 8, border: "1px solid #dfd6cc", fontSize: "0.94rem", background: "#ffffff", color: "#242124" }}
-              />
-            </div>
-            <div>
-              <label htmlFor="memberships-access-code" style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, color: "#242124", marginBottom: 6 }}>
-                Access Code
-              </label>
-              <input
-                id="memberships-access-code"
-                type="password"
-                required
-                placeholder="Enter access code..."
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                style={{ width: "100%", boxSizing: "border-box", padding: "11px 14px", borderRadius: 8, border: "1px solid #dfd6cc", fontSize: "0.94rem", background: "#ffffff", color: "#242124" }}
-              />
-            </div>
-            <button
-              type="submit"
-              style={{
-                padding: "12px 16px",
-                background: "#b85d6f",
-                color: "#fff",
-                border: "none",
-                borderRadius: 8,
-                fontWeight: 600,
-                fontSize: "0.94rem",
-                cursor: "pointer",
-              }}
-            >
-              Authenticate
-            </button>
-          </form>
-          <div style={{ marginTop: 20, paddingTop: 16, borderTop: "1px solid #efe7de", fontSize: "0.74rem", lineHeight: 1.5, color: "#6b6466", display: "flex", gap: 8, alignItems: "flex-start" }}>
-            <ShieldCheck size={15} style={{ flexShrink: 0, marginTop: 2, color: "#5e7c6b" }} aria-hidden="true" />
-            <span>
-              Restricted administrative access. All authentication attempts and session activities are logged for clinical operations security.
-            </span>
-          </div>
-        </main>
-      </div>
-    );
-  }
-
   return (
-    <div style={{ minHeight: "100vh", background: "#faf7f2", color: "#242124" }}>
-      <main style={{ maxWidth: 1080, margin: "0 auto", padding: "32px 20px", fontFamily: "var(--font-sans)" }}>
-        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 24 }}>
-          <div>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
-              <span style={{ fontSize: "0.72rem", fontWeight: 600, color: "#a24b5d", background: "#f8ecee", border: "1px solid #ead1d6", padding: "3px 10px", borderRadius: 999 }}>
-                SORA Operations
-              </span>
-              <span style={{ fontSize: "0.78rem", color: "#7c7577", fontFamily: "ui-monospace, monospace" }}>
-                /superadmin/memberships
-              </span>
-            </div>
-            <h1 style={{ fontFamily: "var(--font-display)", fontWeight: 500, margin: 0, color: "#242124" }}>Superadmin: Consumer Memberships</h1>
-            <p style={{ margin: "6px 0 0", color: "#5c5658" }}>
-              Server-enforced plan management, admin grants, revocations, and audit history.
-            </p>
-          </div>
-          <Link href="/superadmin" style={{ color: "#242124", fontWeight: 600, border: "1px solid #e6ddd3", background: "#ffffff", padding: "8px 14px", borderRadius: 8, textDecoration: "none" }}>
-            &larr; Back to Superadmin
-          </Link>
-        </div>
+    <SuperadminShell
+      title="Consumer Memberships"
+      subtitle="Server-enforced SORA+ plan management, admin grants, revocations, and audit history."
+    >
+      <div style={{ display: "grid", gap: "18px" }}>
 
         {statusMsg && <div style={{ padding: 12, background: "#edf2ee", color: "#395745", border: "1px solid #c5d5ca", borderRadius: 8, marginBottom: 16 }}>{statusMsg}</div>}
         {errorMsg && <div style={{ padding: 12, background: "#fae8ea", color: "#913443", border: "1px solid #e8c9cf", borderRadius: 8, marginBottom: 16 }}>{errorMsg}</div>}
@@ -539,7 +415,7 @@ export default function SuperadminMembershipsPage() {
             ))}
           </div>
         </section>
-      </main>
-    </div>
+      </div>
+    </SuperadminShell>
   );
 }

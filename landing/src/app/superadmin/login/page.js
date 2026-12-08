@@ -6,6 +6,15 @@ import { useRouter } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
 import styles from "../superadmin.module.css";
 
+function getSafeNextPath() {
+  if (typeof window === "undefined") return "/superadmin";
+  const raw = new URLSearchParams(window.location.search).get("next") || "";
+  if (raw.startsWith("/superadmin") && !raw.startsWith("//")) {
+    return raw;
+  }
+  return "/superadmin";
+}
+
 export default function SuperadminLoginPage() {
   const router = useRouter();
   const [checking, setChecking] = useState(true);
@@ -19,7 +28,7 @@ export default function SuperadminLoginPage() {
     fetch("/api/superadmin/session")
       .then((res) => {
         if (active && res.ok) {
-          router.replace("/superadmin");
+          router.replace(getSafeNextPath());
         }
       })
       .finally(() => {
@@ -46,7 +55,8 @@ export default function SuperadminLoginPage() {
         return;
       }
       setPassword("");
-      router.replace("/superadmin");
+      router.replace(getSafeNextPath());
+      router.refresh();
     } catch {
       setError("Authentication failed. Please try again.");
     } finally {
