@@ -3,6 +3,7 @@ import {
   getConsumerSession,
   setConsumerSessionCookies,
 } from "@/lib/consumer-auth";
+import { checkDownloadRateLimit, recordDownloadLog } from "@/lib/commerce/downloads";
 import { supabaseAdmin } from "@/app/lib/supabaseClient";
 
 export async function GET(request, { params }) {
@@ -89,6 +90,14 @@ export async function GET(request, { params }) {
       );
     }
 
+    const rl = checkDownloadRateLimit(`user:${session.user.id}:${entitlementId}`);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { success: false, message: "Too many download requests. Please wait a moment and try again." },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } }
+      );
+    }
+
     const bucket = product.storage_bucket || "consumer-products";
     const { data, error } = await supabaseAdmin.storage
       .from(bucket)
@@ -100,6 +109,16 @@ export async function GET(request, { params }) {
         { status: 500 }
       );
     }
+
+    await recordDownloadLog({
+      entitlementId: entitlement.id,
+      orderId: entitlement.order_id || null,
+      productId: product.id,
+      userId: session.user.id,
+      customerEmail: userEmail || entitlement.customer_email || "",
+      accessChannel: "library",
+      request,
+    });
 
     const res = NextResponse.json(
       {

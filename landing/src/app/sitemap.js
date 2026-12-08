@@ -56,6 +56,23 @@ export default async function sitemap() {
           priority: 0.7,
         }));
       }
+
+      const { data: publishedProducts } = await supabase
+        .from("consumer_products")
+        .select("slug, updated_at, metadata")
+        .eq("status", "published");
+
+      if (publishedProducts) {
+        const productRoutes = publishedProducts
+          .filter((p) => p.slug && p.metadata?.is_available !== false)
+          .map((p) => ({
+            url: `${baseUrl}/products/${p.slug}`,
+            lastModified: new Date(p.updated_at || new Date()).toISOString(),
+            changeFrequency: "weekly",
+            priority: 0.8,
+          }));
+        dynamicRoutes = [...dynamicRoutes, ...productRoutes];
+      }
     }
   } catch (error) {
     console.error("Error generating sitemap for dynamic routes:", error);

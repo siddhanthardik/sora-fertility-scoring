@@ -1,6 +1,15 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import {
+  CalendarDays,
+  FolderLock,
+  NotebookPen,
+  Pill,
+  Search,
+  Stethoscope,
+} from "lucide-react";
+import { EmptyState } from "@/components/journey/JourneyPrimitives";
 import styles from "../journey.module.css";
 
 const FILTERS = [
@@ -12,122 +21,148 @@ const FILTERS = [
   { id: "appointment", label: "Appointments" },
 ];
 
+const TYPE_ICONS = {
+  cycle: CalendarDays,
+  journal: NotebookPen,
+  medication: Pill,
+  document: FolderLock,
+  appointment: Stethoscope,
+};
+
 export default function TimelineClient({ timeline = [] }) {
   const [filter, setFilter] = useState("all");
+  const [searchQuery, setSearchQuery] = useState("");
 
   const filtered = useMemo(() => {
-    if (filter === "all") return timeline;
-    return timeline.filter((item) => String(item.type || "").toLowerCase() === filter);
-  }, [timeline, filter]);
+    const q = searchQuery.trim().toLowerCase();
+    return timeline.filter((item) => {
+      if (filter !== "all" && String(item.type || "").toLowerCase() !== filter) return false;
+      if (!q) return true;
+      return `${item.title || ""} ${item.detail || ""} ${item.date || ""}`.toLowerCase().includes(q);
+    });
+  }, [timeline, filter, searchQuery]);
 
   return (
-    <div>
+    <div style={{ display: "grid", gap: "18px" }}>
       <div
-        role="tablist"
-        aria-label="Filter timeline activity"
         style={{
           display: "flex",
           flexWrap: "wrap",
-          gap: "8px",
-          marginBottom: "20px",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: "12px",
         }}
       >
-        {FILTERS.map((f) => {
-          const active = filter === f.id;
-          return (
-            <button
-              key={f.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setFilter(f.id)}
-              style={{
-                padding: "7px 14px",
-                borderRadius: "8px",
-                border: `1px solid ${active ? "#b85d6f" : "#e6ddd3"}`,
-                background: active ? "#b85d6f" : "#ffffff",
-                color: active ? "#ffffff" : "#242124",
-                fontSize: "0.85rem",
-                fontWeight: 600,
-                cursor: "pointer",
-              }}
-            >
-              {f.label}
-            </button>
-          );
-        })}
-      </div>
-
-      <section className={styles.card}>
-        {filtered.length === 0 ? (
-          <p className={styles.emptyText}>
-            {timeline.length === 0
-              ? "Your timeline is empty. Add your first cycle record, daily check-in, medication, document, or appointment to see it here."
-              : "No entries match this category filter yet."}
-          </p>
-        ) : (
-          <div style={{ display: "flex", flexDirection: "column" }}>
-            {filtered.map((item, idx) => (
-              <div
-                key={item.id}
+        <div role="tablist" aria-label="Filter timeline activity" style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+          {FILTERS.map((f) => {
+            const active = filter === f.id;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setFilter(f.id)}
                 style={{
-                  display: "grid",
-                  gridTemplateColumns: "96px 20px 1fr",
-                  gap: "12px",
-                  alignItems: "start",
-                  paddingBottom: idx === filtered.length - 1 ? 0 : "22px",
+                  padding: "7px 14px",
+                  borderRadius: "999px",
+                  border: `1px solid ${active ? "#B85D6F" : "#E6DDD3"}`,
+                  background: active ? "#B85D6F" : "#FFFFFF",
+                  color: active ? "#FFFFFF" : "#3C1628",
+                  fontSize: "0.84rem",
+                  fontWeight: 600,
+                  cursor: "pointer",
                 }}
               >
-                <div style={{ fontSize: "0.78rem", fontWeight: 600, color: "#5c5658", paddingTop: "3px" }}>
-                  {item.date}
-                </div>
-                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", height: "100%" }}>
-                  <span
-                    style={{
-                      width: "10px",
-                      height: "10px",
-                      borderRadius: "50%",
-                      border: `2px solid ${item.type === "cycle" ? "#b85d6f" : "#5e7c6b"}`,
-                      background: "#ffffff",
-                      marginTop: "5px",
-                      flexShrink: 0,
-                    }}
-                  />
-                  {idx < filtered.length - 1 && (
-                    <span style={{ width: "1px", flex: 1, minHeight: "32px", background: "#e6ddd3", marginTop: "6px" }} />
-                  )}
-                </div>
-                <div style={{ paddingBottom: "8px", borderBottom: idx < filtered.length - 1 ? "1px solid #f4efe8" : "none" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "4px" }}>
+                {f.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div style={{ position: "relative" }}>
+          <Search size={14} style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", color: "#7C6D73" }} />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search timeline..."
+            aria-label="Search timeline events"
+            className={styles.input}
+            style={{ paddingLeft: "30px", width: "220px" }}
+          />
+        </div>
+      </div>
+
+      <section className={styles.card} style={{ marginBottom: 0 }}>
+        {filtered.length === 0 ? (
+          <EmptyState
+            title={timeline.length === 0 ? "Your timeline is empty" : "No matching activity"}
+            description={
+              timeline.length === 0
+                ? "Add a cycle record, daily check-in, medication, document, or appointment to populate your chronological timeline."
+                : "Try selecting All Activity or clearing your search filter."
+            }
+          />
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column" }}>
+            {filtered.map((item, idx) => {
+              const typeKey = String(item.type || "").toLowerCase();
+              const Icon = TYPE_ICONS[typeKey] || CalendarDays;
+              const isCycle = typeKey === "cycle";
+              return (
+                <div
+                  key={item.id}
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "92px 30px 1fr",
+                    gap: "12px",
+                    alignItems: "start",
+                    paddingBottom: idx === filtered.length - 1 ? 0 : "20px",
+                  }}
+                >
+                  <div style={{ fontSize: "0.78rem", fontWeight: 600, color: "#5C5658", paddingTop: "6px" }}>
+                    {item.date}
+                  </div>
+                  <div style={{ display: "flex", flexDirection: "column", alignItems: "center", height: "100%" }}>
                     <span
                       style={{
-                        fontSize: "0.72rem",
-                        fontWeight: 700,
-                        textTransform: "uppercase",
-                        letterSpacing: "0.04em",
-                        color: item.type === "cycle" ? "#b85d6f" : "#5e7c6b",
-                        background: item.type === "cycle" ? "#f8ecee" : "#edf2ee",
-                        padding: "2px 8px",
-                        borderRadius: "6px",
+                        width: "26px",
+                        height: "26px",
+                        borderRadius: "50%",
+                        background: isCycle ? "#F8ECEE" : "#EDF2EE",
+                        color: isCycle ? "#B85D6F" : "#5E7C6B",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        flexShrink: 0,
                       }}
                     >
-                      {item.type}
+                      <Icon size={13} aria-hidden="true" />
                     </span>
-                    {item.subtitle && (
-                      <span style={{ fontSize: "0.8rem", color: "#5c5658" }}>{item.subtitle}</span>
+                    {idx < filtered.length - 1 && (
+                      <span
+                        style={{
+                          width: "1px",
+                          flex: 1,
+                          minHeight: "22px",
+                          background: "#E6DDD3",
+                          marginTop: "6px",
+                        }}
+                      />
                     )}
                   </div>
-                  <strong style={{ display: "block", fontSize: "0.98rem", color: "#242124", marginBottom: "4px" }}>
-                    {item.title}
-                  </strong>
-                  {item.detail && (
-                    <p style={{ margin: 0, fontSize: "0.88rem", color: "#5c5658", lineHeight: 1.55 }}>
-                      {item.detail}
-                    </p>
-                  )}
+                  <div style={{ paddingTop: "2px" }}>
+                    <div style={{ fontSize: "0.95rem", fontWeight: 700, color: "#3C1628" }}>{item.title}</div>
+                    {item.detail && (
+                      <div style={{ fontSize: "0.86rem", color: "#5C5658", marginTop: "3px" }}>
+                        {item.detail}
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>

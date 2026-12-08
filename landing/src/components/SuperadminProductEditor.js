@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -9,9 +9,11 @@ import {
   FileText,
   ImagePlus,
   Loader2,
+  Plus,
+  Trash2,
   Upload,
 } from "lucide-react";
-import { PRODUCT_CATEGORIES, PRODUCT_TYPE_LABELS } from "@/lib/commerce/format";
+import { PRODUCT_CATEGORIES, PRODUCT_TYPE_LABELS, formatPriceMinorUnits } from "@/lib/commerce/format";
 import { PRODUCT_STATUSES, normalizeSlug } from "@/lib/commerce/admin";
 
 function formatBytes(bytes) {
@@ -52,13 +54,47 @@ export default function SuperadminProductEditor({ initialProduct = null }) {
   const [seoTitle, setSeoTitle] = useState(initialProduct?.seo_title || "");
   const [seoDescription, setSeoDescription] = useState(initialProduct?.seo_description || "");
   const [tagsText, setTagsText] = useState((initialProduct?.tags || []).join(", "));
+  const [displayOrder, setDisplayOrder] = useState(
+    initialProduct?.display_order !== undefined ? String(initialProduct.display_order) : "0"
+  );
+  const [isAvailable, setIsAvailable] = useState(initialProduct?.is_available !== false);
+  const [faqs, setFaqs] = useState(
+    Array.isArray(initialProduct?.faqs) && initialProduct.faqs.length > 0
+      ? initialProduct.faqs.map((f) => ({
+          question: String(f.question || ""),
+          answer: String(f.answer || ""),
+        }))
+      : []
+  );
+  const [productOrders, setProductOrders] = useState([]);
+  const [ordersLoading, setOrdersLoading] = useState(Boolean(isEdit && initialProduct?.id));
 
   const [fileInfo, setFileInfo] = useState(initialProduct?.file_info || null);
   const [fileVersions, setFileVersions] = useState(initialProduct?.file_versions || []);
 
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
   const [saveError, setSaveError] = useState("");
+
+  useEffect(() => {
+    if (!isEdit || !initialProduct?.id) return;
+    let cancelled = false;
+    fetch(`/api/superadmin/commerce/orders?productId=${encodeURIComponent(initialProduct.id)}&limit=10`)
+      .then((res) => res.json().catch(() => ({})))
+      .then((data) => {
+        if (!cancelled && data.success) {
+          setProductOrders(data.orders || []);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setOrdersLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isEdit, initialProduct?.id]);
 
   const [uploadingCover, setUploadingCover] = useState(false);
   const [uploadingFile, setUploadingFile] = useState(false);
@@ -98,6 +134,11 @@ export default function SuperadminProductEditor({ initialProduct = null }) {
       seo_title: seoTitle,
       seo_description: seoDescription,
       tags: tagsText,
+      display_order: Number(displayOrder) || 0,
+      is_available: Boolean(isAvailable),
+      faqs: faqs
+        .map((f) => ({ question: f.question.trim(), answer: f.answer.trim() }))
+        .filter((f) => f.question && f.answer),
     };
 
     try {
@@ -219,6 +260,37 @@ export default function SuperadminProductEditor({ initialProduct = null }) {
     }
   }
 
+  async function handleDeleteOrArchive() {
+    if (!isEdit || deleting) return;
+    const confirmed = window.confirm(
+      "Archive or delete this product? Products with existing customer orders are safely archived rather than permanently deleted."
+    );
+    if (!confirmed) return;
+    setDeleting(true);
+    setSaveError("");
+    setSaveMessage("");
+    try {
+      const res = await fetch(`/api/superadmin/commerce/products/${initialProduct.id}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        setSaveError(data.message || "Unable to remove product.");
+      } else if (data.mode === "archived") {
+        setStatus("archived");
+        setIsAvailable(false);
+        setSaveMessage(data.message || "Product safely archived.");
+      } else {
+        router.push("/superadmin/products");
+        router.refresh();
+      }
+    } catch {
+      setSaveError("Network error while removing product.");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   const fieldStyle = {
     width: "100%",
     padding: "10px 12px",
@@ -322,6 +394,100 @@ export default function SuperadminProductEditor({ initialProduct = null }) {
               <input type="text" value={tagsText} onChange={(e) => setTagsText(e.target.value)} style={fieldStyle} placeholder="ivf, cycle tracking, checklist" />
             </div>
           </section>
+
+          <section style={{ background: "#fff", border: "1px solid #E5D7CE", borderRadius: "14px", padding: "22px", display: "grid", gap: "14px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px" }}>
+              <h2 style={{ margin: 0, fontSize: "1.08rem", color: "#3C1628" }}>Product FAQs (Storefront Detail Page)</h2>
+              <button
+                type="button"
+                onClick={() => setFaqs((prev) => [...prev, { question: "", answer: "" }])}
+                style={{ display: "inline-flex", alignItems: "center", gap: "5px", padding: "6px 12px", borderRadius: "8px", border: "1px solid #D8C7BE", background: "#FAF6F2", color: "#3C1628", fontSize: "0.82rem", fontWeight: 600, cursor: "pointer" }}
+              >
+                <Plus size={14} /> Add FAQ
+              </button>
+            </div>
+            {faqs.length === 0 ? (
+              <p style={{ margin: 0, fontSize: "0.84rem", color: "#7C6D73" }}>
+                No custom FAQs added yet. Storefront shows standard digital delivery FAQs by default.
+              </p>
+            ) : (
+              <div style={{ display: "grid", gap: "12px" }}>
+                {faqs.map((faq, idx) => (
+                  <div key={idx} style={{ background: "#FAF6F2", border: "1px solid #EAE0D8", borderRadius: "10px", padding: "12px", display: "grid", gap: "8px" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <span style={{ fontSize: "0.78rem", fontWeight: 600, color: "#6E5D63" }}>FAQ #{idx + 1}</span>
+                      <button
+                        type="button"
+                        onClick={() => setFaqs((prev) => prev.filter((_, i) => i !== idx))}
+                        style={{ display: "inline-flex", alignItems: "center", gap: "4px", border: "none", background: "transparent", color: "#9E2A2B", fontSize: "0.78rem", fontWeight: 600, cursor: "pointer" }}
+                      >
+                        <Trash2 size={13} /> Remove
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      value={faq.question}
+                      onChange={(e) =>
+                        setFaqs((prev) => prev.map((row, i) => (i === idx ? { ...row, question: e.target.value } : row)))
+                      }
+                      placeholder="Question (e.g. How do I download this guide?)"
+                      style={fieldStyle}
+                    />
+                    <textarea
+                      rows={2}
+                      value={faq.answer}
+                      onChange={(e) =>
+                        setFaqs((prev) => prev.map((row, i) => (i === idx ? { ...row, answer: e.target.value } : row)))
+                      }
+                      placeholder="Answer..."
+                      style={fieldStyle}
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {isEdit && (
+            <section style={{ background: "#fff", border: "1px solid #E5D7CE", borderRadius: "14px", padding: "22px", display: "grid", gap: "12px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <h2 style={{ margin: 0, fontSize: "1.08rem", color: "#3C1628" }}>Product Purchase History</h2>
+                <Link href="/superadmin/orders" style={{ fontSize: "0.82rem", color: "#B85D6F", fontWeight: 600, textDecoration: "none" }}>
+                  View all orders →
+                </Link>
+              </div>
+              {ordersLoading ? (
+                <p style={{ margin: 0, fontSize: "0.85rem", color: "#7C6D73" }}>Loading purchase history...</p>
+              ) : productOrders.length === 0 ? (
+                <p style={{ margin: 0, fontSize: "0.85rem", color: "#7C6D73" }}>No purchases recorded for this product yet.</p>
+              ) : (
+                <div style={{ overflowX: "auto" }}>
+                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.82rem" }}>
+                    <thead>
+                      <tr style={{ textAlign: "left", borderBottom: "1px solid #EAE0D8", color: "#6E5D63" }}>
+                        <th style={{ padding: "8px 6px" }}>Order #</th>
+                        <th style={{ padding: "8px 6px" }}>Customer</th>
+                        <th style={{ padding: "8px 6px" }}>Amount</th>
+                        <th style={{ padding: "8px 6px" }}>Status</th>
+                        <th style={{ padding: "8px 6px" }}>Date</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {productOrders.map((o) => (
+                        <tr key={o.id} style={{ borderBottom: "1px solid #F5EFEA" }}>
+                          <td style={{ padding: "8px 6px", fontWeight: 600, color: "#3C1628" }}>{o.orderRef}</td>
+                          <td style={{ padding: "8px 6px" }}>{o.customerEmail}</td>
+                          <td style={{ padding: "8px 6px" }}>{formatPriceMinorUnits(o.amountPaise, o.currency)}</td>
+                          <td style={{ padding: "8px 6px", textTransform: "capitalize" }}>{o.orderStatus}</td>
+                          <td style={{ padding: "8px 6px", color: "#6E5D63" }}>{new Date(o.createdAt).toLocaleDateString("en-IN")}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
         </div>
 
         <div style={{ display: "grid", gap: "18px" }}>
@@ -353,14 +519,37 @@ export default function SuperadminProductEditor({ initialProduct = null }) {
                 <input type="number" min="0" step="1" value={compareAtInr} onChange={(e) => setCompareAtInr(e.target.value)} style={fieldStyle} placeholder="799" />
               </div>
             </div>
-            <div>
-              <label style={labelStyle}>Status *</label>
-              <select value={status} onChange={(e) => setStatus(e.target.value)} style={fieldStyle}>
-                {PRODUCT_STATUSES.map((s) => (
-                  <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>
-                ))}
-              </select>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+              <div>
+                <label style={labelStyle}>Status *</label>
+                <select value={status} onChange={(e) => setStatus(e.target.value)} style={fieldStyle}>
+                  {PRODUCT_STATUSES.map((s) => (
+                    <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label style={labelStyle}>Display Order</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={displayOrder}
+                  onChange={(e) => setDisplayOrder(e.target.value)}
+                  style={fieldStyle}
+                  placeholder="0"
+                />
+              </div>
             </div>
+
+            <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.86rem", color: "#3C1628", cursor: "pointer" }}>
+              <input
+                type="checkbox"
+                checked={isAvailable}
+                onChange={(e) => setIsAvailable(e.target.checked)}
+              />
+              Available for purchase on public storefront
+            </label>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "8px", paddingTop: "6px" }}>
               <button type="submit" disabled={saving} style={{ padding: "11px 16px", borderRadius: "10px", border: "none", background: "#3C1628", color: "#fff", fontWeight: 600, cursor: "pointer" }}>
@@ -384,6 +573,16 @@ export default function SuperadminProductEditor({ initialProduct = null }) {
                 >
                   Preview Product Page <ExternalLink size={15} />
                 </Link>
+              )}
+              {isEdit && (
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={handleDeleteOrArchive}
+                  style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "6px", padding: "9px 16px", borderRadius: "10px", border: "1px solid #E5B9B7", background: "#FDF4F4", color: "#9E2A2B", fontWeight: 600, fontSize: "0.86rem", cursor: "pointer" }}
+                >
+                  <Trash2 size={14} /> {deleting ? "Removing..." : "Archive / Delete Product"}
+                </button>
               )}
             </div>
           </section>

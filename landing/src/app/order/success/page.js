@@ -112,37 +112,89 @@ function OrderSuccessContent() {
             </div>
 
             {state.fulfillment ? (
-              <div style={{ marginTop: "24px", padding: "20px", background: "#faf7f2", borderRadius: "14px", border: "1px solid #e9e2d9" }}>
-                <h2 style={{ margin: "0 0 8px 0", fontSize: "1.15rem", display: "flex", alignItems: "center", gap: "8px" }}>
-                  <FileText size={18} aria-hidden="true" />
-                  {state.fulfillment.productTitle}
-                </h2>
-                <p style={{ margin: "0 0 14px 0", color: "#5c5658", fontSize: "0.94rem", lineHeight: 1.6 }}>
-                  {state.fulfillment.description}
-                </p>
-                {Array.isArray(state.fulfillment.whatYouReceive) &&
-                  state.fulfillment.whatYouReceive.length > 0 && (
-                    <ul style={{ margin: "0 0 16px 0", paddingLeft: "18px", color: "#242124", fontSize: "0.92rem" }}>
-                      {state.fulfillment.whatYouReceive.map((item, idx) => (
-                        <li key={idx} style={{ marginBottom: "6px" }}>
-                          {item}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                {state.fulfillment.downloadUrl ? (
-                  <a
-                    href={state.fulfillment.downloadUrl}
-                    className={styles.submitBtn}
-                    style={{ textDecoration: "none", width: "auto" }}
+              <div style={{ marginTop: "24px", display: "grid", gap: "14px" }}>
+                {(Array.isArray(state.fulfillment.items) && state.fulfillment.items.length > 0
+                  ? state.fulfillment.items
+                  : [
+                      {
+                        title: state.fulfillment.productTitle,
+                        description: state.fulfillment.description,
+                        whatYouReceive: state.fulfillment.whatYouReceive,
+                        downloadUrl: state.fulfillment.downloadUrl,
+                      },
+                    ]
+                ).map((item, itemIdx) => (
+                  <div
+                    key={item.slug || itemIdx}
+                    style={{
+                      padding: "20px",
+                      background: "#faf7f2",
+                      borderRadius: "14px",
+                      border: "1px solid #e9e2d9",
+                    }}
                   >
-                    <Download size={16} aria-hidden="true" /> Download Digital Guide
-                  </a>
-                ) : (
-                  <p style={{ margin: 0, fontSize: "0.85rem", color: "#5e7c6b", fontWeight: 600 }}>
-                    Entitlement active. Your digital guide content is unlocked for this order.
-                  </p>
-                )}
+                    <h2
+                      style={{
+                        margin: "0 0 8px 0",
+                        fontSize: "1.12rem",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "8px",
+                      }}
+                    >
+                      <FileText size={18} aria-hidden="true" />
+                      {item.title}
+                    </h2>
+                    {item.description && (
+                      <p
+                        style={{
+                          margin: "0 0 12px 0",
+                          color: "#5c5658",
+                          fontSize: "0.92rem",
+                          lineHeight: 1.6,
+                        }}
+                      >
+                        {item.description}
+                      </p>
+                    )}
+                    {Array.isArray(item.whatYouReceive) && item.whatYouReceive.length > 0 && (
+                      <ul
+                        style={{
+                          margin: "0 0 14px 0",
+                          paddingLeft: "18px",
+                          color: "#242124",
+                          fontSize: "0.9rem",
+                        }}
+                      >
+                        {item.whatYouReceive.map((line, idx) => (
+                          <li key={idx} style={{ marginBottom: "5px" }}>
+                            {line}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {item.downloadUrl ? (
+                      <a
+                        href={item.downloadUrl}
+                        className={styles.submitBtn}
+                        style={{ textDecoration: "none", width: "auto" }}
+                      >
+                        <Download size={16} aria-hidden="true" /> Download {item.title}
+                      </a>
+                    ) : (
+                      <p
+                        style={{
+                          margin: 0,
+                          fontSize: "0.85rem",
+                          color: "#5e7c6b",
+                          fontWeight: 600,
+                        }}
+                      >
+                        Entitlement active. Your digital resource is unlocked in My Library.
+                      </p>
+                    )}
+                  </div>
+                ))}
               </div>
             ) : (
               <div className={styles.errorBanner} style={{ marginTop: "20px" }}>

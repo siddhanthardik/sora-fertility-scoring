@@ -1,128 +1,261 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Download, ShoppingBag } from "lucide-react";
+import { BookOpen, Download, Search, ShoppingBag, CheckCircle2, Clock } from "lucide-react";
 import { formatPriceMinorUnits } from "@/lib/commerce/format";
+import {
+  AlertBanner,
+  EmptyState,
+  JourneyPageHeader,
+  JourneyStatCard,
+  LoadingSkeleton,
+} from "@/components/journey/JourneyPrimitives";
+import styles from "../journey.module.css";
 
-export default function CustomerLibraryPage() {
+export default function MyLibraryPage() {
   const [items, setItems] = useState([]);
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [downloadingId, setDownloadingId] = useState(null);
+  const [downloadingId, setDownloadingId] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("all");
 
   useEffect(() => {
     let active = true;
-    async function load() {
-      try {
-        const res = await fetch("/api/my-journey/library");
-        const data = await res.json().catch(() => ({}));
+    fetch("/api/my-journey/library")
+      .then((res) => res.json().then((data) => ({ ok: res.ok, data })))
+      .then(({ ok, data }) => {
         if (!active) return;
-        if (!res.ok || !data.success) {
-          setError(data.message || "Unable to load your purchased products.");
-        } else {
-          setItems(data.items || []);
-          setOrders(data.orders || []);
+        if (!ok) {
+          setError(data?.error || "Unable to load your library.");
+          setLoading(false);
+          return;
         }
-      } catch {
-        if (active) setError("Network error while loading your library.");
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-    load();
+        setItems(data.items || []);
+        setOrders(data.orders || []);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setError("Network error while loading your library.");
+        setLoading(false);
+      });
     return () => {
       active = false;
     };
   }, []);
 
   async function handleDownload(entitlementId) {
-    setDownloadingId(entitlementId);
     setError("");
+    setDownloadingId(entitlementId);
     try {
       const res = await fetch(`/api/my-journey/library/${entitlementId}/download`);
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.success || !data.downloadUrl) {
-        setError(data.message || "Unable to start download.");
-      } else {
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Unable to generate secure download link.");
+        setDownloadingId("");
+        return;
+      }
+      if (data.downloadUrl) {
         window.open(data.downloadUrl, "_blank", "noopener,noreferrer");
       }
     } catch {
-      setError("Network error while preparing your download.");
+      setError("Network error while preparing download.");
     } finally {
-      setDownloadingId(null);
+      setDownloadingId("");
     }
   }
 
-  return (
-    <div style={{ display: "grid", gap: "20px" }}>
-      <div>
-        <h1 style={{ margin: "0 0 6px", color: "#3C1628", fontSize: "1.6rem" }}>My Digital Library</h1>
-        <p style={{ margin: 0, color: "#6E5D63", fontSize: "0.95rem" }}>
-          Access and download the SORA digital guides and toolkits you have purchased.
-        </p>
-      </div>
+  const categories = useMemo(() => {
+    const set = new Set(items.map((item) => item.category).filter(Boolean));
+    return Array.from(set);
+  }, [items]);
 
-      {error && (
-        <div style={{ background: "#FCE8E6", color: "#9E2A2B", padding: "12px 16px", borderRadius: "10px", fontSize: "0.9rem" }}>
-          {error}
-        </div>
+  const filteredItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return items.filter((item) => {
+      if (categoryFilter !== "all" && item.category !== categoryFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        String(item.productTitle || "").toLowerCase().includes(q) ||
+        String(item.shortDescription || "").toLowerCase().includes(q) ||
+        String(item.category || "").toLowerCase().includes(q)
+      );
+    });
+  }, [items, searchQuery, categoryFilter]);
+
+  const activeCount = items.filter((i) => i.accessStatus === "active").length;
+  const downloadableCount = items.filter((i) => i.canDownload).length;
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+      <JourneyPageHeader
+        title="My Library"
+        subtitle="Access your purchased SORA digital guides, fertility workbooks, and order receipts."
+        breadcrumbs={[{ label: "Overview", href: "/my-journey" }, { label: "My Library" }]}
+        actions={
+          <Link href="/products" className={styles.btnSecondary}>
+            <ShoppingBag size={15} /> Browse SORA Shop
+          </Link>
+        }
+      />
+
+      {error && <AlertBanner type="error" message={error} />}
+
+      {!loading && items.length > 0 && (
+        <section className={styles.statsGrid}>
+          <JourneyStatCard
+            label="Library Items"
+            value={items.length}
+            hint={`${activeCount} active entitlement${activeCount === 1 ? "" : "s"}`}
+            tone="rose"
+            icon={<BookOpen size={15} />}
+          />
+          <JourneyStatCard
+            label="Ready to Download"
+            value={downloadableCount}
+            hint="Signed private download links"
+            tone="sage"
+            icon={<CheckCircle2 size={15} />}
+          />
+          <JourneyStatCard
+            label="Total Orders"
+            value={orders.length}
+            hint="Recorded purchase history"
+            tone="amber"
+            icon={<Clock size={15} />}
+          />
+        </section>
+      )}
+
+      {!loading && items.length > 0 && (
+        <section className={styles.card} style={{ padding: "14px 18px" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center", justifyContent: "space-between" }}>
+            <div style={{ position: "relative", flex: "1 1 240px", maxWidth: "360px" }}>
+              <Search
+                size={15}
+                style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "#7D7075" }}
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search guides or topics..."
+                className={styles.input}
+                style={{ paddingLeft: "36px" }}
+                aria-label="Search library items"
+              />
+            </div>
+
+            {categories.length > 1 && (
+              <div className={styles.tabGroup}>
+                <button
+                  type="button"
+                  className={`${styles.tabBtn} ${categoryFilter === "all" ? styles.tabBtnActive : ""}`}
+                  onClick={() => setCategoryFilter("all")}
+                >
+                  All ({items.length})
+                </button>
+                {categories.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    className={`${styles.tabBtn} ${categoryFilter === cat ? styles.tabBtnActive : ""}`}
+                    onClick={() => setCategoryFilter(cat)}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
       )}
 
       {loading ? (
-        <div style={{ background: "#fff", border: "1px solid #E5D7CE", borderRadius: "14px", padding: "36px", textAlign: "center", color: "#6E5D63" }}>
-          Loading your purchased products...
-        </div>
+        <LoadingSkeleton rows={3} />
       ) : items.length === 0 ? (
-        <div style={{ background: "#fff", border: "1px solid #E5D7CE", borderRadius: "16px", padding: "40px 24px", textAlign: "center" }}>
-          <ShoppingBag size={30} style={{ color: "#C48374", marginBottom: "10px" }} />
-          <h2 style={{ margin: "0 0 8px", color: "#3C1628", fontSize: "1.12rem" }}>No purchased guides yet</h2>
-          <p style={{ margin: "0 0 18px", color: "#6E5D63", fontSize: "0.92rem" }}>
-            When you purchase a SORA digital guide or preparation toolkit, it will appear here for secure download.
-          </p>
-          <Link
-            href="/products"
-            style={{ display: "inline-block", padding: "10px 18px", borderRadius: "10px", background: "#3C1628", color: "#fff", textDecoration: "none", fontWeight: 600 }}
-          >
-            Browse Digital Guides
-          </Link>
-        </div>
+        <EmptyState
+          icon={<BookOpen size={22} />}
+          title="Your Digital Library is Empty"
+          description="Any fertility workbooks, nutrition guides, or digital products you purchase from SORA Shop will appear here with instant secure downloads."
+          action={
+            <Link href="/products" className={styles.btnPrimary}>
+              <ShoppingBag size={15} /> Explore Digital Guides
+            </Link>
+          }
+        />
+      ) : filteredItems.length === 0 ? (
+        <EmptyState
+          icon={<Search size={22} />}
+          title="No Matching Guides Found"
+          description="Try clearing your search or switching the category filter."
+          action={
+            <button
+              type="button"
+              className={styles.btnSecondary}
+              onClick={() => {
+                setSearchQuery("");
+                setCategoryFilter("all");
+              }}
+            >
+              Reset Filters
+            </button>
+          }
+        />
       ) : (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: "18px" }}>
-          {items.map((item) => (
-            <div
+          {filteredItems.map((item) => (
+            <article
               key={item.entitlementId}
-              style={{ background: "#fff", border: "1px solid #E5D7CE", borderRadius: "16px", overflow: "hidden", display: "flex", flexDirection: "column" }}
+              className={styles.card}
+              style={{ padding: 0, overflow: "hidden", display: "flex", flexDirection: "column" }}
             >
               <img
                 src={item.coverImageUrl || "/hero-fertility.jpg"}
                 alt={item.productTitle}
-                style={{ width: "100%", height: "160px", objectFit: "cover" }}
+                style={{ width: "100%", height: "164px", objectFit: "cover" }}
               />
-              <div style={{ padding: "16px", display: "flex", flexDirection: "column", gap: "8px", flex: 1 }}>
+              <div style={{ padding: "18px", display: "flex", flexDirection: "column", gap: "10px", flex: 1 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
-                  <span style={{ fontSize: "0.75rem", fontWeight: 600, color: "#7C4D5B" }}>{item.category}</span>
+                  <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "#7C4D5B", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                    {item.category || "Digital Guide"}
+                  </span>
                   <span
+                    className={styles.pill}
                     style={{
-                      fontSize: "0.74rem",
-                      fontWeight: 600,
-                      padding: "3px 8px",
-                      borderRadius: "999px",
-                      background: item.accessStatus === "active" ? "#E7F4EC" : "#FCE8E6",
-                      color: item.accessStatus === "active" ? "#1B6E3D" : "#9E2A2B",
+                      background: item.accessStatus === "active" ? "#EDF5F0" : "#FCE8E6",
+                      color: item.accessStatus === "active" ? "#2E6045" : "#9E2A2B",
+                      borderColor: item.accessStatus === "active" ? "#CBE0D3" : "#F3C3BF",
                     }}
                   >
                     {item.accessStatus === "active" ? "Active" : item.accessStatus}
                   </span>
                 </div>
 
-                <h2 style={{ margin: 0, fontSize: "1.04rem", color: "#3C1628" }}>{item.productTitle}</h2>
-                <p style={{ margin: 0, fontSize: "0.84rem", color: "#6E5D63", lineHeight: 1.45 }}>
+                <h2 style={{ margin: 0, fontFamily: "var(--font-serif, Georgia, serif)", fontSize: "1.14rem", color: "#3C1628" }}>
+                  {item.productTitle}
+                </h2>
+                <p style={{ margin: 0, fontSize: "0.86rem", color: "#6E5D63", lineHeight: 1.5 }}>
                   {item.shortDescription}
                 </p>
 
-                <div style={{ marginTop: "auto", paddingTop: "10px", borderTop: "1px solid #F1EAE4", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+                <div
+                  style={{
+                    marginTop: "auto",
+                    paddingTop: "12px",
+                    borderTop: "1px solid #F1EAE4",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: "10px",
+                  }}
+                >
                   <span style={{ fontSize: "0.78rem", color: "#7C6D73" }}>
                     Purchased {new Date(item.purchasedAt).toLocaleDateString("en-IN")}
                   </span>
@@ -131,19 +264,8 @@ export default function CustomerLibraryPage() {
                       type="button"
                       disabled={downloadingId === item.entitlementId}
                       onClick={() => handleDownload(item.entitlementId)}
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "6px",
-                        padding: "8px 12px",
-                        borderRadius: "9px",
-                        border: "none",
-                        background: "#3C1628",
-                        color: "#fff",
-                        fontSize: "0.82rem",
-                        fontWeight: 600,
-                        cursor: "pointer",
-                      }}
+                      className={styles.btnPrimary}
+                      style={{ padding: "8px 14px", fontSize: "0.82rem" }}
                     >
                       <Download size={14} />
                       {downloadingId === item.entitlementId ? "Preparing..." : `Download ${item.fileType || ""}`}
@@ -155,16 +277,14 @@ export default function CustomerLibraryPage() {
                   )}
                 </div>
               </div>
-            </div>
+            </article>
           ))}
         </div>
       )}
 
       {!loading && orders.length > 0 && (
-        <section style={{ background: "#fff", border: "1px solid #E5D7CE", borderRadius: "16px", padding: "20px", marginTop: "8px" }}>
-          <h2 style={{ margin: "0 0 14px", color: "#3C1628", fontSize: "1.12rem" }}>
-            Order History &amp; Purchase Details
-          </h2>
+        <section className={styles.card}>
+          <h2 className={styles.cardTitle}>Order History &amp; Purchase Details</h2>
           <div style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.86rem" }}>
               <thead>
@@ -193,7 +313,7 @@ export default function CustomerLibraryPage() {
                       {(ord.status === "pending" || ord.status === "failed") && ord.productSlug ? (
                         <Link
                           href={`/checkout?product=${encodeURIComponent(ord.productSlug)}`}
-                          style={{ color: "#3C1628", fontWeight: 600, textDecoration: "underline" }}
+                          style={{ color: "#B85D6F", fontWeight: 600, textDecoration: "underline" }}
                         >
                           Retry Checkout
                         </Link>

@@ -1,23 +1,72 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Script from "next/script";
-import { ArrowLeft, Lock, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Lock, ShieldCheck, Trash2 } from "lucide-react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import { formatPriceMinorUnits, PRODUCT_TYPE_LABELS } from "@/lib/commerce/format";
+import { useDigitalCart } from "@/lib/commerce/cart";
 import styles from "./checkout.module.css";
 
-export default function ClientCheckout({ product, initialEmail = "" }) {
+export default function ClientCheckout({
+  product = null,
+  cartMode = false,
+  catalogProducts = [],
+  initialEmail = "",
+}) {
   const router = useRouter();
+  const cart = useDigitalCart();
   const [customerEmail, setCustomerEmail] = useState(initialEmail);
   const [customerName, setCustomerName] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
-  if (!product) {
+  const checkoutItems = useMemo(() => {
+    if (product) {
+      return [
+        {
+          id: product.id,
+          slug: product.slug,
+          title: product.title,
+          priceAmount: product.priceAmount,
+          currency: product.currency,
+          productType: product.productType,
+          category: product.category,
+        },
+      ];
+    }
+
+    if (!cartMode) return [];
+    const bySlug = new Map(catalogProducts.map((p) => [p.slug, p]));
+    return cart.items
+      .map((item) => bySlug.get(item.slug) || item)
+      .filter((item) => Number(item.priceAmount) > 0);
+  }, [product, cartMode, catalogProducts, cart.items]);
+
+  const totalPaise = checkoutItems.reduce(
+    (sum, item) => sum + Number(item.priceAmount || 0),
+    0
+  );
+  const primaryCurrency = checkoutItems[0]?.currency || "INR";
+
+  if (cartMode && !cart.hydrated) {
+    return (
+      <div className={styles.container}>
+        <Navbar />
+        <main className={styles.main}>
+          <div className={styles.card}>
+            <p className={styles.subtitle}>Loading your cart items...</p>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (checkoutItems.length === 0) {
     return (
       <div className={styles.container}>
         <Navbar />
@@ -25,10 +74,16 @@ export default function ClientCheckout({ product, initialEmail = "" }) {
           <div className={styles.card}>
             <h1 className={styles.title}>Select a digital product</h1>
             <p className={styles.subtitle}>
-              No active product was specified for checkout. Browse our published digital guides to begin.
+              {cartMode
+                ? "Your cart is currently empty. Add guides or workbooks from the SORA Digital Store to begin checkout."
+                : "No active product was specified for checkout. Browse our published digital guides to begin."}
             </p>
-            <Link href="/products" className={styles.submitBtn} style={{ textDecoration: "none", width: "auto" }}>
-              Browse Digital Guides
+            <Link
+              href="/products"
+              className={styles.submitBtn}
+              style={{ textDecoration: "none", width: "auto" }}
+            >
+              Browse Digital Store
             </Link>
           </div>
         </main>
@@ -36,6 +91,8 @@ export default function ClientCheckout({ product, initialEmail = "" }) {
       </div>
     );
   }
+
+  const primarySlug = checkoutItems[0].slug;
 
   const handleCheckout = async (e) => {
     e.preventDefault();
@@ -54,7 +111,8 @@ export default function ClientCheckout({ product, initialEmail = "" }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          productSlug: product.slug,
+          productSlug: primarySlug,
+          productIdentifiers: checkoutItems.map((item) => item.slug),
           customerEmail: trimmedEmail,
           customerName: customerName.trim(),
         }),
@@ -102,9 +160,13 @@ export default function ClientCheckout({ product, initialEmail = "" }) {
             const verifyData = await verifyRes.json();
             if (!verifyRes.ok || !verifyData.success) {
               router.push(
-                `/order/failed?order=${encodeURIComponent(orderRef)}&product=${encodeURIComponent(product.slug)}&reason=verification_failed`
+                `/order/failed?order=${encodeURIComponent(orderRef)}&product=${encodeURIComponent(primarySlug)}&reason=verification_failed`
               );
               return;
+            }
+
+            if (cartMode) {
+              cart.clearCart();
             }
 
             router.push(
@@ -112,7 +174,7 @@ export default function ClientCheckout({ product, initialEmail = "" }) {
             );
           } catch {
             router.push(
-              `/order/failed?order=${encodeURIComponent(orderRef)}&product=${encodeURIComponent(product.slug)}&reason=verification_error`
+              `/order/failed?order=${encodeURIComponent(orderRef)}&product=${encodeURIComponent(primarySlug)}&reason=verification_error`
             );
           }
         },
@@ -127,7 +189,7 @@ export default function ClientCheckout({ product, initialEmail = "" }) {
       rzp.on("payment.failed", function () {
         setSubmitting(false);
         router.push(
-          `/order/failed?order=${encodeURIComponent(orderRef)}&product=${encodeURIComponent(product.slug)}&reason=payment_failed`
+          `/order/failed?order=${encodeURIComponent(orderRef)}&product=${encodeURIComponent(primarySlug)}&reason=payment_failed`
         );
       });
 
@@ -144,8 +206,12 @@ export default function ClientCheckout({ product, initialEmail = "" }) {
       <Navbar />
 
       <main className={styles.main}>
-        <Link href={`/products/${product.slug}`} className={styles.backLink}>
-          <ArrowLeft size={16} aria-hidden="true" /> Back to product details
+        <Link
+          href={product ? `/products/${product.slug}` : "/products"}
+          className={styles.backLink}
+        >
+          <ArrowLeft size={16} aria-hidden="true" />{" "}
+          {product ? "Back to product details" : "Back to Digital Store"}
         </Link>
 
         <div className={styles.grid}>
@@ -199,7 +265,7 @@ export default function ClientCheckout({ product, initialEmail = "" }) {
                 <Lock size={17} aria-hidden="true" />
                 {submitting
                   ? "Preparing Checkout..."
-                  : `Pay ${formatPriceMinorUnits(product.price_paise, product.currency)} with Razorpay`}
+                  : `Pay ${formatPriceMinorUnits(totalPaise, primaryCurrency)} with Razorpay`}
               </button>
             </form>
 
@@ -213,27 +279,48 @@ export default function ClientCheckout({ product, initialEmail = "" }) {
 
           <aside className={styles.card} aria-label="Order summary">
             <h2 className={styles.title} style={{ fontSize: "1.25rem" }}>
-              Order Summary
+              Order Summary ({checkoutItems.length})
             </h2>
-            <div className={styles.summaryRow}>
-              <span>Product</span>
-              <strong>{product.title}</strong>
-            </div>
-            <div className={styles.summaryRow}>
-              <span>Type</span>
-              <span>{PRODUCT_TYPE_LABELS[product.product_type] || "Digital Guide"}</span>
-            </div>
-            <div className={styles.summaryRow}>
-              <span>Category</span>
-              <span>{product.category}</span>
-            </div>
+
+            {checkoutItems.map((item) => (
+              <div key={item.slug} className={styles.summaryRow} style={{ alignItems: "flex-start" }}>
+                <div style={{ flex: 1, paddingRight: "8px" }}>
+                  <strong style={{ display: "block", color: "#242124" }}>{item.title}</strong>
+                  <span style={{ fontSize: "0.78rem", color: "#5c5658" }}>
+                    {PRODUCT_TYPE_LABELS[item.productType] || "Digital Guide"} • {item.category}
+                  </span>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                  <span style={{ fontWeight: 600 }}>
+                    {formatPriceMinorUnits(item.priceAmount, item.currency)}
+                  </span>
+                  {cartMode && !product && (
+                    <button
+                      type="button"
+                      onClick={() => cart.removeItem(item.slug)}
+                      aria-label={`Remove ${item.title}`}
+                      style={{
+                        border: "none",
+                        background: "transparent",
+                        color: "#7C6D73",
+                        cursor: "pointer",
+                        padding: "2px",
+                      }}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+
             <div className={styles.summaryRow}>
               <span>Currency</span>
-              <span>{product.currency}</span>
+              <span>{primaryCurrency}</span>
             </div>
             <div className={styles.summaryTotal}>
               <span>Total</span>
-              <span>{formatPriceMinorUnits(product.price_paise, product.currency)}</span>
+              <span>{formatPriceMinorUnits(totalPaise, primaryCurrency)}</span>
             </div>
           </aside>
         </div>

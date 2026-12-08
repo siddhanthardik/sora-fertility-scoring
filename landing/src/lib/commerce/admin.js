@@ -94,6 +94,16 @@ export function mapDbProductToAdminDTO(product, stats = null) {
     seo_title: meta.seo_title || "",
     seo_description: meta.seo_description || "",
     tags: Array.isArray(meta.tags) ? meta.tags : [],
+    display_order: Number.isInteger(product.display_order)
+      ? product.display_order
+      : Number.isInteger(meta.display_order)
+      ? meta.display_order
+      : 0,
+    is_available:
+      typeof product.is_available === "boolean"
+        ? product.is_available
+        : meta.is_available !== false,
+    faqs: Array.isArray(meta.faqs) ? meta.faqs : [],
     has_file: Boolean(product.storage_object_path),
     file_info: meta.file_info || null,
     file_versions: Array.isArray(meta.file_versions) ? meta.file_versions : [],
@@ -218,6 +228,40 @@ export function validateProductPayload(payload, { isUpdate = false, existingMeta
       .map((t) => sanitizeRichText(String(t || "")).slice(0, 40))
       .filter(Boolean)
       .slice(0, 15);
+  }
+  if (payload.display_order !== undefined && payload.display_order !== "") {
+    const orderNum = Number(payload.display_order);
+    if (!Number.isInteger(orderNum) || orderNum < 0 || orderNum > 9999) {
+      errors.push("Display order must be a whole number between 0 and 9999.");
+    } else {
+      nextMeta.display_order = orderNum;
+    }
+  }
+  if (payload.is_available !== undefined) {
+    nextMeta.is_available = payload.is_available !== false && payload.is_available !== "false";
+  }
+  if (payload.faqs !== undefined) {
+    let parsedFaqs = [];
+    if (Array.isArray(payload.faqs)) {
+      parsedFaqs = payload.faqs
+        .map((f) => ({
+          question: sanitizeRichText(String(f?.question || "")).slice(0, 240),
+          answer: sanitizeRichText(String(f?.answer || "")).slice(0, 1000),
+        }))
+        .filter((f) => f.question && f.answer);
+    } else if (typeof payload.faqs === "string") {
+      parsedFaqs = payload.faqs
+        .split(/\r?\n/)
+        .map((line) => {
+          const parts = line.split("|");
+          if (parts.length < 2) return null;
+          const question = sanitizeRichText(parts[0]).slice(0, 240);
+          const answer = sanitizeRichText(parts.slice(1).join("|")).slice(0, 1000);
+          return question && answer ? { question, answer } : null;
+        })
+        .filter(Boolean);
+    }
+    nextMeta.faqs = parsedFaqs.slice(0, 15);
   }
   if (payload.compare_at_paise !== undefined || payload.compare_at_inr !== undefined) {
     const rawComp =
@@ -460,6 +504,7 @@ export function computeDigitalSalesMetrics({
   );
 
   return {
+    totalOrders: orders.length,
     totalPaidOrders: paidOrders.length,
     totalRefundedOrders: refundedOrders.length,
     totalPendingOrders: pendingOrders.length,
@@ -475,4 +520,62 @@ export function computeDigitalSalesMetrics({
     topProducts,
     salesOverTime,
   };
+}
+
+function escapeCsvCell(value) {
+  let str = String(value ?? "").replace(/\r?\n/g, " ");
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  if (/[",]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+export function formatOrdersCsv(orders = []) {
+  const headers = [
+    "Order Ref",
+    "Order ID",
+    "Customer Name",
+    "Customer Email",
+    "Products",
+    "Amount (INR)",
+    "Currency",
+    "Order Status",
+    "Payment Status",
+    "Gateway",
+    "Razorpay Order ID",
+    "Razorpay Payment ID",
+    "Access Status",
+    "Created At",
+  ];
+  const rows = [headers.map(escapeCsvCell).join(",")];
+  for (const o of orders) {
+    const productsList = Array.isArray(o.products)
+      ? o.products.map((p) => `${p.title} x${p.quantity || 1}`).join("; ")
+      : "";
+    const amountInr = ((Number(o.amountPaise) || 0) / 100).toFixed(2);
+    rows.push(
+      [
+        o.orderRef || "",
+        o.id || "",
+        o.customerName || "",
+        o.customerEmail || "",
+        productsList,
+        amountInr,
+        o.currency || "INR",
+        o.orderStatus || "",
+        o.paymentStatus || "",
+        o.provider || "razorpay",
+        o.razorpayOrderId || "",
+        o.razorpayPaymentId || "",
+        o.entitlementStatus || "none",
+        o.createdAt || "",
+      ]
+        .map(escapeCsvCell)
+        .join(",")
+    );
+  }
+  return rows.join("\r\n");
 }

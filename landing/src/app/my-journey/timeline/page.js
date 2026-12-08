@@ -4,8 +4,8 @@ import {
   getConsumerSession,
 } from "@/lib/consumer-auth";
 import { buildJourneyTimeline } from "@/lib/journey/validation";
+import { JourneyPageHeader } from "@/components/journey/JourneyPrimitives";
 import TimelineClient from "./TimelineClient";
-import styles from "../journey.module.css";
 
 export const revalidate = 0;
 
@@ -33,13 +33,12 @@ export default async function TimelinePage() {
   });
 
   return (
-    <div>
-      <header className={styles.pageHeader}>
-        <h1 className={styles.pageTitle}>Personal Journey Timeline</h1>
-        <p className={styles.pageSubtitle}>
-          A chronological view of your own cycle logs, journal entries, medications, documents, and appointments.
-        </p>
-      </header>
+    <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+      <JourneyPageHeader
+        title="Personal Journey Timeline"
+        subtitle="A chronological view of your cycle logs, journal entries, medications, documents, and appointments."
+        breadcrumbs={[{ label: "Overview", href: "/my-journey" }, { label: "Timeline" }]}
+      />
 
       <TimelineClient timeline={timeline} />
     </div>

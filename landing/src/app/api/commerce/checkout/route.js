@@ -22,6 +22,11 @@ export async function POST(request) {
 
     const result = await createConsumerCheckout({
       productIdentifier: body.productSlug || body.productId || body.productIdentifier,
+      productIdentifiers: Array.isArray(body.productIdentifiers)
+        ? body.productIdentifiers
+        : Array.isArray(body.items)
+        ? body.items
+        : undefined,
       customerEmail: body.customerEmail,
       customerName: body.customerName,
       userId,

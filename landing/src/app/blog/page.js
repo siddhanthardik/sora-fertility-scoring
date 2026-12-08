@@ -296,7 +296,7 @@ export default async function BlogIndex({ searchParams }) {
                 Explore Free Tools
               </Link>
               <Link href="/products" className="sora-btn sora-btn-secondary">
-                Digital Guides (Coming Soon)
+                Explore Digital Store
               </Link>
             </div>
 

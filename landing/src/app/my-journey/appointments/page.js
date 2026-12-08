@@ -1,26 +1,42 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { CalendarDays, Edit3, List, Plus, Search, Trash2 } from "lucide-react";
+import {
+  AlertBanner,
+  ConfirmDialog,
+  EmptyState,
+  JourneyPageHeader,
+  LoadingSkeleton,
+  ModalDialog,
+} from "@/components/journey/JourneyPrimitives";
+import FertilityCalendar from "@/components/journey/FertilityCalendar";
 import styles from "../journey.module.css";
 
 export default function AppointmentsPage() {
   const [appointments, setAppointments] = useState([]);
-  const [filter, setFilter] = useState("all");
+  const [filter, setFilter] = useState("upcoming");
+  const [viewMode, setViewMode] = useState("list");
+  const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
   const [appointmentAt, setAppointmentAt] = useState("");
   const [doctorOrClinic, setDoctorOrClinic] = useState("");
   const [locationOrLink, setLocationOrLink] = useState("");
   const [notes, setNotes] = useState("");
 
+  const [editing, setEditing] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+
   const loadAppointments = useCallback(async () => {
     try {
       const res = await fetch("/api/my-journey/appointments");
       const data = await res.json();
       if (res.ok && data.success) setAppointments(data.appointments || []);
+      else setError(data.message || "Unable to load appointments.");
     } catch {
       setError("Unable to load appointments.");
     } finally {
@@ -30,24 +46,31 @@ export default function AppointmentsPage() {
 
   useEffect(() => {
     let active = true;
-    fetch("/api/my-journey/appointments")
-      .then((res) => res.json().then((data) => ({ ok: res.ok, data })))
-      .then(({ ok, data }) => {
-        if (active && ok && data.success) setAppointments(data.appointments || []);
-      })
-      .catch(() => {
-        if (active) setError("Unable to load appointments.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => { active = false; };
-  }, []);
+    queueMicrotask(() => {
+      if (active) loadAppointments();
+    });
+    return () => {
+      active = false;
+    };
+  }, [loadAppointments]);
+
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return appointments.filter((a) => {
+      if (filter === "upcoming" && a.status !== "upcoming") return false;
+      if (filter === "past" && a.status === "upcoming") return false;
+      if (!q) return true;
+      return `${a.doctor_or_clinic} ${a.location_or_link || ""} ${a.notes || ""}`
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [appointments, filter, searchQuery]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
     if (saving) return;
     setError("");
+    setNotice("");
     setSaving(true);
     try {
       const res = await fetch("/api/my-journey/appointments", {
@@ -67,6 +90,38 @@ export default function AppointmentsPage() {
       setDoctorOrClinic("");
       setLocationOrLink("");
       setNotes("");
+      setNotice("Appointment added to your record.");
+      await loadAppointments();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleUpdate = async (e) => {
+    e.preventDefault();
+    if (!editing || saving) return;
+    setError("");
+    setNotice("");
+    setSaving(true);
+    try {
+      const res = await fetch("/api/my-journey/appointments", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: editing.id,
+          appointment_at: editing.appointment_at,
+          doctor_or_clinic: editing.doctor_or_clinic,
+          location_or_link: editing.location_or_link || "",
+          notes: editing.notes || "",
+          status: editing.status,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || "Failed to update.");
+      setEditing(null);
+      setNotice("Appointment updated.");
       await loadAppointments();
     } catch (err) {
       setError(err.message);
@@ -81,116 +136,292 @@ export default function AppointmentsPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id, status }),
     });
+    setNotice(`Appointment marked as ${status}.`);
     await loadAppointments();
   };
 
-  const handleDelete = async (id) => {
-    await fetch(`/api/my-journey/appointments?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    await fetch(`/api/my-journey/appointments?id=${encodeURIComponent(deleteTarget.id)}`, {
+      method: "DELETE",
+    });
+    setDeleteTarget(null);
+    setNotice("Appointment removed.");
     await loadAppointments();
   };
-
-  const filteredAppointments = appointments.filter((a) =>
-    filter === "all" ? true : a.status === filter
-  );
 
   return (
-    <div>
-      <header className={styles.pageHeader}>
-        <h1 className={styles.pageTitle}>Appointments</h1>
-        <p className={styles.pageSubtitle}>
-          Organise upcoming clinic visits, tele-consults, and preparation questions in one place.
-        </p>
-      </header>
-
-      <div className={styles.twoColSplit}>
-        <section className={styles.card}>
-          <div className={styles.cardTitle} style={{ flexWrap: "wrap" }}>
-            <span>Upcoming &amp; Past Appointments</span>
-            <div style={{ display: "inline-flex", background: "#faf7f2", border: "1px solid #e6ddd3", borderRadius: "8px", padding: "3px", gap: "2px" }}>
-              {["all", "upcoming", "completed"].map((tab) => (
+    <div style={{ display: "grid", gap: "20px" }}>
+      <JourneyPageHeader
+        title="Appointments"
+        subtitle="Track upcoming clinic visits, doctor names, teleconsultation links, and follow-up notes."
+        breadcrumbs={[
+          { label: "Overview", href: "/my-journey" },
+          { label: "Appointments" },
+        ]}
+        actions={
+          <div style={{ display: "flex", gap: "6px" }}>
+            {[
+              { id: "list", label: "List", icon: List },
+              { id: "calendar", label: "Calendar", icon: CalendarDays },
+            ].map((v) => {
+              const Icon = v.icon;
+              const active = viewMode === v.id;
+              return (
                 <button
-                  key={tab}
+                  key={v.id}
                   type="button"
-                  onClick={() => setFilter(tab)}
+                  onClick={() => setViewMode(v.id)}
                   style={{
-                    border: "none",
-                    borderRadius: "6px",
-                    padding: "5px 10px",
-                    fontSize: "0.78rem",
-                    fontWeight: filter === tab ? 600 : 500,
-                    background: filter === tab ? "#ffffff" : "transparent",
-                    color: filter === tab ? "#242124" : "#5c5658",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "6px",
+                    padding: "8px 12px",
+                    borderRadius: "8px",
+                    border: `1px solid ${active ? "#B85D6F" : "#D6CCC0"}`,
+                    background: active ? "#B85D6F" : "#FFFFFF",
+                    color: active ? "#FFFFFF" : "#3C1628",
+                    fontSize: "0.82rem",
+                    fontWeight: 600,
                     cursor: "pointer",
-                    textTransform: "capitalize",
                   }}
                 >
-                  {tab}
+                  <Icon size={14} aria-hidden="true" />
+                  {v.label}
                 </button>
-              ))}
+              );
+            })}
+          </div>
+        }
+      />
+
+      <AlertBanner type="error" message={error} />
+      <AlertBanner type="success" message={notice} />
+
+      <section className={styles.card} style={{ marginBottom: 0 }}>
+        <h2 className={styles.cardTitle}>Add Appointment Reminder</h2>
+        <form onSubmit={handleCreate}>
+          <div className={styles.formGrid}>
+            <div className={styles.formGroup}>
+              <label htmlFor="appt-at" className={styles.label}>
+                Date &amp; Time *
+              </label>
+              <input
+                id="appt-at"
+                type="datetime-local"
+                required
+                value={appointmentAt}
+                onChange={(e) => setAppointmentAt(e.target.value)}
+                className={styles.input}
+              />
+            </div>
+            <div className={styles.formGroup}>
+              <label htmlFor="appt-doctor" className={styles.label}>
+                Doctor or Clinic *
+              </label>
+              <input
+                id="appt-doctor"
+                type="text"
+                required
+                value={doctorOrClinic}
+                onChange={(e) => setDoctorOrClinic(e.target.value)}
+                placeholder="e.g. Dr. Mehta — Fertility Clinic"
+                className={styles.input}
+              />
+            </div>
+            <div className={styles.formGroup}>
+              <label htmlFor="appt-location" className={styles.label}>
+                Location or Telehealth Link
+              </label>
+              <input
+                id="appt-location"
+                type="text"
+                value={locationOrLink}
+                onChange={(e) => setLocationOrLink(e.target.value)}
+                placeholder="Clinic address or video link"
+                className={styles.input}
+              />
             </div>
           </div>
-          {loading ? (
-            <p className={styles.emptyText}>Loading appointments...</p>
-          ) : filteredAppointments.length === 0 ? (
-            <p className={styles.emptyText}>No appointments recorded yet.</p>
-          ) : (
-            filteredAppointments.map((a) => (
-              <div key={a.id} className={styles.listItem}>
-                <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                    <strong>{a.doctor_or_clinic}</strong>
-                    <span style={{ fontSize: "0.74rem", fontWeight: 600, padding: "2px 8px", borderRadius: "9999px", background: a.status === "upcoming" ? "#f8ecee" : "#edf2ee", color: a.status === "upcoming" ? "#b85d6f" : "#395745", textTransform: "capitalize" }}>
-                      {a.status}
-                    </span>
-                  </div>
-                  <div style={{ fontSize: "0.84rem", color: "#5c5658", marginTop: "4px" }}>
-                    {new Date(a.appointment_at).toLocaleString()}
-                    {a.location_or_link ? ` • ${a.location_or_link}` : ""}
-                  </div>
-                  {a.notes && <div style={{ fontSize: "0.86rem", marginTop: "4px" }}>{a.notes}</div>}
-                </div>
-                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                  {a.status === "upcoming" && (
-                    <button type="button" onClick={() => updateStatus(a.id, "completed")} className={styles.btnSecondary}>
-                      Mark Completed
-                    </button>
-                  )}
-                  <button type="button" onClick={() => handleDelete(a.id)} className={styles.btnDanger} aria-label="Delete appointment">
-                    <Trash2 size={14} aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-            ))
-          )}
+
+          <div className={styles.formGroup} style={{ marginTop: "10px" }}>
+            <label htmlFor="appt-notes" className={styles.label}>
+              Questions &amp; Notes
+            </label>
+            <textarea
+              id="appt-notes"
+              rows={2}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Questions to ask or lab reports to bring..."
+              className={styles.textarea}
+            />
+          </div>
+
+          <button type="submit" disabled={saving} className={styles.btnPrimary} style={{ marginTop: "12px" }}>
+            <Plus size={15} aria-hidden="true" /> {saving ? "Saving..." : "Save Appointment"}
+          </button>
+        </form>
+      </section>
+
+      {viewMode === "calendar" && (
+        <section className={styles.card} style={{ marginBottom: 0 }}>
+          <h2 className={styles.cardTitle}>Appointment Calendar</h2>
+          <FertilityCalendar appointments={appointments} />
         </section>
+      )}
 
-        <section className={styles.card}>
-          <h2 className={styles.cardTitle}>Add Appointment</h2>
-          {error && <div className={styles.errorBanner} role="alert">{error}</div>}
-          <form onSubmit={handleCreate}>
-            <div style={{ marginBottom: "14px" }}>
-              <label htmlFor="apptAt" className={styles.label}>Date &amp; Time *</label>
-              <input id="apptAt" type="datetime-local" required value={appointmentAt} onChange={(e) => setAppointmentAt(e.target.value)} className={styles.input} />
-            </div>
-            <div style={{ marginBottom: "14px" }}>
-              <label htmlFor="doctorClinic" className={styles.label}>Clinician or Clinic *</label>
-              <input id="doctorClinic" type="text" required value={doctorOrClinic} onChange={(e) => setDoctorOrClinic(e.target.value)} className={styles.input} placeholder="e.g., Dr. Elena Vance · Follow-up" />
-            </div>
-            <div style={{ marginBottom: "14px" }}>
-              <label htmlFor="locationLink" className={styles.label}>Location or Video Link</label>
-              <input id="locationLink" type="text" value={locationOrLink} onChange={(e) => setLocationOrLink(e.target.value)} className={styles.input} placeholder="e.g., Video Consult or Clinic Suite 400" />
-            </div>
-            <div style={{ marginBottom: "16px" }}>
-              <label htmlFor="apptNotes" className={styles.label}>Questions &amp; Notes</label>
-              <textarea id="apptNotes" value={notes} onChange={(e) => setNotes(e.target.value)} className={styles.textarea} style={{ minHeight: "84px" }} placeholder="Preparation questions, lab results to review..." />
-            </div>
+      <section className={styles.card} style={{ marginBottom: 0 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "12px", marginBottom: "14px" }}>
+          <div style={{ display: "flex", gap: "8px" }}>
+            {[
+              { id: "upcoming", label: "Upcoming" },
+              { id: "past", label: "Past & Cancelled" },
+              { id: "all", label: "All" },
+            ].map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setFilter(t.id)}
+                style={{
+                  padding: "7px 14px",
+                  borderRadius: "8px",
+                  border: `1px solid ${filter === t.id ? "#B85D6F" : "#D6CCC0"}`,
+                  background: filter === t.id ? "#B85D6F" : "#FFFFFF",
+                  color: filter === t.id ? "#FFFFFF" : "#3C1628",
+                  fontSize: "0.84rem",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
 
-            <button type="submit" disabled={saving} className={styles.btnPrimary} style={{ width: "100%", justifyContent: "center" }}>
-              {saving ? "Saving..." : "Save Appointment"}
+          <div style={{ position: "relative" }}>
+            <Search size={14} style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", color: "#7C6D73" }} />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search doctor or notes..."
+              aria-label="Search appointments"
+              className={styles.input}
+              style={{ paddingLeft: "30px", width: "220px" }}
+            />
+          </div>
+        </div>
+
+        {loading ? (
+          <LoadingSkeleton rows={3} />
+        ) : filtered.length === 0 ? (
+          <EmptyState
+            title="No appointments in this view"
+            description="Add an appointment reminder above or switch tabs to review past consultations."
+          />
+        ) : (
+          <ul className={styles.list}>
+            {filtered.map((appt) => (
+              <li key={appt.id} className={styles.listItem}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px", flexWrap: "wrap" }}>
+                  <div>
+                    <div className={styles.listTitle}>
+                      {appt.doctor_or_clinic}{" "}
+                      <span
+                        style={{
+                          marginLeft: "6px",
+                          padding: "2px 8px",
+                          borderRadius: "999px",
+                          fontSize: "0.72rem",
+                          background: appt.status === "upcoming" ? "#F8ECEE" : "#F4EFE8",
+                          color: appt.status === "upcoming" ? "#B85D6F" : "#5C5658",
+                        }}
+                      >
+                        {appt.status}
+                      </span>
+                    </div>
+                    <div className={styles.listMeta}>
+                      {new Date(appt.appointment_at).toLocaleString("en-IN")}
+                      {appt.location_or_link ? ` • ${appt.location_or_link}` : ""}
+                    </div>
+                    {appt.notes && (
+                      <p style={{ margin: "6px 0 0", fontSize: "0.86rem", color: "#5C5658" }}>{appt.notes}</p>
+                    )}
+                  </div>
+                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                    <button type="button" onClick={() => setEditing({ ...appt })} className={styles.btnSecondary}>
+                      <Edit3 size={14} /> Edit
+                    </button>
+                    {appt.status === "upcoming" && (
+                      <>
+                        <button type="button" onClick={() => updateStatus(appt.id, "completed")} className={styles.btnSecondary}>
+                          Complete
+                        </button>
+                        <button type="button" onClick={() => updateStatus(appt.id, "cancelled")} className={styles.btnSecondary}>
+                          Cancel
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(appt)}
+                      className={styles.btnDanger}
+                      aria-label={`Delete appointment with ${appt.doctor_or_clinic}`}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <ModalDialog open={Boolean(editing)} title="Edit Appointment" onClose={() => setEditing(null)}>
+        {editing && (
+          <form onSubmit={handleUpdate} style={{ display: "grid", gap: "12px" }}>
+            <div className={styles.formGroup}>
+              <label className={styles.label}>Doctor or Clinic *</label>
+              <input
+                required
+                className={styles.input}
+                value={editing.doctor_or_clinic || ""}
+                onChange={(e) => setEditing({ ...editing, doctor_or_clinic: e.target.value })}
+              />
+            </div>
+            <div className={styles.formGroup}>
+              <label className={styles.label}>Location or Link</label>
+              <input
+                className={styles.input}
+                value={editing.location_or_link || ""}
+                onChange={(e) => setEditing({ ...editing, location_or_link: e.target.value })}
+              />
+            </div>
+            <div className={styles.formGroup}>
+              <label className={styles.label}>Notes</label>
+              <textarea
+                rows={3}
+                className={styles.textarea}
+                value={editing.notes || ""}
+                onChange={(e) => setEditing({ ...editing, notes: e.target.value })}
+              />
+            </div>
+            <button type="submit" disabled={saving} className={styles.btnPrimary}>
+              {saving ? "Saving..." : "Update Appointment"}
             </button>
           </form>
-        </section>
-      </div>
+        )}
+      </ModalDialog>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete Appointment"
+        message={`Remove the appointment with "${deleteTarget?.doctor_or_clinic || ""}"?`}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Download } from "lucide-react";
 import SuperadminShell from "@/components/SuperadminShell";
 import { formatPriceMinorUnits } from "@/lib/commerce/format";
 
@@ -24,16 +25,26 @@ export default function SuperadminOrdersPage() {
   const [productId, setProductId] = useState("all");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
 
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [reconcileMsg, setReconcileMsg] = useState("");
 
-  async function loadAll() {
+  async function loadAll(targetPage = page) {
     setLoading(true);
     setError("");
     try {
-      const qs = new URLSearchParams({ status, email, productId, from: fromDate, to: toDate });
+      const qs = new URLSearchParams({
+        status,
+        email,
+        productId,
+        from: fromDate,
+        to: toDate,
+        page: String(targetPage),
+        limit: "25",
+      });
       const [ordersRes, analyticsRes, productsRes] = await Promise.all([
         fetch(`/api/superadmin/commerce/orders?${qs.toString()}`),
         fetch("/api/superadmin/commerce/analytics"),
@@ -47,6 +58,7 @@ export default function SuperadminOrdersPage() {
         setError(ordersData.message || "Failed to load orders.");
       } else {
         setOrders(ordersData.orders || []);
+        setPagination(ordersData.pagination || { page: 1, totalPages: 1, total: 0 });
       }
       if (analyticsRes.ok && analyticsData.success) setMetrics(analyticsData.metrics);
       if (productsRes.ok && productsData.success) setProducts(productsData.products || []);
@@ -60,12 +72,20 @@ export default function SuperadminOrdersPage() {
   useEffect(() => {
     let cancelled = false;
     queueMicrotask(() => {
-      if (!cancelled) loadAll();
+      if (!cancelled) loadAll(1);
     });
     return () => {
       cancelled = true;
     };
   }, [status, productId]);
+
+  const exportUrl = `/api/superadmin/commerce/orders/export?${new URLSearchParams({
+    status,
+    email,
+    productId,
+    from: fromDate,
+    to: toDate,
+  }).toString()}`;
 
   async function openOrderDetail(orderId) {
     setDetailLoading(true);
@@ -102,18 +122,40 @@ export default function SuperadminOrdersPage() {
     <SuperadminShell
       title="Orders & Sales"
       subtitle="Monitor digital product orders, payment verification, webhooks, and revenue."
+      actions={
+        <a
+          href={exportUrl}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "7px",
+            padding: "10px 16px",
+            borderRadius: "10px",
+            border: "1px solid #D8C7BE",
+            background: "#fff",
+            color: "#3C1628",
+            textDecoration: "none",
+            fontWeight: 600,
+            fontSize: "0.88rem",
+          }}
+        >
+          <Download size={15} /> Export Orders CSV
+        </a>
+      }
     >
       {metrics && (
         <section style={{ marginBottom: "22px", display: "grid", gap: "14px" }}>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))", gap: "12px" }}>
             {[
-              { label: "Total Paid Orders", value: String(metrics.totalPaidOrders) },
+              { label: "Total Orders", value: String(metrics.totalOrders ?? metrics.totalPaidOrders) },
+              { label: "Paid Orders", value: String(metrics.totalPaidOrders) },
+              { label: "Pending Orders", value: String(metrics.pendingCount ?? 0) },
+              { label: "Failed / Refunded", value: `${metrics.failedCount ?? 0} / ${metrics.refundedCount ?? 0}` },
               { label: "Gross Digital Sales", value: formatPriceMinorUnits(metrics.grossSalesPaise, "INR") },
               { label: "Refunded Amount", value: formatPriceMinorUnits(metrics.refundedAmountPaise, "INR") },
               { label: "Net Digital Sales", value: formatPriceMinorUnits(metrics.netSalesPaise, "INR") },
               { label: "Pending Payments", value: formatPriceMinorUnits(metrics.pendingAmountPaise, "INR") },
               { label: "Average Order Value", value: formatPriceMinorUnits(metrics.averageOrderValuePaise, "INR") },
-              { label: "Published Products", value: String(metrics.publishedProductsCount) },
               { label: "Purchasing Customers", value: String(metrics.uniqueCustomersCount) },
             ].map((kpi) => (
               <div key={kpi.label} style={{ background: "#fff", border: "1px solid #E5D7CE", borderRadius: "12px", padding: "14px 16px" }}>
@@ -142,7 +184,8 @@ export default function SuperadminOrdersPage() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          loadAll();
+          setPage(1);
+          loadAll(1);
         }}
         style={{ background: "#fff", border: "1px solid #E5D7CE", borderRadius: "14px", padding: "14px 16px", marginBottom: "18px", display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center" }}
       >
@@ -193,6 +236,8 @@ export default function SuperadminOrdersPage() {
                 <th style={{ padding: "12px 14px" }}>Amount</th>
                 <th style={{ padding: "12px 14px" }}>Order</th>
                 <th style={{ padding: "12px 14px" }}>Payment</th>
+                <th style={{ padding: "12px 14px" }}>Gateway</th>
+                <th style={{ padding: "12px 14px" }}>Access</th>
                 <th style={{ padding: "12px 14px" }}>Razorpay Payment ID</th>
                 <th style={{ padding: "12px 14px" }}>Created</th>
                 <th style={{ padding: "12px 14px" }}>Details</th>
@@ -220,6 +265,8 @@ export default function SuperadminOrdersPage() {
                       </span>
                     </td>
                     <td style={{ padding: "12px 14px" }}>{o.paymentStatus}</td>
+                    <td style={{ padding: "12px 14px", textTransform: "capitalize" }}>{o.provider || "razorpay"}</td>
+                    <td style={{ padding: "12px 14px", textTransform: "capitalize" }}>{o.entitlementStatus || "none"}</td>
                     <td style={{ padding: "12px 14px", fontFamily: "monospace", fontSize: "0.78rem" }}>
                       {o.razorpayPaymentId || "-"}
                     </td>
@@ -240,6 +287,39 @@ export default function SuperadminOrdersPage() {
               })}
             </tbody>
           </table>
+          {pagination.totalPages > 1 && (
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 16px", borderTop: "1px solid #EAE0D8" }}>
+              <span style={{ fontSize: "0.84rem", color: "#6E5D63" }}>
+                Page {pagination.page} of {pagination.totalPages} ({pagination.total} orders)
+              </span>
+              <div style={{ display: "flex", gap: "8px" }}>
+                <button
+                  type="button"
+                  disabled={pagination.page <= 1}
+                  onClick={() => {
+                    const prev = pagination.page - 1;
+                    setPage(prev);
+                    loadAll(prev);
+                  }}
+                  style={{ padding: "6px 12px", borderRadius: "7px", border: "1px solid #D8C7BE", background: "#fff", cursor: "pointer" }}
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  disabled={pagination.page >= pagination.totalPages}
+                  onClick={() => {
+                    const next = pagination.page + 1;
+                    setPage(next);
+                    loadAll(next);
+                  }}
+                  style={{ padding: "6px 12px", borderRadius: "7px", border: "1px solid #D8C7BE", background: "#fff", cursor: "pointer" }}
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

@@ -2,12 +2,11 @@ export const NAV_GROUPS = [
   {
     id: "fertility-journey",
     label: "Fertility Journey",
-    matchPrefixes: ["/fertility-assessment", "/sample-report", "/my-journey/cycle"],
+    matchPrefixes: ["/fertility-assessment", "/my-journey/cycle"],
     items: [
-      { label: "My Fertility Journey", href: "/my-journey", description: "Private dashboard & health log" },
-      { label: "Cycle Tracking", href: "/my-journey/cycle", description: "Log period dates & cycle history" },
-      { label: "Fertility Assessment", href: "/fertility-assessment", description: "Structured awareness check" },
-      { label: "Understanding Fertility", href: "/sample-report", description: "Explore sample report insights" },
+      { label: "Fertility Assessment", href: "/fertility-assessment" },
+      { label: "My Fertility Journey", href: "/my-journey" },
+      { label: "Cycle Tracking", href: "/my-journey/cycle" },
     ],
   },
   {
@@ -15,9 +14,7 @@ export const NAV_GROUPS = [
     label: "PCOS",
     matchPrefixes: ["/pcos-assessment"],
     items: [
-      { label: "PCOS Assessment", href: "/pcos-assessment", description: "Evidence-aligned symptom check" },
-      { label: "PCOS & Hormonal Health", href: "/pcos-assessment/sample", description: "Sample PCOS report & context" },
-      { label: "Lifestyle & Nutrition", href: "/blog?category=PCOS", description: "PCOS education & daily habits" },
+      { label: "PCOS Assessment", href: "/pcos-assessment" },
     ],
   },
   {
@@ -25,7 +22,7 @@ export const NAV_GROUPS = [
     label: "Free Tools",
     matchPrefixes: ["/tools"],
     items: [
-      { label: "All Tools", href: "/tools", description: "Browse all calculators & checks" },
+      { label: "All Tools", href: "/tools" },
       { label: "Period Calculator", href: "/tools/period-calculator" },
       { label: "Ovulation Calculator", href: "/tools/ovulation-calculator" },
       { label: "Due Date Calculator", href: "/tools/due-date-calculator" },
@@ -36,13 +33,19 @@ export const NAV_GROUPS = [
   {
     id: "learn",
     label: "Learn",
-    matchPrefixes: ["/blog", "/products"],
+    matchPrefixes: ["/blog"],
     items: [
-      { label: "Articles & Education", href: "/blog", description: "Reproductive-health reading" },
-      { label: "Digital Guides", href: "/products", badge: "Coming Soon", description: "Structured programmes in preparation" },
+      { label: "Articles & Education", href: "/blog" },
     ],
   },
 ];
+
+export const SHOP_NAV = {
+  label: "Shop",
+  href: "/products",
+};
+
+export const DIGITAL_STORE_NAV = SHOP_NAV;
 
 export const MY_JOURNEY_CTA = {
   label: "My Journey",

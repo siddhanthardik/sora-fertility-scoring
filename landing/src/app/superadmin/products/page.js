@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ExternalLink, FileCheck2, Pencil, Plus, Search } from "lucide-react";
+import { ExternalLink, FileCheck2, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import SuperadminShell from "@/components/SuperadminShell";
 import { PRODUCT_CATEGORIES, formatPriceMinorUnits } from "@/lib/commerce/format";
 import { PRODUCT_STATUSES } from "@/lib/commerce/admin";
@@ -69,6 +69,22 @@ export default function SuperadminProductsPage() {
     });
     if (res.ok) {
       fetchProducts(page);
+    }
+  }
+
+  async function handleRemoveProduct(product) {
+    const confirmed = window.confirm(
+      `Remove "${product.title}"? If it has existing customer orders, it will be safely archived.`
+    );
+    if (!confirmed) return;
+    const res = await fetch(`/api/superadmin/commerce/products/${product.id}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      fetchProducts(page);
+    } else {
+      const data = await res.json().catch(() => ({}));
+      setError(data.message || "Failed to remove product.");
     }
   }
 
@@ -250,6 +266,14 @@ export default function SuperadminProductsPage() {
                         >
                           <ExternalLink size={13} /> Preview
                         </Link>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveProduct(p)}
+                          title="Archive or delete product"
+                          style={{ display: "inline-flex", alignItems: "center", gap: "4px", padding: "5px 9px", borderRadius: "7px", border: "1px solid #E5B9B7", background: "#FDF4F4", color: "#9E2A2B", fontSize: "0.8rem", fontWeight: 600, cursor: "pointer" }}
+                        >
+                          <Trash2 size={13} />
+                        </button>
                       </div>
                     </td>
                   </tr>

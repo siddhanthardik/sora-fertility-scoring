@@ -148,8 +148,42 @@ export function toPublicProductDTO(product) {
     seo_title: meta.seo_title || null,
     seo_description: meta.seo_description || null,
     tags: Array.isArray(meta.tags) ? meta.tags : [],
+    display_order: Number.isInteger(product.display_order)
+      ? product.display_order
+      : Number.isInteger(meta.display_order)
+      ? meta.display_order
+      : 0,
+    is_available:
+      typeof product.is_available === "boolean"
+        ? product.is_available
+        : meta.is_available !== false,
+    faqs: Array.isArray(meta.faqs) ? meta.faqs : [],
     is_sample: Boolean(meta.is_sample),
   };
+}
+
+function isProductAvailable(product) {
+  if (!product) return false;
+  if (product.is_available === false) return false;
+  if (product.metadata?.is_available === false) return false;
+  return true;
+}
+
+function sortPublishedProducts(products = []) {
+  return [...products].sort((a, b) => {
+    const orderA = Number.isInteger(a.display_order)
+      ? a.display_order
+      : Number.isInteger(a.metadata?.display_order)
+      ? a.metadata.display_order
+      : 0;
+    const orderB = Number.isInteger(b.display_order)
+      ? b.display_order
+      : Number.isInteger(b.metadata?.display_order)
+      ? b.metadata.display_order
+      : 0;
+    if (orderA !== orderB) return orderA - orderB;
+    return String(b.created_at || "").localeCompare(String(a.created_at || ""));
+  });
 }
 
 export async function listPublishedProducts({
@@ -159,10 +193,13 @@ export async function listPublishedProducts({
   env = process.env,
 } = {}) {
   if (Array.isArray(productsOverride)) {
-    return productsOverride.filter(
-      (p) =>
-        p.status === "published" &&
-        (!category || category === "All" || p.category === category)
+    return sortPublishedProducts(
+      productsOverride.filter(
+        (p) =>
+          p.status === "published" &&
+          isProductAvailable(p) &&
+          (!category || category === "All" || p.category === category)
+      )
     );
   }
 
@@ -172,7 +209,7 @@ export async function listPublishedProducts({
         .from("consumer_products")
         .select("*")
         .eq("status", "published")
-        .order("created_at", { ascending: true });
+        .order("created_at", { ascending: false });
 
       if (category && category !== "All") {
         query = query.eq("category", category);
@@ -180,7 +217,7 @@ export async function listPublishedProducts({
 
       const { data, error } = await query;
       if (!error && Array.isArray(data)) {
-        return data;
+        return sortPublishedProducts(data.filter(isProductAvailable));
       }
     } catch {
       // Fall through only if local dev sample fallback is explicitly permitted
@@ -188,14 +225,29 @@ export async function listPublishedProducts({
   }
 
   if (allowSampleCatalogFallback(env)) {
-    return DEV_SAMPLE_PRODUCTS.filter(
-      (p) =>
-        p.status === "published" &&
-        (!category || category === "All" || p.category === category)
+    return sortPublishedProducts(
+      DEV_SAMPLE_PRODUCTS.filter(
+        (p) =>
+          p.status === "published" &&
+          isProductAvailable(p) &&
+          (!category || category === "All" || p.category === category)
+      )
     );
   }
 
   return [];
+}
+
+export async function listRelatedPublishedProducts(
+  product,
+  { limit = 3, productsOverride, supabaseClient = supabaseAdmin, env = process.env } = {}
+) {
+  if (!product) return [];
+  const all = await listPublishedProducts({ productsOverride, supabaseClient, env });
+  const others = all.filter((p) => p.id !== product.id && p.slug !== product.slug);
+  const sameCategory = others.filter((p) => p.category === product.category);
+  const rest = others.filter((p) => p.category !== product.category);
+  return [...sameCategory, ...rest].slice(0, limit);
 }
 
 export async function getPublishedProductBySlug(
@@ -206,8 +258,9 @@ export async function getPublishedProductBySlug(
 
   if (Array.isArray(productsOverride)) {
     return (
-      productsOverride.find((p) => p.slug === slug && p.status === "published") ||
-      null
+      productsOverride.find(
+        (p) => p.slug === slug && p.status === "published" && isProductAvailable(p)
+      ) || null
     );
   }
 
@@ -221,7 +274,7 @@ export async function getPublishedProductBySlug(
         .maybeSingle();
 
       if (!error) {
-        return data || null;
+        return data && isProductAvailable(data) ? data : null;
       }
     } catch {
       // Fall through only if local dev sample fallback is permitted
@@ -230,8 +283,9 @@ export async function getPublishedProductBySlug(
 
   if (allowSampleCatalogFallback(env)) {
     return (
-      DEV_SAMPLE_PRODUCTS.find((p) => p.slug === slug && p.status === "published") ||
-      null
+      DEV_SAMPLE_PRODUCTS.find(
+        (p) => p.slug === slug && p.status === "published" && isProductAvailable(p)
+      ) || null
     );
   }
 
@@ -249,7 +303,8 @@ export async function getPublishedProductByIdOrSlug(
       productsOverride.find(
         (p) =>
           (p.id === identifier || p.slug === identifier) &&
-          p.status === "published"
+          p.status === "published" &&
+          isProductAvailable(p)
       ) || null
     );
   }
@@ -265,7 +320,7 @@ export async function getPublishedProductByIdOrSlug(
         .maybeSingle();
 
       if (!error) {
-        return data || null;
+        return data && isProductAvailable(data) ? data : null;
       }
     } catch {
       // Fall through only if local dev sample fallback is permitted
@@ -277,7 +332,8 @@ export async function getPublishedProductByIdOrSlug(
       DEV_SAMPLE_PRODUCTS.find(
         (p) =>
           (p.id === identifier || p.slug === identifier) &&
-          p.status === "published"
+          p.status === "published" &&
+          isProductAvailable(p)
       ) || null
     );
   }

@@ -39,13 +39,17 @@ export function createMemoryCommerceStore(initial = {}) {
       return null;
     },
 
-    async createPendingOrder({ order, item }) {
+    async createPendingOrder({ order, item, items }) {
       const now = new Date().toISOString();
       const createdOrder = { id: crypto.randomUUID(), created_at: now, updated_at: now, ...order };
       orders.set(createdOrder.id, createdOrder);
-      const createdItem = { id: crypto.randomUUID(), order_id: createdOrder.id, created_at: now, ...item };
-      orderItems.set(createdItem.id, createdItem);
-      return { order: createdOrder, item: createdItem };
+      const itemList = Array.isArray(items) && items.length > 0 ? items : item ? [item] : [];
+      const createdItems = itemList.map((entry) => {
+        const createdItem = { id: crypto.randomUUID(), order_id: createdOrder.id, created_at: now, ...entry };
+        orderItems.set(createdItem.id, createdItem);
+        return createdItem;
+      });
+      return { order: createdOrder, item: createdItems[0] || null, items: createdItems };
     },
 
     async getOrderByRef(orderRef) {
@@ -209,7 +213,7 @@ export function createSupabaseCommerceStore() {
       return null;
     },
 
-    async createPendingOrder({ order, item }) {
+    async createPendingOrder({ order, item, items }) {
       const { data: createdOrder, error: orderErr } = await supabaseAdmin
         .from("consumer_orders")
         .insert([order])
@@ -217,14 +221,19 @@ export function createSupabaseCommerceStore() {
         .single();
       if (orderErr) throw new Error(orderErr.message);
 
-      const { data: createdItem, error: itemErr } = await supabaseAdmin
+      const itemList = Array.isArray(items) && items.length > 0 ? items : item ? [item] : [];
+      const payload = itemList.map((entry) => ({ ...entry, order_id: createdOrder.id }));
+      const { data: createdItems, error: itemErr } = await supabaseAdmin
         .from("consumer_order_items")
-        .insert([{ ...item, order_id: createdOrder.id }])
-        .select()
-        .single();
+        .insert(payload)
+        .select();
       if (itemErr) throw new Error(itemErr.message);
 
-      return { order: createdOrder, item: createdItem };
+      return {
+        order: createdOrder,
+        item: createdItems?.[0] || null,
+        items: createdItems || [],
+      };
     },
 
     async getOrderByRef(orderRef) {

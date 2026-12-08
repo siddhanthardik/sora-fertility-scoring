@@ -27,6 +27,7 @@ export function getRazorpayServerClient() {
 
 export async function createConsumerCheckout({
   productIdentifier,
+  productIdentifiers,
   customerEmail,
   customerName = "",
   userId = null,
@@ -34,8 +35,18 @@ export async function createConsumerCheckout({
   razorpayClient: rzpArg,
   productsOverride,
 }) {
-  if (!productIdentifier || typeof productIdentifier !== "string") {
+  const rawIdentifiers = Array.isArray(productIdentifiers) && productIdentifiers.length > 0
+    ? productIdentifiers
+    : productIdentifier && typeof productIdentifier === "string"
+    ? [productIdentifier]
+    : [];
+
+  const uniqueIdentifiers = [...new Set(rawIdentifiers.map((v) => String(v || "").trim()).filter(Boolean))];
+  if (uniqueIdentifiers.length === 0) {
     return { ok: false, status: 400, message: "Product identifier is required." };
+  }
+  if (uniqueIdentifiers.length > 20) {
+    return { ok: false, status: 400, message: "Too many items in one order." };
   }
 
   if (!isValidEmail(customerEmail)) {
@@ -45,26 +56,36 @@ export async function createConsumerCheckout({
   const normalizedEmail = customerEmail.trim().toLowerCase();
   const cleanName = typeof customerName === "string" ? customerName.trim().slice(0, 120) : "";
 
-  const product = await getPublishedProductByIdOrSlug(productIdentifier, {
-    productsOverride,
-  });
-
-  if (!product || product.status !== "published") {
-    return {
-      ok: false,
-      status: 404,
-      message: "This product is unavailable or not published.",
-    };
+  const products = [];
+  for (const identifier of uniqueIdentifiers) {
+    const product = await getPublishedProductByIdOrSlug(identifier, {
+      productsOverride,
+    });
+    if (!product || product.status !== "published") {
+      return {
+        ok: false,
+        status: 404,
+        message: "One or more selected products are unavailable or not published.",
+      };
+    }
+    if (product.currency !== "INR" || !Number.isInteger(product.price_paise) || product.price_paise <= 0) {
+      return {
+        ok: false,
+        status: 400,
+        message: `Product pricing for "${product.title}" is not configured for INR checkout.`,
+      };
+    }
+    if (!products.some((p) => p.id === product.id)) {
+      products.push(product);
+    }
   }
 
-  // India-first Phase 2 enforcement: INR in integer paise
-  if (product.currency !== "INR" || !Number.isInteger(product.price_paise) || product.price_paise <= 0) {
-    return {
-      ok: false,
-      status: 400,
-      message: "Product pricing is not configured for INR checkout.",
-    };
-  }
+  const totalPaise = products.reduce((sum, p) => sum + p.price_paise, 0);
+  const primaryProduct = products[0];
+  const combinedTitle =
+    products.length === 1
+      ? primaryProduct.title
+      : `${primaryProduct.title} + ${products.length - 1} more`;
 
   const razorpayClient = rzpArg ?? getRazorpayServerClient();
   if (!razorpayClient) {
@@ -77,28 +98,34 @@ export async function createConsumerCheckout({
 
   const store = storeArg ?? createSupabaseCommerceStore();
 
-  // Duplicate checkout submission protection: reuse recent pending order (within 10 min)
-  const existingPending = await store.findRecentPendingOrder({
-    customerEmail: normalizedEmail,
-    productId: product.id,
-    withinMinutes: 10,
-  });
+  // Duplicate checkout submission protection for single-item checkout: reuse recent pending order (within 10 min)
+  if (products.length === 1) {
+    const existingPending = await store.findRecentPendingOrder({
+      customerEmail: normalizedEmail,
+      productId: primaryProduct.id,
+      withinMinutes: 10,
+    });
 
-  if (existingPending && existingPending.order.razorpay_order_id) {
-    return {
-      ok: true,
-      status: 200,
-      reusedPending: true,
-      checkout: {
-        orderRef: existingPending.order.order_ref,
-        razorpayOrderId: existingPending.order.razorpay_order_id,
-        amountPaise: existingPending.order.total_paise,
-        currency: existingPending.order.currency,
-        publicKeyId: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID || "",
-        productTitle: product.title,
-        productSlug: product.slug,
-      },
-    };
+    if (existingPending && existingPending.order.razorpay_order_id) {
+      const existingItems = await store.getOrderItems(existingPending.order.id);
+      if (existingItems.length <= 1) {
+        return {
+          ok: true,
+          status: 200,
+          reusedPending: true,
+          checkout: {
+            orderRef: existingPending.order.order_ref,
+            razorpayOrderId: existingPending.order.razorpay_order_id,
+            amountPaise: existingPending.order.total_paise,
+            currency: existingPending.order.currency,
+            publicKeyId: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID || "",
+            productTitle: primaryProduct.title,
+            productSlug: primaryProduct.slug,
+            itemCount: 1,
+          },
+        };
+      }
+    }
   }
 
   const orderRef = generateOrderRef();
@@ -107,13 +134,14 @@ export async function createConsumerCheckout({
   let rzpOrder;
   try {
     rzpOrder = await razorpayClient.orders.create({
-      amount: product.price_paise,
-      currency: product.currency,
+      amount: totalPaise,
+      currency: "INR",
       receipt: orderRef,
       notes: {
         type: "consumer_digital_product",
         order_ref: orderRef,
-        product_slug: product.slug,
+        product_slug: products.map((p) => p.slug).join(",").slice(0, 240),
+        item_count: String(products.length),
       },
     });
   } catch (err) {
@@ -135,20 +163,20 @@ export async function createConsumerCheckout({
       customer_email: normalizedEmail,
       customer_name: cleanName || null,
       status: "pending",
-      currency: product.currency,
-      subtotal_paise: product.price_paise,
-      total_paise: product.price_paise,
+      currency: "INR",
+      subtotal_paise: totalPaise,
+      total_paise: totalPaise,
       provider: "razorpay",
       razorpay_order_id: rzpOrder.id,
     },
-    item: {
+    items: products.map((product) => ({
       product_id: product.id,
       product_slug: product.slug,
       product_title: product.title,
       unit_price_paise: product.price_paise,
       quantity: 1,
       currency: product.currency,
-    },
+    })),
   });
 
   return {
@@ -161,8 +189,9 @@ export async function createConsumerCheckout({
       amountPaise: order.total_paise,
       currency: order.currency,
       publicKeyId: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID || "",
-      productTitle: product.title,
-      productSlug: product.slug,
+      productTitle: combinedTitle,
+      productSlug: primaryProduct.slug,
+      itemCount: products.length,
     },
   };
 }
@@ -498,21 +527,46 @@ export async function getProtectedFulfillment({
     };
   }
 
-  const item = summary.order.items[0];
-  const product = item
-    ? await getProductByIdOrSlugInternal(item.slug, { productsOverride })
-    : null;
+  const enrichedItems = [];
+  for (const item of summary.order.items) {
+    const product = await getProductByIdOrSlugInternal(item.slug, { productsOverride });
+    enrichedItems.push({
+      title: item.title || product?.title || "SORA Digital Guide",
+      slug: item.slug,
+      productId: product?.id || null,
+      whatYouReceive: product?.what_you_receive || [],
+      description: product?.description || "",
+      intendedAudience: product?.intended_audience || "",
+      storageBucket: product?.storage_bucket || "consumer-products",
+      storageObjectPath: product?.storage_object_path || null,
+    });
+  }
+
+  const primary = enrichedItems[0] || {};
+  const store = storeArg ?? createSupabaseCommerceStore();
+  const orderRow = await store.getOrderByRef(summary.order.orderRef);
+  const entitlements = orderRow?.id ? await store.getEntitlementsByOrderId(orderRow.id) : [];
 
   return {
     ok: true,
     status: 200,
     fulfillment: {
       orderRef: summary.order.orderRef,
-      productTitle: item?.title || product?.title || "SORA Digital Guide",
-      whatYouReceive: product?.what_you_receive || [],
-      description: product?.description || "",
-      intendedAudience: product?.intended_audience || "",
-      storageObjectPath: product?.storage_object_path || null,
+      orderId: orderRow?.id || null,
+      customerEmail: orderRow?.customer_email || "",
+      userId: orderRow?.user_id || null,
+      primaryEntitlementId: entitlements?.[0]?.id || null,
+      productTitle:
+        enrichedItems.length > 1
+          ? `${primary.title || "SORA Digital Guide"} (+${enrichedItems.length - 1} more)`
+          : primary.title || "SORA Digital Guide",
+      productId: primary.productId || null,
+      whatYouReceive: primary.whatYouReceive || [],
+      description: primary.description || "",
+      intendedAudience: primary.intendedAudience || "",
+      storageBucket: primary.storageBucket || "consumer-products",
+      storageObjectPath: primary.storageObjectPath || null,
+      items: enrichedItems,
     },
   };
 }

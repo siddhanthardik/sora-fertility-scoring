@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/app/lib/supabaseClient";
+import { checkDownloadRateLimit, recordDownloadLog } from "@/lib/commerce/downloads";
 import { getProtectedFulfillment } from "@/lib/commerce/service";
 
 export async function GET(request, { params }) {
@@ -10,6 +11,14 @@ export async function GET(request, { params }) {
     const bearerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
     const rawToken = bearerToken || searchParams.get("token") || "";
 
+    const rl = checkDownloadRateLimit(`guest:${orderRef}`);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { success: false, message: "Too many download requests. Please wait a moment and try again." },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } }
+      );
+    }
+
     const result = await getProtectedFulfillment({ orderRef, rawToken });
 
     if (!result.ok) {
@@ -19,13 +28,54 @@ export async function GET(request, { params }) {
       );
     }
 
-    let signedDownloadUrl = null;
-    if (result.fulfillment.storageObjectPath && supabaseAdmin) {
-      const { data } = await supabaseAdmin.storage
-        .from("consumer-products")
-        .createSignedUrl(result.fulfillment.storageObjectPath, 300);
-      signedDownloadUrl = data?.signedUrl || null;
+    const rawItems = Array.isArray(result.fulfillment.items) && result.fulfillment.items.length > 0
+      ? result.fulfillment.items
+      : [
+          {
+            title: result.fulfillment.productTitle,
+            slug: null,
+            productId: result.fulfillment.productId || null,
+            description: result.fulfillment.description,
+            intendedAudience: result.fulfillment.intendedAudience,
+            whatYouReceive: result.fulfillment.whatYouReceive,
+            storageBucket: result.fulfillment.storageBucket || "consumer-products",
+            storageObjectPath: result.fulfillment.storageObjectPath,
+          },
+        ];
+
+    const resolvedItems = [];
+    for (const item of rawItems) {
+      let itemUrl = null;
+      if (item.storageObjectPath && supabaseAdmin) {
+        const bucket = item.storageBucket || "consumer-products";
+        const { data } = await supabaseAdmin.storage
+          .from(bucket)
+          .createSignedUrl(item.storageObjectPath, 300);
+        itemUrl = data?.signedUrl || null;
+      }
+      resolvedItems.push({
+        title: item.title,
+        slug: item.slug,
+        description: item.description,
+        intendedAudience: item.intendedAudience,
+        whatYouReceive: item.whatYouReceive,
+        downloadUrl: itemUrl,
+      });
     }
+
+    if (resolvedItems.some((item) => Boolean(item.downloadUrl))) {
+      await recordDownloadLog({
+        entitlementId: result.fulfillment.primaryEntitlementId || null,
+        orderId: result.fulfillment.orderId || null,
+        productId: result.fulfillment.productId || null,
+        userId: result.fulfillment.userId || null,
+        customerEmail: result.fulfillment.customerEmail || "",
+        accessChannel: "guest_token",
+        request,
+      });
+    }
+
+    const primaryItem = resolvedItems[0] || {};
 
     return NextResponse.json(
       {
@@ -33,10 +83,11 @@ export async function GET(request, { params }) {
         fulfillment: {
           orderRef: result.fulfillment.orderRef,
           productTitle: result.fulfillment.productTitle,
-          description: result.fulfillment.description,
-          intendedAudience: result.fulfillment.intendedAudience,
-          whatYouReceive: result.fulfillment.whatYouReceive,
-          downloadUrl: signedDownloadUrl,
+          description: primaryItem.description ?? result.fulfillment.description,
+          intendedAudience: primaryItem.intendedAudience ?? result.fulfillment.intendedAudience,
+          whatYouReceive: primaryItem.whatYouReceive ?? result.fulfillment.whatYouReceive,
+          downloadUrl: primaryItem.downloadUrl || null,
+          items: resolvedItems,
         },
       },
       { status: 200 }

@@ -7,9 +7,11 @@ export const PRODUCT_CATEGORIES = [
 ];
 
 export const PRODUCT_TYPE_LABELS = {
-  digital_guide: "Digital Guide",
-  programme: "Structured Programme",
+  digital_guide: "PDF Guide",
+  workbook: "Digital Workbook",
+  programme: "Educational Programme",
   toolkit: "Planning Toolkit",
+  bundle: "Bundled Product",
 };
 
 export function formatPriceMinorUnits(amountPaise, currency = "INR") {

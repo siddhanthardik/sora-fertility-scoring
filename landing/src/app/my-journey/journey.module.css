@@ -676,3 +676,47 @@
   font-size: 0.86rem;
   color: var(--color-charcoal-muted, #5c5658);
 }
+
+@keyframes soraWheelReveal {
+  from {
+    opacity: 0.35;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.cycleWheelSvg {
+  animation: soraWheelReveal 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cycleWheelSegment {
+  cursor: pointer;
+  transition: stroke-width 220ms ease, opacity 220ms ease, filter 220ms ease;
+  outline: none;
+}
+
+.cycleWheelSegment:focus-visible {
+  filter: drop-shadow(0 0 6px rgba(60, 22, 40, 0.45));
+}
+
+.cycleWheelPill {
+  transition: background-color 180ms ease, border-color 180ms ease, transform 180ms ease;
+}
+
+.cycleWheelPill:focus-visible {
+  outline: 2px solid #3c1628;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cycleWheelSvg {
+    animation: none;
+  }
+  .cycleWheelSegment,
+  .cycleWheelPill {
+    transition: none;
+  }
+}

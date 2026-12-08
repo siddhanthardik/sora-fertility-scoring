@@ -140,3 +140,120 @@ export async function PATCH(request, { params }) {
     );
   }
 }
+
+export async function DELETE(request, { params }) {
+  const auth = await authorizeSuperadminRequest(request, { checkOrigin: true });
+  if (!auth.ok) return auth.response;
+
+  if (!supabaseAdmin) {
+    return NextResponse.json(
+      { success: false, message: "Database client is not configured." },
+      { status: 503 }
+    );
+  }
+
+  try {
+    const { id } = await params;
+    const { data: existing, error: fetchErr } = await supabaseAdmin
+      .from("consumer_products")
+      .select("*")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (fetchErr) {
+      return NextResponse.json({ success: false, message: fetchErr.message }, { status: 500 });
+    }
+    if (!existing) {
+      return NextResponse.json({ success: false, message: "Product not found." }, { status: 404 });
+    }
+
+    const [{ count: orderRefCount }, { count: entitlementRefCount }] = await Promise.all([
+      supabaseAdmin
+        .from("consumer_order_items")
+        .select("id", { count: "exact", head: true })
+        .eq("product_id", id),
+      supabaseAdmin
+        .from("consumer_entitlements")
+        .select("id", { count: "exact", head: true })
+        .eq("product_id", id),
+    ]);
+
+    const hasReferences = Number(orderRefCount || 0) > 0 || Number(entitlementRefCount || 0) > 0;
+
+    if (hasReferences) {
+      const nextMeta = {
+        ...(existing.metadata && typeof existing.metadata === "object" ? existing.metadata : {}),
+        archived: true,
+        is_available: false,
+      };
+      const { data: archivedRow, error: archErr } = await supabaseAdmin
+        .from("consumer_products")
+        .update({
+          status: "archived",
+          metadata: nextMeta,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", id)
+        .select()
+        .single();
+
+      if (archErr) {
+        return NextResponse.json({ success: false, message: archErr.message }, { status: 500 });
+      }
+
+      await recordAdminAuditEvent(supabaseAdmin, {
+        action: "product_archived",
+        adminIdentity: "superadmin",
+        targetType: "consumer_product",
+        targetId: id,
+        summary: {
+          slug: existing.slug,
+          reason: "Preserved historical orders and entitlements",
+          orderRefCount: Number(orderRefCount || 0),
+        },
+      });
+
+      return NextResponse.json(
+        {
+          success: true,
+          mode: "archived",
+          message: "Product archived because it has existing orders or customer entitlements.",
+          product: mapDbProductToAdminDTO(archivedRow),
+        },
+        { status: 200 }
+      );
+    }
+
+    const { error: deleteErr } = await supabaseAdmin
+      .from("consumer_products")
+      .delete()
+      .eq("id", id);
+
+    if (deleteErr) {
+      return NextResponse.json({ success: false, message: deleteErr.message }, { status: 500 });
+    }
+
+    await recordAdminAuditEvent(supabaseAdmin, {
+      action: "product_deleted",
+      adminIdentity: "superadmin",
+      targetType: "consumer_product",
+      targetId: id,
+      summary: { slug: existing.slug, title: existing.title },
+    });
+
+    return NextResponse.json(
+      {
+        success: true,
+        mode: "deleted",
+        message: "Product permanently deleted.",
+      },
+      { status: 200 }
+    );
+  } catch (error) {
+    console.error("Superadmin product DELETE error:", error);
+    return NextResponse.json(
+      { success: false, message: "Failed to delete product." },
+      { status: 500 }
+    );
+  }
+}

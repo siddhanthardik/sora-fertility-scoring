@@ -6,8 +6,14 @@ import {
   DEV_SAMPLE_PRODUCTS,
   getPublishedProductBySlug,
   listPublishedProducts,
+  listRelatedPublishedProducts,
   toPublicProductDTO,
 } from "../src/lib/commerce/catalog.js";
+import {
+  formatOrdersCsv,
+  validateProductPayload,
+} from "../src/lib/commerce/admin.js";
+import { checkDownloadRateLimit } from "../src/lib/commerce/downloads.js";
 import {
   verifyRazorpayCheckoutSignature,
   verifyRazorpayWebhookSignature,
@@ -530,5 +536,158 @@ describe("Phase 2 Digital Commerce — Fulfillment & Access Control", () => {
     });
     assert.equal(crossOrder.ok, false);
     assert.equal(crossOrder.status, 403);
+  });
+});
+
+describe("Phase 6 Digital Store — Multi-Item Cart, Admin Controls & Download Guards", () => {
+  it("supports multi-item cart checkout and grants entitlements for every item", async () => {
+    const store = createMemoryCommerceStore();
+    let lastCapturedAmount = 0;
+    const rzp = {
+      orders: {
+        async create(opts) {
+          lastCapturedAmount = opts.amount;
+          return {
+            id: "order_cart_001",
+            amount: opts.amount,
+            currency: opts.currency,
+            receipt: opts.receipt,
+          };
+        },
+      },
+      payments: {
+        async fetch(paymentId) {
+          return {
+            id: paymentId,
+            order_id: "order_cart_001",
+            amount: lastCapturedAmount,
+            currency: "INR",
+            status: "captured",
+          };
+        },
+      },
+    };
+
+    const checkoutRes = await createConsumerCheckout({
+      productIdentifiers: [
+        "sample-pcos-hormonal-handbook",
+        "sample-ivf-preparation-companion",
+      ],
+      customerEmail: "cartbuyer@example.com",
+      customerName: "Ananya",
+      store,
+      razorpayClient: rzp,
+      productsOverride: DEV_SAMPLE_PRODUCTS,
+    });
+
+    assert.equal(checkoutRes.ok, true);
+    assert.equal(checkoutRes.checkout.itemCount, 2);
+    assert.equal(checkoutRes.checkout.amountPaise, 59900 + 99900);
+
+    const verifyRes = await verifyConsumerPayment({
+      orderRef: checkoutRes.checkout.orderRef,
+      razorpayOrderId: checkoutRes.checkout.razorpayOrderId,
+      razorpayPaymentId: "pay_cart_001",
+      razorpaySignature: signCheckout(checkoutRes.checkout.razorpayOrderId, "pay_cart_001"),
+      keySecret: TEST_SECRET,
+      store,
+      razorpayClient: rzp,
+      emailSender: async () => ({ sent: false }),
+    });
+
+    assert.equal(verifyRes.ok, true);
+
+    const fulfillmentRes = await getProtectedFulfillment({
+      orderRef: checkoutRes.checkout.orderRef,
+      rawToken: verifyRes.accessToken,
+      store,
+      productsOverride: DEV_SAMPLE_PRODUCTS,
+    });
+
+    assert.equal(fulfillmentRes.ok, true);
+    assert.equal(fulfillmentRes.fulfillment.items.length, 2);
+    assert.equal(fulfillmentRes.fulfillment.items[0].slug, "sample-pcos-hormonal-handbook");
+    assert.equal(fulfillmentRes.fulfillment.items[1].slug, "sample-ivf-preparation-companion");
+  });
+
+  it("validates workbook/bundle types, display_order, is_available, and product FAQs", () => {
+    const validated = validateProductPayload({
+      title: "PCOS Cycle & Nutrition Workbook",
+      slug: "pcos-cycle-workbook",
+      short_description: "Interactive 90-day PCOS nutrition and symptom workbook.",
+      description: "Comprehensive workbook with tracking sheets and meal planning guidance.",
+      category: "PCOS Education",
+      product_type: "workbook",
+      price_inr: 699,
+      compare_at_inr: 999,
+      status: "published",
+      display_order: 2,
+      is_available: true,
+      faqs: [
+        { question: "Can I print this?", answer: "Yes, formatted for A4 printing." },
+        { question: "", answer: "Ignored incomplete FAQ" },
+      ],
+    });
+
+    assert.equal(validated.ok, true);
+    assert.equal(validated.data.product_type, "workbook");
+    assert.equal(validated.data.price_paise, 69900);
+    assert.equal(validated.data.metadata.display_order, 2);
+    assert.equal(validated.data.metadata.is_available, true);
+    assert.equal(validated.data.metadata.faqs.length, 1);
+    assert.equal(validated.data.metadata.faqs[0].question, "Can I print this?");
+  });
+
+  it("returns related published products excluding current product and unavailable entries", async () => {
+    const customCatalog = [
+      ...DEV_SAMPLE_PRODUCTS,
+      {
+        ...DEV_SAMPLE_PRODUCTS[0],
+        id: "prod_hidden_01",
+        slug: "hidden-pcos-guide",
+        metadata: { is_available: false, display_order: 1 },
+      },
+    ];
+    const current = customCatalog[0];
+    const related = await listRelatedPublishedProducts(current, {
+      limit: 3,
+      productsOverride: customCatalog,
+    });
+    assert.ok(related.length >= 1);
+    assert.equal(related.some((p) => p.slug === current.slug), false);
+    assert.equal(related.some((p) => p.slug === "hidden-pcos-guide"), false);
+  });
+
+  it("exports orders CSV safely against spreadsheet formula injection", () => {
+    const csv = formatOrdersCsv([
+      {
+        orderRef: "SORA-ORD-101",
+        customerEmail: "buyer@example.com",
+        customerName: "=HYPERLINK(\"http://evil\")",
+        products: [{ title: "+Malicious Title" }],
+        amountPaise: 49900,
+        currency: "INR",
+        orderStatus: "paid",
+        paymentStatus: "captured",
+        provider: "razorpay",
+        entitlementStatus: "active",
+        razorpayPaymentId: "pay_101",
+        createdAt: "2026-12-08T10:00:00.000Z",
+      },
+    ]);
+    assert.ok(csv.includes("SORA-ORD-101"));
+    assert.ok(csv.includes("'=HYPERLINK"));
+    assert.ok(csv.includes("'+Malicious Title"));
+  });
+
+  it("rate limits excessive download requests cleanly", () => {
+    const buckets = new Map();
+    for (let i = 0; i < 3; i += 1) {
+      const ok = checkDownloadRateLimit("user:test", { maxRequests: 3, windowMs: 60000, now: 1000, buckets });
+      assert.equal(ok.allowed, true);
+    }
+    const blocked = checkDownloadRateLimit("user:test", { maxRequests: 3, windowMs: 60000, now: 2000, buckets });
+    assert.equal(blocked.allowed, false);
+    assert.ok(blocked.retryAfterSeconds > 0);
   });
 });

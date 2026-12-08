@@ -1,48 +1,51 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { Download, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { Download, KeyRound, ShieldCheck, Trash2, User } from "lucide-react";
+import {
+  AlertBanner,
+  JourneyPageHeader,
+  LoadingSkeleton,
+} from "@/components/journey/JourneyPrimitives";
 import styles from "../journey.module.css";
 
-export default function AccountSettingsPage() {
-  const router = useRouter();
+export default function SettingsPage() {
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [timezone, setTimezone] = useState("Asia/Kolkata");
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
-
   const [confirmDeleteText, setConfirmDeleteText] = useState("");
-  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
 
   useEffect(() => {
-    async function loadProfile() {
+    async function load() {
+      setLoading(true);
       try {
         const res = await fetch("/api/my-journey/profile");
         const data = await res.json();
-        if (res.ok && data.success) {
-          setEmail(data.email || "");
-          setDisplayName(data.profile?.display_name || "");
-          setTimezone(data.profile?.timezone || "Asia/Kolkata");
+        if (res.ok && data.profile) {
+          setEmail(data.profile.email || "");
+          setDisplayName(data.profile.display_name || "");
+          setTimezone(data.profile.timezone || "Asia/Kolkata");
         }
       } catch {
-        setError("Unable to load profile settings.");
+        setError("Failed to load profile.");
       } finally {
         setLoading(false);
       }
     }
-    loadProfile();
+    load();
   }, []);
 
-  const handleSave = async (e) => {
+  async function handleSave(e) {
     e.preventDefault();
-    if (saving) return;
+    setSaving(true);
     setError("");
     setMessage("");
-    setSaving(true);
     try {
       const res = await fetch("/api/my-journey/profile", {
         method: "PATCH",
@@ -50,20 +53,22 @@ export default function AccountSettingsPage() {
         body: JSON.stringify({ display_name: displayName, timezone }),
       });
       const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.message || "Update failed.");
-      setMessage("Profile settings saved.");
-    } catch (err) {
-      setError(err.message);
+      if (!res.ok) {
+        setError(data.error || "Could not update profile.");
+      } else {
+        setMessage("Profile preferences saved.");
+      }
+    } catch {
+      setError("Network error while saving.");
     } finally {
       setSaving(false);
     }
-  };
+  }
 
-  const handleDeleteAccount = async (e) => {
+  async function handleDeleteAccount(e) {
     e.preventDefault();
-    if (deleting) return;
-    setError("");
     setDeleting(true);
+    setError("");
     try {
       const res = await fetch("/api/my-journey/account", {
         method: "DELETE",
@@ -71,31 +76,35 @@ export default function AccountSettingsPage() {
         body: JSON.stringify({ confirmationText: confirmDeleteText }),
       });
       const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.message || "Deletion failed.");
-      router.push("/");
-      router.refresh();
-    } catch (err) {
-      setError(err.message);
+      if (!res.ok) {
+        setError(data.error || "Account deletion failed.");
+        setDeleting(false);
+        return;
+      }
+      window.location.href = "/";
+    } catch {
+      setError("Network error while deleting account.");
       setDeleting(false);
     }
-  };
+  }
 
   return (
-    <div>
-      <header className={styles.pageHeader}>
-        <h1 className={styles.pageTitle}>Account &amp; Privacy Settings</h1>
-        <p className={styles.pageSubtitle}>
-          Manage your profile, export a copy of your personal data, or permanently delete your account.
-        </p>
-      </header>
+    <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+      <JourneyPageHeader
+        title="Account & Privacy Settings"
+        subtitle="Manage your personal profile, security options, private data export, and account deletion."
+        breadcrumbs={[{ label: "Overview", href: "/my-journey" }, { label: "Settings" }]}
+      />
 
-      {error && <div className={styles.errorBanner} role="alert">{error}</div>}
-      {message && <div className={styles.noticeBanner} role="status">{message}</div>}
+      {error && <AlertBanner type="error" message={error} />}
+      {message && <AlertBanner type="success" message={message} />}
 
       <section className={styles.card}>
-        <h2 className={styles.cardTitle}>Profile Preferences</h2>
+        <h2 className={styles.cardTitle} style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <User size={18} color="#B85D6F" /> Personal Profile
+        </h2>
         {loading ? (
-          <p className={styles.emptyText}>Loading profile...</p>
+          <LoadingSkeleton rows={2} />
         ) : (
           <form onSubmit={handleSave}>
             <div className={styles.formRow}>
@@ -105,12 +114,24 @@ export default function AccountSettingsPage() {
               </div>
               <div>
                 <label htmlFor="displayName" className={styles.label}>Display Name</label>
-                <input id="displayName" type="text" value={displayName} onChange={(e) => setDisplayName(e.target.value)} className={styles.input} placeholder="Your name" />
+                <input
+                  id="displayName"
+                  type="text"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  className={styles.input}
+                  placeholder="Your preferred name"
+                />
               </div>
             </div>
-            <div style={{ marginBottom: "16px", maxWidth: "360px" }}>
+            <div style={{ marginBottom: "18px", maxWidth: "360px" }}>
               <label htmlFor="timezone" className={styles.label}>Timezone</label>
-              <select id="timezone" value={timezone} onChange={(e) => setTimezone(e.target.value)} className={styles.select}>
+              <select
+                id="timezone"
+                value={timezone}
+                onChange={(e) => setTimezone(e.target.value)}
+                className={styles.select}
+              >
                 <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
                 <option value="UTC">UTC</option>
                 <option value="Europe/London">Europe/London</option>
@@ -124,21 +145,37 @@ export default function AccountSettingsPage() {
         )}
       </section>
 
-      <section className={styles.card}>
-        <h2 className={styles.cardTitle}>Export Your Data</h2>
-        <p className={styles.emptyText} style={{ marginBottom: "16px" }}>
-          Download a JSON copy of your profile, cycle records, journal entries, medications, document metadata, and appointments.
-        </p>
-        <a href="/api/my-journey/export" className={styles.btnSecondary}>
-          <Download size={15} aria-hidden="true" /> Download Personal Data (JSON)
-        </a>
-      </section>
+      <div className={styles.twoColGrid}>
+        <section className={styles.card}>
+          <h2 className={styles.cardTitle} style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <KeyRound size={18} color="#B85D6F" /> Account Security
+          </h2>
+          <p className={styles.muted} style={{ margin: "0 0 16px", lineHeight: 1.55 }}>
+            Your health records are protected by Supabase row-level security and private storage signed URLs. To update your password, request a secure reset link.
+          </p>
+          <Link href="/my-account/forgot-password" className={styles.btnSecondary}>
+            <ShieldCheck size={15} /> Reset Password
+          </Link>
+        </section>
 
-      <section className={styles.card} style={{ borderColor: "#f0c2c8" }}>
+        <section className={styles.card}>
+          <h2 className={styles.cardTitle} style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <Download size={18} color="#5E7C6B" /> Export Your Data
+          </h2>
+          <p className={styles.muted} style={{ margin: "0 0 16px", lineHeight: 1.55 }}>
+            Download a JSON copy of your profile, cycle records, journal entries, medications, document metadata, and appointments.
+          </p>
+          <a href="/api/my-journey/export" className={styles.btnSecondary}>
+            <Download size={15} aria-hidden="true" /> Download Personal Data (JSON)
+          </a>
+        </section>
+      </div>
+
+      <section className={styles.card} style={{ borderColor: "#f0c2c8", background: "#FFF9FA" }}>
         <h2 className={styles.cardTitle} style={{ color: "#913443" }}>
           Delete Account Permanently
         </h2>
-        <p className={styles.emptyText} style={{ marginBottom: "16px" }}>
+        <p className={styles.muted} style={{ marginBottom: "16px", lineHeight: 1.55 }}>
           This permanently deletes your SORA account, all cycle records, journal entries, medication records, appointments, and uploaded documents from your private vault. This action cannot be undone.
         </p>
         <form onSubmit={handleDeleteAccount}>
