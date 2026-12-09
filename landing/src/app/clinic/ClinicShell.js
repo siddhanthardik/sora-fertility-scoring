@@ -4,7 +4,17 @@ import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutDashboard, Settings, Code, LogOut, CreditCard, Menu, X } from "lucide-react";
+import {
+  LayoutDashboard,
+  Users,
+  CalendarCheck,
+  Stethoscope,
+  CreditCard,
+  Settings,
+  LogOut,
+  Menu,
+  X,
+} from "lucide-react";
 import styles from "./clinicLayout.module.css";
 
 export default function ClinicShell({ children }) {
@@ -19,8 +29,10 @@ export default function ClinicShell({ children }) {
   };
 
   const navLinks = [
-    { name: "Leads Dashboard", href: "/clinic", icon: LayoutDashboard },
-    { name: "Widget Embed", href: "/clinic/widget", icon: Code },
+    { name: "Dashboard", href: "/clinic", icon: LayoutDashboard },
+    { name: "Leads", href: "/clinic/leads", icon: Users },
+    { name: "Appointments", href: "/clinic/appointments", icon: CalendarCheck },
+    { name: "Clinicians & Availability", href: "/clinic/clinicians", icon: Stethoscope },
     { name: "Billing", href: "/clinic/billing", icon: CreditCard },
     { name: "Settings", href: "/clinic/settings", icon: Settings },
   ];

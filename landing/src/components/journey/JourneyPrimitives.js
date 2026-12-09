@@ -58,9 +58,10 @@ export function JourneyPageHeader({
         <h1
           style={{
             margin: 0,
-            fontFamily: "var(--font-display)",
-            fontSize: "clamp(1.55rem, 2.5vw, 2rem)",
+            fontFamily: "var(--font-sans)",
+            fontSize: "var(--text-page-title, clamp(1.75rem, 2.6vw, 2.125rem))",
             fontWeight: 700,
+            letterSpacing: "-0.02em",
             color: "#3C1628",
             lineHeight: 1.2,
           }}
@@ -96,9 +97,11 @@ export function JourneyStatCard({ label, value, hint = "", tone = "default", hre
       </div>
       <div
         style={{
-          fontFamily: "var(--font-display)",
-          fontSize: "1.45rem",
+          fontFamily: "var(--font-sans)",
+          fontVariantNumeric: "tabular-nums",
+          fontSize: "clamp(1.4rem, 2vw, 1.75rem)",
           fontWeight: 700,
+          letterSpacing: "-0.015em",
           color: accent,
           lineHeight: 1.2,
         }}

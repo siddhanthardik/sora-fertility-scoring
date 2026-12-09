@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireConsumerContext } from "@/lib/journey/auth-context";
+import { validateFertilityProfilePayload } from "@/lib/journey/validation";
+import { formatLocalIsoDate } from "@/lib/journey/analytics";
 
 export async function GET() {
   const ctx = await requireConsumerContext();
@@ -55,20 +57,44 @@ export async function PATCH(request) {
   const locale =
     typeof body.locale === "string" ? body.locale.trim() : "en-IN";
 
+  const upsertPayload = {
+    user_id: ctx.user.id,
+    display_name,
+    timezone,
+    locale,
+    updated_at: new Date().toISOString(),
+  };
+
+  // Allow updating fertility profile fields from Settings without overwriting historical cycle_records
+  const fertilityKeys = [
+    "fertility_goal",
+    "last_period_start",
+    "usual_cycle_length",
+    "shortest_cycle_length",
+    "longest_cycle_length",
+    "cycle_regularity",
+    "usual_period_duration",
+    "tracks_ovulation_tests",
+    "tracks_basal_temperature",
+    "tracks_cervical_mucus",
+    "tracks_symptoms",
+  ];
+  const hasFertilityUpdate = fertilityKeys.some((k) => body[k] !== undefined);
+  if (hasFertilityUpdate) {
+    const fv = validateFertilityProfilePayload(body, formatLocalIsoDate(new Date()));
+    if (!fv.ok) {
+      return NextResponse.json({ success: false, message: fv.message }, { status: 400 });
+    }
+    Object.assign(upsertPayload, fv.value);
+    if (body.fertility_onboarding_completed === true) {
+      upsertPayload.fertility_onboarding_completed = true;
+      upsertPayload.fertility_onboarding_completed_at = new Date().toISOString();
+    }
+  }
+
   const { data, error } = await ctx.client
     .from("consumer_profiles")
-    .upsert(
-      [
-        {
-          user_id: ctx.user.id,
-          display_name,
-          timezone,
-          locale,
-          updated_at: new Date().toISOString(),
-        },
-      ],
-      { onConflict: "user_id" }
-    )
+    .upsert([upsertPayload], { onConflict: "user_id" })
     .select()
     .single();
 
@@ -76,5 +102,11 @@ export async function PATCH(request) {
     return NextResponse.json({ success: false, message: error.message }, { status: 400 });
   }
 
-  return ctx.applyCookies(NextResponse.json({ success: true, profile: data }));
+  return ctx.applyCookies(
+    NextResponse.json({
+      success: true,
+      email: ctx.user.email,
+      profile: { ...data, email: data.email || ctx.user.email || null },
+    })
+  );
 }

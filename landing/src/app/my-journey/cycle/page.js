@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CalendarDays, Edit3, List, Plus, Trash2 } from "lucide-react";
-import { computeCycleAnalytics } from "@/lib/journey/analytics";
+import { computeCycleAnalytics, formatDisplayDate } from "@/lib/journey/analytics";
 import {
   AlertBanner,
   ChartContainer,
@@ -197,7 +197,11 @@ export default function CycleRecordsPage() {
         />
         <JourneyStatCard
           label="Estimated Next Period"
-          value={analytics.estimatedNextPeriodStart || "Needs 2+"}
+          value={
+            analytics.estimatedNextPeriodStart
+              ? formatDisplayDate(analytics.estimatedNextPeriodStart)
+              : "Needs 2+"
+          }
           hint="Based on recorded average"
           tone="sage"
         />
@@ -323,8 +327,8 @@ export default function CycleRecordsPage() {
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
                         <div>
                           <div className={styles.listTitle}>
-                            {rec.period_start}
-                            {rec.period_end ? ` → ${rec.period_end}` : ""}
+                            {formatDisplayDate(rec.period_start)}
+                            {rec.period_end ? ` – ${formatDisplayDate(rec.period_end)}` : ""}
                           </div>
                           <div className={styles.listMeta}>
                             Flow: {rec.flow_intensity || "Not specified"}
@@ -426,7 +430,9 @@ export default function CycleRecordsPage() {
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title="Delete Cycle Record"
-        message={`Permanently delete the cycle starting ${deleteTarget?.period_start || ""}?`}
+        message={`Permanently delete the cycle starting ${
+          deleteTarget?.period_start ? formatDisplayDate(deleteTarget.period_start) : ""
+        }?`}
         onConfirm={confirmDelete}
         onCancel={() => setDeleteTarget(null)}
       />

@@ -5,8 +5,10 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Activity,
+  BookOpen,
   CalendarDays,
-  Clock,
+  ClipboardCheck,
   Crown,
   FolderLock,
   LayoutDashboard,
@@ -23,21 +25,33 @@ import styles from "./journey.module.css";
 
 const NAV_GROUPS = [
   {
-    label: "TRACKING & HEALTH",
+    label: "MY HEALTH",
     items: [
-      { href: "/my-journey", label: "Overview", icon: LayoutDashboard },
-      { href: "/my-journey/cycle", label: "Cycle Records", icon: CalendarDays },
-      { href: "/my-journey/journal", label: "Daily Journal", icon: NotebookPen },
-      { href: "/my-journey/medications", label: "Medications", icon: Pill },
-      { href: "/my-journey/reports", label: "Document Vault", icon: FolderLock },
-      { href: "/my-journey/appointments", label: "Appointments", icon: Stethoscope },
-      { href: "/my-journey/timeline", label: "Timeline", icon: Clock },
+      { href: "/my-journey", label: "Today", icon: LayoutDashboard },
+      { href: "/my-journey/assessments", label: "Assessments & Reports", icon: ClipboardCheck },
+      { href: "/my-journey/cycle", label: "My Cycle & Fertility", icon: CalendarDays },
+      { href: "/my-journey/journal", label: "Symptoms & Journal", icon: NotebookPen },
+      { href: "/my-journey/insights", label: "My Health Insights", icon: Activity },
     ],
   },
   {
-    label: "ACCOUNT & RESOURCES",
+    label: "MY CARE",
     items: [
+      { href: "/my-journey/medications", label: "Medications & Supplements", icon: Pill },
+      { href: "/my-journey/reports", label: "Health Records", icon: FolderLock },
+      { href: "/my-journey/appointments", label: "Appointments", icon: Stethoscope },
+    ],
+  },
+  {
+    label: "LEARN & GROW",
+    items: [
+      { href: "/my-journey/learning", label: "PCOS & Fertility Learning", icon: BookOpen },
       { href: "/my-journey/library", label: "My Library", icon: ShoppingBag },
+    ],
+  },
+  {
+    label: "ACCOUNT",
+    items: [
       { href: "/my-journey/membership", label: "Membership", icon: Crown },
       { href: "/my-journey/settings", label: "Settings", icon: Settings },
     ],
@@ -54,6 +68,26 @@ export default function JourneyShell({ userEmail, children }) {
     router.push("/my-account/login");
     router.refresh();
   };
+
+  if (pathname === "/my-journey/onboarding") {
+    return (
+      <div style={{ minHeight: "100vh", background: "#FAF7F2", padding: "20px 16px 48px" }}>
+        <header style={{ maxWidth: "660px", margin: "0 auto 12px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <Link href="/my-journey" aria-label="SORA My Journey">
+            <Image src="/sora-logo.png" alt="SORA Fertility" width={92} height={32} className={styles.logoImage} />
+          </Link>
+          <button
+            type="button"
+            onClick={handleLogout}
+            style={{ background: "none", border: "1px solid #E9E2D9", borderRadius: "9px", padding: "6px 12px", fontSize: "0.82rem", fontWeight: 600, color: "#3C1628", cursor: "pointer" }}
+          >
+            Sign Out
+          </button>
+        </header>
+        <main>{children}</main>
+      </div>
+    );
+  }
 
   return (
     <div className={styles.shell}>

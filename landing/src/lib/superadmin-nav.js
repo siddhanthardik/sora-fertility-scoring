@@ -16,6 +16,15 @@ export const SUPERADMIN_NAV_GROUPS = [
     ],
   },
   {
+    id: "care-network",
+    label: "CARE NETWORK",
+    items: [
+      { href: "/superadmin/care-network/clinics", label: "Clinic Management", icon: "Building2" },
+      { href: "/superadmin/care-network/clinicians", label: "Clinicians", icon: "Stethoscope" },
+      { href: "/superadmin/care-network/services", label: "Consultation Services", icon: "PackageOpen" },
+    ],
+  },
+  {
     id: "digital-commerce",
     label: "DIGITAL COMMERCE",
     items: [

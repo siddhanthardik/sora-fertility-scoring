@@ -4,11 +4,14 @@ import {
   getConfiguredSiteUrl,
   getSupabaseAnonClient,
   isValidEmail,
+  logAuthTiming,
   setConsumerSessionCookies,
+  syncConsumerProfileSafe,
   validatePasswordStrength,
 } from "@/lib/consumer-auth";
 
 export async function POST(request) {
+  const tStart = Date.now();
   try {
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== "object") {
@@ -74,15 +77,16 @@ export async function POST(request) {
     if (data?.session?.access_token && data?.user?.id) {
       const authed = createConsumerAuthedClient(data.session.access_token);
       if (authed) {
-        await authed.from("consumer_profiles").upsert(
-          [
-            {
-              user_id: data.user.id,
-              display_name: displayName || null,
-              consent_accepted_at: new Date().toISOString(),
+        await syncConsumerProfileSafe(
+          authed,
+          {
+            ...data.user,
+            user_metadata: {
+              ...(data.user.user_metadata || {}),
+              display_name: displayName || data.user.user_metadata?.display_name || null,
             },
-          ],
-          { onConflict: "user_id" }
+          },
+          { includeConsent: true, ignoreDuplicates: false }
         );
       }
 
@@ -92,8 +96,11 @@ export async function POST(request) {
         user: { id: data.user.id, email: data.user.email },
       });
       setConsumerSessionCookies(response, data.session);
+      logAuthTiming("register_total", tStart, { ok: true, requiresEmailConfirmation: false });
       return response;
     }
+
+    logAuthTiming("register_total", tStart, { ok: true, requiresEmailConfirmation: true });
 
     return NextResponse.json({
       success: true,

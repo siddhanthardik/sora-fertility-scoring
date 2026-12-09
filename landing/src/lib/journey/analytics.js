@@ -77,9 +77,9 @@ export function addDaysIso(iso, days) {
 export function formatShortDisplayDate(iso) {
   const d = parseIsoDate(iso);
   if (!d) return "—";
-  return d.toLocaleDateString("en-US", {
-    month: "short",
+  return d.toLocaleDateString("en-GB", {
     day: "numeric",
+    month: "short",
     timeZone: "UTC",
   });
 }
@@ -87,12 +87,25 @@ export function formatShortDisplayDate(iso) {
 export function formatFullDisplayDate(iso) {
   const d = parseIsoDate(iso);
   if (!d) return "—";
-  return d.toLocaleDateString("en-US", {
-    month: "short",
+  return d.toLocaleDateString("en-GB", {
     day: "numeric",
+    month: "short",
     year: "numeric",
     timeZone: "UTC",
   });
+}
+
+export const formatDisplayDate = formatFullDisplayDate;
+
+export function formatDateRangeDisplay(startIso, endIso) {
+  const start = parseIsoDate(startIso);
+  const end = parseIsoDate(endIso);
+  if (!start) return "—";
+  if (!end) return formatFullDisplayDate(startIso);
+  if (start.getUTCFullYear() === end.getUTCFullYear()) {
+    return `${formatShortDisplayDate(startIso)} – ${formatFullDisplayDate(endIso)}`;
+  }
+  return `${formatFullDisplayDate(startIso)} – ${formatFullDisplayDate(endIso)}`;
 }
 
 export const PHASE_EDUCATION = {
@@ -228,7 +241,8 @@ export function extractOvulationObservations(journal = []) {
 export function computeCycleAnalytics(
   cycles = [],
   todayIso = formatLocalIsoDate(new Date()),
-  journal = []
+  journal = [],
+  profile = null
 ) {
   const validCycles = [...(Array.isArray(cycles) ? cycles : [])]
     .filter((c) => Boolean(parseIsoDate(c?.period_start)))
@@ -243,6 +257,20 @@ export function computeCycleAnalytics(
       ? pastOrCurrentCycles[pastOrCurrentCycles.length - 1]
       : null;
   const nextUpcomingRecordedCycle = futureCycles.length > 0 ? futureCycles[0] : null;
+
+  const profileAnchorStart =
+    !lastPastCycle &&
+    profile?.last_period_start &&
+    parseIsoDate(profile.last_period_start) &&
+    profile.last_period_start <= todayIso
+      ? profile.last_period_start
+      : null;
+
+  const effectiveAnchorCycle =
+    lastPastCycle ||
+    (profileAnchorStart
+      ? { period_start: profileAnchorStart, period_end: null, isFromProfile: true }
+      : null);
 
   // Compute valid historical cycle intervals across all consecutive valid cycles
   const lengthSeries = [];
@@ -265,13 +293,42 @@ export function computeCycleAnalytics(
     }
   }
 
-  const hasSufficientPredictionData = validCycles.length >= 2 && lengthSeries.length >= 1;
+  const observedIntervalsCount = lengthSeries.length;
+  const hasReliablePersonalAverage = observedIntervalsCount >= 2;
+  const observedIntervalDays =
+    observedIntervalsCount === 1 ? lengthSeries[0].cycleLength : null;
 
-  const averageCycleLength = hasSufficientPredictionData
-    ? Math.round(
-        lengthSeries.reduce((sum, item) => sum + item.cycleLength, 0) / lengthSeries.length
-      )
-    : null;
+  const rawReportedCycleLen = Number(profile?.usual_cycle_length);
+  const reportedUsualCycleLength =
+    profile?.usual_cycle_length !== null &&
+    profile?.usual_cycle_length !== undefined &&
+    profile?.usual_cycle_length !== "" &&
+    Number.isInteger(rawReportedCycleLen) &&
+    rawReportedCycleLen >= 14 &&
+    rawReportedCycleLen <= 90
+      ? rawReportedCycleLen
+      : null;
+
+  let predictionSource = "none";
+  let averageCycleLength = null;
+  if (observedIntervalsCount >= 2) {
+    predictionSource = "recorded_history";
+    averageCycleLength = Math.round(
+      lengthSeries.reduce((sum, item) => sum + item.cycleLength, 0) / lengthSeries.length
+    );
+  } else if (observedIntervalsCount === 1) {
+    predictionSource = "single_observed_interval";
+    averageCycleLength = lengthSeries[0].cycleLength;
+  } else if (reportedUsualCycleLength !== null && effectiveAnchorCycle) {
+    predictionSource = "user_reported";
+    averageCycleLength = reportedUsualCycleLength;
+  }
+
+  const isUserReportedEstimate = predictionSource === "user_reported";
+  const hasSufficientPredictionData = Boolean(
+    averageCycleLength !== null &&
+      (observedIntervalsCount >= 1 || (effectiveAnchorCycle && reportedUsualCycleLength !== null))
+  );
 
   let cycleVariationDays = null;
   let regularityLabel = null;
@@ -287,13 +344,13 @@ export function computeCycleAnalytics(
   let cycleState = CYCLE_STATES.NO_CYCLE_DATA;
   let currentCycleDay = null;
 
-  if (validCycles.length === 0) {
+  if (validCycles.length === 0 && !effectiveAnchorCycle) {
     cycleState = CYCLE_STATES.NO_CYCLE_DATA;
   } else if (nextUpcomingRecordedCycle) {
     // A future period start is recorded -> UPCOMING_PERIOD (never use future date as active cycle start)
     cycleState = CYCLE_STATES.UPCOMING_PERIOD;
-  } else if (lastPastCycle) {
-    const rawCycleDay = diffDaysCalendar(todayIso, lastPastCycle.period_start);
+  } else if (effectiveAnchorCycle) {
+    const rawCycleDay = diffDaysCalendar(todayIso, effectiveAnchorCycle.period_start);
     if (rawCycleDay !== null && rawCycleDay >= 0 && rawCycleDay <= 90) {
       currentCycleDay = rawCycleDay + 1;
       cycleState = hasSufficientPredictionData
@@ -302,20 +359,23 @@ export function computeCycleAnalytics(
     } else {
       cycleState = CYCLE_STATES.INSUFFICIENT_HISTORY;
     }
+  } else {
+    cycleState = CYCLE_STATES.INSUFFICIENT_HISTORY;
   }
 
   // Anchor predictions:
-  // - If UPCOMING_PERIOD, anchor next period to the recorded upcoming period start,
-  //   or show historical average separately without pretending the future period already started.
-  // - If ACTIVE_CYCLE, anchor to lastPastCycle + averageCycleLength.
+  // - If UPCOMING_PERIOD, anchor next period to the recorded upcoming period start.
+  // - If ACTIVE_CYCLE, anchor to effectiveAnchorCycle + averageCycleLength.
   const anchorCycle =
-    cycleState === CYCLE_STATES.UPCOMING_PERIOD ? nextUpcomingRecordedCycle : lastPastCycle;
+    cycleState === CYCLE_STATES.UPCOMING_PERIOD
+      ? nextUpcomingRecordedCycle
+      : effectiveAnchorCycle;
 
   const estimatedNextPeriodStart =
     cycleState === CYCLE_STATES.UPCOMING_PERIOD
       ? nextUpcomingRecordedCycle.period_start
-      : lastPastCycle && hasSufficientPredictionData && averageCycleLength !== null
-      ? addDaysIso(lastPastCycle.period_start, averageCycleLength)
+      : effectiveAnchorCycle && hasSufficientPredictionData && averageCycleLength !== null
+      ? addDaysIso(effectiveAnchorCycle.period_start, averageCycleLength)
       : null;
 
   const estimatedOvulationDate =
@@ -329,8 +389,8 @@ export function computeCycleAnalytics(
   const fertileWindowEnd = estimatedOvulationDate || null;
 
   const ovulationObservations = extractOvulationObservations(journal);
-  const currentCycleObservations = lastPastCycle
-    ? ovulationObservations.filter((obs) => obs.date >= lastPastCycle.period_start)
+  const currentCycleObservations = effectiveAnchorCycle
+    ? ovulationObservations.filter((obs) => obs.date >= effectiveAnchorCycle.period_start)
     : ovulationObservations;
   const latestOvulationTest = currentCycleObservations[0] || null;
   const latestPositiveOvulationTest =
@@ -338,11 +398,11 @@ export function computeCycleAnalytics(
 
   // Build phases ONLY for an active/past cycle (never highlight a future cycle's phases as current before it starts)
   const phases = [];
-  if (cycleState !== CYCLE_STATES.UPCOMING_PERIOD && lastPastCycle) {
-    const menstrualStart = lastPastCycle.period_start;
+  if (cycleState !== CYCLE_STATES.UPCOMING_PERIOD && effectiveAnchorCycle) {
+    const menstrualStart = effectiveAnchorCycle.period_start;
     const menstrualEnd =
-      lastPastCycle.period_end && lastPastCycle.period_end >= menstrualStart
-        ? lastPastCycle.period_end
+      effectiveAnchorCycle.period_end && effectiveAnchorCycle.period_end >= menstrualStart
+        ? effectiveAnchorCycle.period_end
         : addDaysIso(menstrualStart, 4);
 
     phases.push({
@@ -350,7 +410,7 @@ export function computeCycleAnalytics(
       name: "Menstrual",
       startDate: menstrualStart,
       endDate: menstrualEnd,
-      isEstimate: !lastPastCycle.period_end,
+      isEstimate: !effectiveAnchorCycle.period_end,
     });
 
     if (estimatedOvulationDate && estimatedNextPeriodStart) {
@@ -428,10 +488,17 @@ export function computeCycleAnalytics(
     totalCycles: validCycles.length,
     latestCycle: lastPastCycle,
     lastPastCycle,
+    effectiveAnchorCycle,
     upcomingPeriodCycle: nextUpcomingRecordedCycle,
     anchorCycle,
     currentCycleDay,
     hasSufficientPredictionData,
+    predictionSource,
+    isUserReportedEstimate,
+    hasReliablePersonalAverage,
+    observedIntervalsCount,
+    observedIntervalDays,
+    reportedUsualCycleLength,
     lengthSeries,
     averageCycleLength,
     cycleVariationDays,

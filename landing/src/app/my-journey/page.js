@@ -3,7 +3,7 @@ import {
   createConsumerAuthedClient,
   getConsumerSession,
 } from "@/lib/consumer-auth";
-import { buildJourneyTimeline } from "@/lib/journey/validation";
+import { buildJourneyTimeline, shouldShowFertilityOnboarding } from "@/lib/journey/validation";
 import { formatLocalIsoDate } from "@/lib/journey/analytics";
 import JourneyOverviewClient from "./JourneyOverviewClient";
 
@@ -16,7 +16,7 @@ export default async function MyJourneyOverviewPage() {
   }
 
   const client = createConsumerAuthedClient(accessToken);
-  const [profileRes, cyclesRes, journalRes, medsRes, docsRes, apptsRes, entitlementsRes] =
+  const [profileRes, cyclesRes, journalRes, medsRes, docsRes, apptsRes, entitlementsRes, assessRes] =
     await Promise.all([
       client.from("consumer_profiles").select("*").eq("user_id", user.id).maybeSingle(),
       client
@@ -57,9 +57,19 @@ export default async function MyJourneyOverviewPage() {
         .not("product_id", "is", null)
         .order("granted_at", { ascending: false })
         .limit(6),
+      client
+        .from("consumer_assessment_results")
+        .select("*")
+        .eq("user_id", user.id)
+        .order("completed_at", { ascending: false })
+        .limit(10),
     ]);
 
   const profile = profileRes.data;
+  if (shouldShowFertilityOnboarding(profile)) {
+    redirect("/my-journey/onboarding");
+  }
+
   const cycles = cyclesRes.data || [];
   const journal = journalRes.data || [];
   const medications = medsRes.data || [];
@@ -97,6 +107,7 @@ export default async function MyJourneyOverviewPage() {
       greetingName={greetingName}
       todayFormatted={todayFormatted}
       todayIso={todayIso}
+      profile={profile}
       cycles={cycles}
       journal={journal}
       medications={medications}
@@ -104,6 +115,7 @@ export default async function MyJourneyOverviewPage() {
       appointments={appointments}
       timeline={timeline}
       libraryItems={libraryItems}
+      assessments={assessRes.error ? [] : assessRes.data || []}
     />
   );
 }

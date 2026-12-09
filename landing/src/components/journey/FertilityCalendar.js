@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, FlaskConical, NotebookPen, Plus, Stethoscope } from "lucide-react";
-import { formatLocalIsoDate } from "@/lib/journey/analytics";
+import { formatDisplayDate, formatLocalIsoDate } from "@/lib/journey/analytics";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -322,7 +322,7 @@ export default function FertilityCalendar({
         }}
       >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
-          <strong style={{ color: "#3C1628" }}>{selectedIso}</strong>
+          <strong style={{ color: "#3C1628" }}>{formatDisplayDate(selectedIso)}</strong>
           {selectedIso === todayIso && (
             <span style={{ fontSize: "0.72rem", fontWeight: 700, padding: "2px 8px", borderRadius: "999px", background: "#F8ECEE", color: "#9C4355" }}>
               Today

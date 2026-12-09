@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Edit3, Plus, Search, Trash2 } from "lucide-react";
+import { formatDisplayDate } from "@/lib/journey/analytics";
 import {
   AlertBanner,
   ConfirmDialog,
@@ -360,7 +361,7 @@ export default function DailyJournalPage() {
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px", flexWrap: "wrap" }}>
                   <div style={{ flex: 1 }}>
                     <div className={styles.listTitle}>
-                      {entry.entry_date} {entry.mood ? `• ${entry.mood}` : ""} • Energy {entry.energy_level || "—"}/5
+                      {formatDisplayDate(entry.entry_date)} {entry.mood ? `• ${entry.mood}` : ""} • Energy {entry.energy_level || "—"}/5
                     </div>
                     {Array.isArray(entry.symptoms) && entry.symptoms.length > 0 && (
                       <div style={{ display: "flex", flexWrap: "wrap", gap: "5px", margin: "6px 0" }}>

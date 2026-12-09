@@ -3,10 +3,15 @@ import {
   createConsumerAuthedClient,
   getSupabaseAnonClient,
   isValidEmail,
+  logAuthTiming,
   setConsumerSessionCookies,
+  syncConsumerProfileSafe,
 } from "@/lib/consumer-auth";
 
+const PROFILE_SYNC_BUDGET_MS = 800;
+
 export async function POST(request) {
+  const tStart = Date.now();
   try {
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== "object") {
@@ -31,29 +36,32 @@ export async function POST(request) {
       );
     }
 
+    const tAuth = Date.now();
     const { data, error } = await anonClient.auth.signInWithPassword({
       email,
       password,
     });
+    logAuthTiming("supabase_signin", tAuth, { ok: Boolean(!error && data?.session?.access_token) });
 
     if (error || !data?.session?.access_token) {
+      logAuthTiming("login_total", tStart, { ok: false, status: 401 });
       return NextResponse.json(
         { success: false, message: "Invalid email or password." },
         { status: 401 }
       );
     }
 
+    // Bounded profile sync: ensure profile exists without stalling sign-in on slow DB roundtrips
     const authed = createConsumerAuthedClient(data.session.access_token);
     if (authed && data.user?.id) {
-      await authed.from("consumer_profiles").upsert(
-        [
-          {
-            user_id: data.user.id,
-            display_name: data.user.user_metadata?.display_name || null,
-          },
-        ],
-        { onConflict: "user_id", ignoreDuplicates: true }
-      );
+      const syncPromise = syncConsumerProfileSafe(authed, data.user, {
+        includeConsent: false,
+        ignoreDuplicates: false,
+      });
+      await Promise.race([
+        syncPromise,
+        new Promise((resolve) => setTimeout(resolve, PROFILE_SYNC_BUDGET_MS)),
+      ]);
     }
 
     const response = NextResponse.json({
@@ -61,9 +69,11 @@ export async function POST(request) {
       user: { id: data.user.id, email: data.user.email },
     });
     setConsumerSessionCookies(response, data.session);
+    logAuthTiming("login_total", tStart, { ok: true, status: 200 });
     return response;
   } catch (error) {
-    console.error("Consumer login error:", error);
+    console.error("Consumer login error:", error?.message || "unknown");
+    logAuthTiming("login_total", tStart, { ok: false, status: 500 });
     return NextResponse.json(
       { success: false, message: "Unable to sign in right now." },
       { status: 500 }

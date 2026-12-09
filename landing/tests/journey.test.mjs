@@ -10,6 +10,8 @@ import {
   computeWellnessAnalytics,
   diffDaysCalendar,
   extractOvulationObservations,
+  formatDateRangeDisplay,
+  formatDisplayDate,
   formatLocalIsoDate,
   parseIsoDate,
 } from "../src/lib/journey/analytics.js";
@@ -293,5 +295,11 @@ describe("Consumer Panel Fertility Intelligence — Cycle States & Date Accuracy
     assert.ok(src.includes("onKeyDown"));
     assert.ok(src.includes('role="tooltip"'));
     assert.ok(src.includes("repeat(auto-fit, minmax(260px, 1fr))"));
+  });
+
+  it("formats user-facing dates as '19 Dec 2026', '8 Dec 2026', and '19 Dec – 24 Dec 2026' without raw ISO exposure", () => {
+    assert.equal(formatDisplayDate("2026-12-19"), "19 Dec 2026");
+    assert.equal(formatDisplayDate("2026-12-08"), "8 Dec 2026");
+    assert.equal(formatDateRangeDisplay("2026-12-19", "2026-12-24"), "19 Dec – 24 Dec 2026");
   });
 });

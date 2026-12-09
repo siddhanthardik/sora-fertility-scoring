@@ -127,7 +127,7 @@ export function buildCustomerDirectory({
     return {
       id: u.id,
       name: profile?.display_name || u.user_metadata?.full_name || "SORA Member",
-      email: u.email || "",
+      email: u.email || profile?.email || "",
       registeredAt: u.created_at || profile?.created_at || null,
       accountStatus,
       oneTimePurchaseCount: paidOrders.length,

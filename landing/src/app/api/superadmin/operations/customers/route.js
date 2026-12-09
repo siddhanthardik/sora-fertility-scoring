@@ -46,7 +46,7 @@ export async function GET(request) {
       listAllAuthUsers(supabaseAdmin.auth.admin),
       supabaseAdmin
         .from("consumer_profiles")
-        .select("user_id, display_name, deletion_requested_at, created_at, updated_at"),
+        .select("*"),
       supabaseAdmin
         .from("consumer_orders")
         .select("id, user_id, status, total_paise, created_at")

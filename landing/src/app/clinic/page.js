@@ -1,48 +1,87 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Download, Search, Activity, Users, Clock } from "lucide-react";
+import Link from "next/link";
+import { Users, Clock, CalendarCheck, Hourglass, ArrowRight } from "lucide-react";
 import styles from "./clinic.module.css";
 import LeadDetailsModal from "../components/LeadDetailsModal";
 
+function formatShortDate(iso) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+}
+
+function formatSlotDateTime(iso, tz = "Asia/Kolkata") {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  try {
+    return new Intl.DateTimeFormat("en-IN", {
+      timeZone: tz,
+      day: "numeric",
+      month: "short",
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    }).format(d);
+  } catch {
+    return d.toLocaleString();
+  }
+}
+
 export default function ClinicDashboardPage() {
-  const [leads, setLeads] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [currentPage, setCurrentPage] = useState(1);
-  const [firstName, setFirstName] = useState("");
+  const [error, setError] = useState("");
+  const [clinicName, setClinicName] = useState("");
+  const [summary, setSummary] = useState({
+    totalLeads: 0,
+    newLeads: 0,
+    upcomingAppointments: 0,
+    pendingAppointments: 0,
+  });
+  const [recentLeads, setRecentLeads] = useState([]);
+  const [upcomingAppointments, setUpcomingAppointments] = useState([]);
+  const [careUnavailable, setCareUnavailable] = useState(false);
+  const [careNotLinked, setCareNotLinked] = useState(false);
   const [selectedLead, setSelectedLead] = useState(null);
-  const itemsPerPage = 10;
 
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        const [leadsRes, settingsRes] = await Promise.all([
-          fetch("/api/clinic/leads"),
-          fetch("/api/clinic/settings")
-        ]);
+        const res = await fetch("/api/clinic/dashboard");
         if (!active) return;
-
-        if (leadsRes.ok) {
-          const data = await leadsRes.json();
-          setLeads(data.leads || []);
+        if (!res.ok) {
+          setError("Unable to load clinic dashboard data right now.");
+          return;
         }
-
-        if (settingsRes.ok) {
-          const data = await settingsRes.json();
-          const fullName = data.settings?.owner_name || data.settings?.name || "";
-          if (fullName) {
-            const parts = fullName.trim().split(" ");
-            let displayName = parts[0];
-            if ((displayName.toLowerCase() === "dr." || displayName.toLowerCase() === "dr") && parts.length > 1) {
-              displayName = `${parts[0]} ${parts[1]}`;
-            }
-            setFirstName(displayName);
+        const data = await res.json();
+        if (data.clinic?.owner_name || data.clinic?.name) {
+          const fullName = data.clinic.owner_name || data.clinic.name;
+          const parts = fullName.trim().split(" ");
+          let displayName = parts[0];
+          if ((displayName.toLowerCase() === "dr." || displayName.toLowerCase() === "dr") && parts.length > 1) {
+            displayName = `${parts[0]} ${parts[1]}`;
           }
+          setClinicName(displayName);
         }
+        setSummary(
+          data.summary || {
+            totalLeads: 0,
+            newLeads: 0,
+            upcomingAppointments: 0,
+            pendingAppointments: 0,
+          }
+        );
+        setRecentLeads(data.recentLeads || []);
+        setUpcomingAppointments(data.upcomingAppointments || []);
+        setCareUnavailable(Boolean(data.careUnavailable));
+        setCareNotLinked(Boolean(data.careNotLinked));
       } catch (err) {
         console.error(err);
+        if (active) setError("Unable to load clinic dashboard data right now.");
       } finally {
         if (active) setLoading(false);
       }
@@ -52,149 +91,147 @@ export default function ClinicDashboardPage() {
     };
   }, []);
 
-  const updateStatus = async (assessmentId, status) => {
-    try {
-      await fetch("/api/clinic/leads", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ assessmentId, status })
-      });
-      // Just re-fetch leads instead of full data to avoid unnecessary network calls
-      const res = await fetch("/api/clinic/leads");
-      if (res.ok) {
-        const data = await res.json();
-        setLeads(data.leads || []);
-      }
-    } catch (error) {
-      console.error(error);
-    }
-  };
-
-  const handleSearch = (e) => {
-    setSearchQuery(e.target.value);
-    setCurrentPage(1);
-  };
-
-  const filteredLeads = leads.filter(lead => 
-    (lead.name && lead.name.toLowerCase().includes(searchQuery.toLowerCase())) ||
-    (lead.email && lead.email.toLowerCase().includes(searchQuery.toLowerCase()))
-  );
-
-  const totalPages = Math.ceil(filteredLeads.length / itemsPerPage) || 1;
-  const paginatedLeads = filteredLeads.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
-
   return (
     <div className={styles.dashboardContainer}>
       <div className={styles.header}>
-        <h1>Welcome{firstName ? ` ${firstName}` : ""}</h1>
-        <p>Manage your incoming patient assessments and leads.</p>
+        <h1>Welcome{clinicName ? `, ${clinicName}` : ""}</h1>
+        <p>Overview of patient enquiries, consultations, and clinic activity.</p>
       </div>
 
-      <div className={styles.kpiGrid}>
-        <div className={styles.kpiCard}>
-          <div className={`${styles.iconWrapper} ${styles.iconBlue}`}>
-            <Users size={24} />
+      {error && (
+        <div
+          style={{
+            marginBottom: "1.5rem",
+            padding: "0.9rem 1.15rem",
+            borderRadius: "12px",
+            background: "#fef2f2",
+            border: "1px solid #fecaca",
+            color: "#991b1b",
+            fontSize: "0.9rem",
+          }}
+        >
+          {error}
+        </div>
+      )}
+
+      {/* Four Compact Summary Cards */}
+      <div
+        className={styles.kpiGrid}
+        style={{ gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: "1rem" }}
+      >
+        <div className={styles.kpiCard} style={{ padding: "1.25rem" }}>
+          <div className={`${styles.iconWrapper} ${styles.iconBlue}`} style={{ width: 40, height: 40, marginBottom: "0.75rem" }}>
+            <Users size={20} />
           </div>
           <p className={styles.kpiLabel}>Total Leads</p>
-          <h3 className={styles.kpiValue}>{leads.length}</h3>
-        </div>
-        
-        <div className={styles.kpiCard}>
-          <div className={`${styles.iconWrapper} ${styles.iconAmber}`}>
-            <Clock size={24} />
-          </div>
-          <p className={styles.kpiLabel}>New / Uncontacted</p>
-          <h3 className={styles.kpiValue}>{leads.filter(l => l.status === 'new').length}</h3>
+          <h3 className={styles.kpiValue}>{loading ? "—" : summary.totalLeads}</h3>
         </div>
 
-        <div className={styles.kpiCard}>
-          <div className={`${styles.iconWrapper} ${styles.iconRed}`}>
-            <Activity size={24} />
+        <div className={styles.kpiCard} style={{ padding: "1.25rem" }}>
+          <div className={`${styles.iconWrapper} ${styles.iconAmber}`} style={{ width: 40, height: 40, marginBottom: "0.75rem" }}>
+            <Clock size={20} />
           </div>
-          <p className={styles.kpiLabel}>High Risk Patients</p>
-          <h3 className={styles.kpiValue}>{leads.filter(l => l.triage_tier === 'high').length}</h3>
+          <p className={styles.kpiLabel}>New / Uncontacted Leads</p>
+          <h3 className={styles.kpiValue}>{loading ? "—" : summary.newLeads}</h3>
+        </div>
+
+        <div className={styles.kpiCard} style={{ padding: "1.25rem" }}>
+          <div className={`${styles.iconWrapper} ${styles.iconBlue}`} style={{ width: 40, height: 40, marginBottom: "0.75rem", background: "#eef5f1", color: "#5e7c6b" }}>
+            <CalendarCheck size={20} />
+          </div>
+          <p className={styles.kpiLabel}>Upcoming Appointments</p>
+          <h3 className={styles.kpiValue}>{loading ? "—" : summary.upcomingAppointments}</h3>
+        </div>
+
+        <div className={styles.kpiCard} style={{ padding: "1.25rem" }}>
+          <div className={`${styles.iconWrapper} ${styles.iconAmber}`} style={{ width: 40, height: 40, marginBottom: "0.75rem" }}>
+            <Hourglass size={20} />
+          </div>
+          <p className={styles.kpiLabel}>Pending Appointments</p>
+          <h3 className={styles.kpiValue}>{loading ? "—" : summary.pendingAppointments}</h3>
         </div>
       </div>
 
-      <div className={styles.tableContainer}>
+      {/* Recent Leads */}
+      <div className={styles.tableContainer} style={{ marginBottom: "1.75rem" }}>
         <div className={styles.tableHeader}>
-          <div className={styles.searchWrapper}>
-            <Search className={styles.searchIcon} size={18} />
-            <input 
-              type="text" 
-              placeholder="Search leads..." 
-              className={styles.searchInput}
-              value={searchQuery}
-              onChange={handleSearch}
-            />
+          <div>
+            <h2 style={{ margin: 0, fontSize: "1.05rem", fontWeight: 600, color: "#242124" }}>
+              Recent Leads
+            </h2>
           </div>
+          <Link
+            href="/clinic/leads"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "0.35rem",
+              fontSize: "0.85rem",
+              fontWeight: 600,
+              color: "#b85d6f",
+              textDecoration: "none",
+            }}
+          >
+            View all leads <ArrowRight size={15} />
+          </Link>
         </div>
-        
+
         <div className={styles.tableWrapper}>
           <table className={styles.table}>
             <thead>
               <tr>
-                <th>Date</th>
                 <th>Patient</th>
+                <th>Date</th>
                 <th>Risk Band</th>
                 <th>Status</th>
-                <th style={{ textAlign: 'right' }}>Action</th>
+                <th style={{ textAlign: "right" }}>Action</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan="5" className={styles.emptyState}>Loading leads...</td>
+                  <td colSpan="5" className={styles.emptyState}>
+                    Loading recent leads...
+                  </td>
                 </tr>
-              ) : paginatedLeads.length === 0 ? (
+              ) : recentLeads.length === 0 ? (
                 <tr>
-                  <td colSpan="5" className={styles.emptyState}>No leads found.</td>
+                  <td colSpan="5" className={styles.emptyState}>
+                    No leads recorded yet.
+                  </td>
                 </tr>
               ) : (
-                paginatedLeads.map((lead) => (
-                  <tr key={lead.id} onClick={() => setSelectedLead(lead)} style={{ cursor: "pointer" }}>
-                    <td>
-                      {new Date(lead.created_at).toLocaleDateString()}
-                    </td>
+                recentLeads.map((lead) => (
+                  <tr key={lead.id}>
                     <td>
                       <div className={styles.patientName}>{lead.name}</div>
                       <div className={styles.patientContact}>{lead.email}</div>
-                      <div className={styles.patientContact}>{lead.phone}</div>
                     </td>
+                    <td>{formatShortDate(lead.created_at)}</td>
                     <td>
-                      <span className={`${styles.badge} ${
-                        lead.triage_tier === 'high' ? styles.badgeHigh : 
-                        lead.triage_tier === 'medium' ? styles.badgeMedium : 
-                        styles.badgeLow
-                      }`}>
+                      <span
+                        className={`${styles.badge} ${
+                          lead.triage_tier === "high"
+                            ? styles.badgeHigh
+                            : lead.triage_tier === "medium"
+                              ? styles.badgeMedium
+                              : styles.badgeLow
+                        }`}
+                      >
                         {lead.triage_tier || "pending"}
                       </span>
                     </td>
-                    <td onClick={(e) => e.stopPropagation()}>
-                      <select 
-                        value={lead.status || "new"} 
-                        onChange={(e) => updateStatus(lead.id, e.target.value)}
-                        className={styles.statusSelect}
-                      >
-                        <option value="new">New</option>
-                        <option value="contacted">Contacted</option>
-                        <option value="consultation_booked">Consultation Booked</option>
-                        <option value="archived">Archived</option>
-                      </select>
+                    <td style={{ textTransform: "capitalize" }}>
+                      {(lead.status || "new").replace(/_/g, " ")}
                     </td>
-                    <td style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
-                      {lead.pdf_url ? (
-                        <a 
-                          href={lead.pdf_url} 
-                          target="_blank" 
-                          rel="noopener noreferrer"
-                          className={styles.actionBtn}
-                        >
-                          <Download size={16} /> PDF Report
-                        </a>
-                      ) : (
-                        <span className={styles.noPdf}>View Details</span>
-                      )}
+                    <td style={{ textAlign: "right" }}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedLead(lead)}
+                        className={styles.actionBtn}
+                      >
+                        View Details
+                      </button>
                     </td>
                   </tr>
                 ))
@@ -202,64 +239,110 @@ export default function ClinicDashboardPage() {
             </tbody>
           </table>
         </div>
-
-        {/* Pagination Controls */}
-        {!loading && filteredLeads.length > 0 && (
-          <div className={styles.pagination}>
-            <div className={styles.paginationInfo}>
-              Showing <span>{(currentPage - 1) * itemsPerPage + 1}</span> to <span>{Math.min(currentPage * itemsPerPage, filteredLeads.length)}</span> of <span>{filteredLeads.length}</span> leads
-            </div>
-            <div className={styles.paginationControls}>
-              <button 
-                className={styles.pageBtn}
-                onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-                disabled={currentPage === 1}
-              >
-                Previous
-              </button>
-              
-              {/* Simple page numbers */}
-              {Array.from({ length: totalPages }).map((_, idx) => {
-                const page = idx + 1;
-                // Only show a few pages around current to avoid crowding
-                if (
-                  page === 1 || 
-                  page === totalPages || 
-                  (page >= currentPage - 1 && page <= currentPage + 1)
-                ) {
-                  return (
-                    <button 
-                      key={page}
-                      className={`${styles.pageBtn} ${currentPage === page ? styles.pageBtnActive : ''}`}
-                      onClick={() => setCurrentPage(page)}
-                    >
-                      {page}
-                    </button>
-                  );
-                } else if (
-                  page === currentPage - 2 || 
-                  page === currentPage + 2
-                ) {
-                  return <span key={page} style={{ padding: '0.375rem', color: '#94a3b8' }}>...</span>;
-                }
-                return null;
-              })}
-
-              <button 
-                className={styles.pageBtn}
-                onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
-                disabled={currentPage === totalPages}
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        )}
       </div>
 
-      {selectedLead && (
-        <LeadDetailsModal lead={selectedLead} onClose={() => setSelectedLead(null)} />
-      )}
+      {/* Upcoming Appointments */}
+      <div className={styles.tableContainer}>
+        <div className={styles.tableHeader}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: "1.05rem", fontWeight: 600, color: "#242124" }}>
+              Upcoming Appointments
+            </h2>
+          </div>
+          <Link
+            href="/clinic/appointments"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "0.35rem",
+              fontSize: "0.85rem",
+              fontWeight: 600,
+              color: "#b85d6f",
+              textDecoration: "none",
+            }}
+          >
+            Manage appointments <ArrowRight size={15} />
+          </Link>
+        </div>
+
+        <div className={styles.tableWrapper}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>Patient</th>
+                <th>Clinician</th>
+                <th>Date &amp; Time</th>
+                <th>Consultation Mode</th>
+                <th>Booking Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr>
+                  <td colSpan="5" className={styles.emptyState}>
+                    Loading upcoming appointments...
+                  </td>
+                </tr>
+              ) : careUnavailable ? (
+                <tr>
+                  <td colSpan="5" className={styles.emptyState}>
+                    Care Booking appointments will appear here once the Phase 10 booking database migration is active.
+                  </td>
+                </tr>
+              ) : careNotLinked ? (
+                <tr>
+                  <td colSpan="5" className={styles.emptyState}>
+                    No Care Booking clinic profile is linked to this account yet.
+                  </td>
+                </tr>
+              ) : upcomingAppointments.length === 0 ? (
+                <tr>
+                  <td colSpan="5" className={styles.emptyState}>
+                    No upcoming consultation appointments scheduled.
+                  </td>
+                </tr>
+              ) : (
+                upcomingAppointments.map((appt) => (
+                  <tr key={appt.id}>
+                    <td>
+                      <div className={styles.patientName}>{appt.patientName}</div>
+                      <div className={styles.patientContact}>{appt.bookingRef}</div>
+                    </td>
+                    <td>{appt.clinician?.displayName || "Assigned Clinician"}</td>
+                    <td>{formatSlotDateTime(appt.slotStartAt, appt.clinicianTimezone)}</td>
+                    <td style={{ textTransform: "capitalize" }}>
+                      {appt.consultationMode === "in_person" ? "In-Person" : "Online"}
+                    </td>
+                    <td>
+                      <span
+                        className={styles.badge}
+                        style={{
+                          background:
+                            appt.displayStatus?.key === "confirmed"
+                              ? "#eef5f1"
+                              : appt.displayStatus?.key === "awaiting_payment"
+                                ? "#fffbeb"
+                                : "#f3f4f6",
+                          color:
+                            appt.displayStatus?.key === "confirmed"
+                              ? "#3f5b4c"
+                              : appt.displayStatus?.key === "awaiting_payment"
+                                ? "#b45309"
+                                : "#4b5563",
+                        }}
+                      >
+                        {appt.displayStatus?.label || appt.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {selectedLead && <LeadDetailsModal lead={selectedLead} onClose={() => setSelectedLead(null)} />}
     </div>
   );
 }

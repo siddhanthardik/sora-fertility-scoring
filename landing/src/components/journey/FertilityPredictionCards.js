@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowRight, CalendarRange, Droplets, FlaskConical, Leaf, Sparkles } from "lucide-react";
 import {
   CYCLE_STATES,
+  formatDateRangeDisplay,
   formatFullDisplayDate,
   formatShortDisplayDate,
 } from "@/lib/journey/analytics";
@@ -81,7 +82,7 @@ export default function FertilityPredictionCards({
             }}
           >
             {fertileWindowStart && fertileWindowEnd
-              ? `${formatShortDisplayDate(fertileWindowStart)} – ${formatShortDisplayDate(fertileWindowEnd)}`
+              ? formatDateRangeDisplay(fertileWindowStart, fertileWindowEnd)
               : "Log 2+ cycles"}
           </div>
 

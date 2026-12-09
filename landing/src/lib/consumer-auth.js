@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createClient } from "@supabase/supabase-js";
 
 export const CONSUMER_ACCESS_COOKIE = "sora_consumer_at";
@@ -25,6 +26,23 @@ export function validatePasswordStrength(password) {
     };
   }
   return { ok: true };
+}
+
+/**
+ * Safe diagnostic timing logger. Never logs passwords, tokens, or sensitive PII.
+ */
+export function logAuthTiming(stage, startMs, meta = {}) {
+  const durationMs = Math.max(0, Date.now() - startMs);
+  const safeMeta = {};
+  for (const [k, v] of Object.entries(meta || {})) {
+    if (/password|token|secret|email|cookie|authorization/i.test(k)) continue;
+    safeMeta[k] = v;
+  }
+  console.info(
+    `[SORA Auth] stage=${stage} durationMs=${durationMs}`,
+    Object.keys(safeMeta).length > 0 ? JSON.stringify(safeMeta) : ""
+  );
+  return durationMs;
 }
 
 export function getSupabaseAnonClient() {
@@ -124,10 +142,59 @@ export function sanitizeConsumerRedirectPath(rawPath, fallback = "/my-journey") 
   return fallback;
 }
 
+/**
+ * Safely synchronises consumer_profiles from authoritative auth user data.
+ * Falls back cleanly if the `email` column has not yet been migrated.
+ */
+export async function syncConsumerProfileSafe(
+  authedClient,
+  user,
+  { includeConsent = false, ignoreDuplicates = false } = {}
+) {
+  if (!authedClient || !user?.id) {
+    return { ok: false, skipped: true };
+  }
+  const t0 = Date.now();
+  const baseRow = {
+    user_id: user.id,
+    display_name: user.user_metadata?.display_name || null,
+  };
+  if (includeConsent) {
+    baseRow.consent_accepted_at = new Date().toISOString();
+  }
+
+  const upsertOptions = ignoreDuplicates
+    ? { onConflict: "user_id", ignoreDuplicates: true }
+    : { onConflict: "user_id" };
+
+  try {
+    const rowWithEmail = user.email ? { ...baseRow, email: user.email } : baseRow;
+    const { error } = await authedClient
+      .from("consumer_profiles")
+      .upsert([rowWithEmail], upsertOptions);
+
+    if (error && /email/i.test(String(error.message || ""))) {
+      // Graceful fallback if additive `email` column is not yet applied
+      const fallbackRes = await authedClient
+        .from("consumer_profiles")
+        .upsert([baseRow], upsertOptions);
+      logAuthTiming("profile_sync", t0, { ok: !fallbackRes.error, fallback: true });
+      return { ok: !fallbackRes.error, fallback: true };
+    }
+
+    logAuthTiming("profile_sync", t0, { ok: !error });
+    return { ok: !error };
+  } catch {
+    logAuthTiming("profile_sync", t0, { ok: false });
+    return { ok: false };
+  }
+}
+
 export async function confirmConsumerAuth(
   payload,
   { anonClient, createAuthedClient = createConsumerAuthedClient } = {}
 ) {
+  const tStart = Date.now();
   if (!anonClient) {
     return { ok: false, status: 503, message: "Authentication service is not configured." };
   }
@@ -150,6 +217,7 @@ export async function confirmConsumerAuth(
   if (code) {
     const { data, error } = await anonClient.auth.exchangeCodeForSession(code);
     if (error || !data?.session?.access_token || !data?.user?.id) {
+      logAuthTiming("confirm_callback", tStart, { ok: false, method: "code" });
       return { ok: false, status: 401, message: "Confirmation link is invalid or has expired." };
     }
     user = data.user;
@@ -160,6 +228,7 @@ export async function confirmConsumerAuth(
       type: otpType,
     });
     if (error || !data?.session?.access_token || !data?.user?.id) {
+      logAuthTiming("confirm_callback", tStart, { ok: false, method: "token_hash" });
       return { ok: false, status: 401, message: "Confirmation link is invalid or has expired." };
     }
     user = data.user;
@@ -167,6 +236,7 @@ export async function confirmConsumerAuth(
   } else if (accessToken) {
     const { data, error } = await anonClient.auth.getUser(accessToken);
     if (error || !data?.user?.id) {
+      logAuthTiming("confirm_callback", tStart, { ok: false, method: "access_token" });
       return { ok: false, status: 401, message: "Confirmation link is invalid or has expired." };
     }
     user = data.user;
@@ -180,18 +250,12 @@ export async function confirmConsumerAuth(
   }
 
   const authed = createAuthedClient(session.access_token);
-  if (authed) {
-    await authed.from("consumer_profiles").upsert(
-      [
-        {
-          user_id: user.id,
-          display_name: user.user_metadata?.display_name || null,
-          consent_accepted_at: new Date().toISOString(),
-        },
-      ],
-      { onConflict: "user_id" }
-    );
-  }
+  const syncRes = await syncConsumerProfileSafe(authed, user, {
+    includeConsent: true,
+    ignoreDuplicates: false,
+  });
+
+  logAuthTiming("confirm_callback", tStart, { ok: true, profileSynced: syncRes.ok });
 
   return {
     ok: true,
@@ -202,10 +266,11 @@ export async function confirmConsumerAuth(
   };
 }
 
-export async function getConsumerSession({
+async function resolveConsumerSession({
   cookieStoreOverride,
   supabaseAnonOverride,
 } = {}) {
+  const t0 = Date.now();
   const anonClient = supabaseAnonOverride ?? getSupabaseAnonClient();
   if (!anonClient) {
     return { user: null, accessToken: null, refreshedSession: null };
@@ -222,6 +287,7 @@ export async function getConsumerSession({
   if (accessToken) {
     const { data, error } = await anonClient.auth.getUser(accessToken);
     if (!error && data?.user) {
+      logAuthTiming("session_establish", t0, { ok: true, usedRefresh: false });
       return { user: data.user, accessToken, refreshedSession: null };
     }
   }
@@ -231,6 +297,7 @@ export async function getConsumerSession({
       refresh_token: refreshToken,
     });
     if (!error && data?.user && data?.session?.access_token) {
+      logAuthTiming("session_establish", t0, { ok: true, usedRefresh: true });
       return {
         user: data.user,
         accessToken: data.session.access_token,
@@ -239,5 +306,15 @@ export async function getConsumerSession({
     }
   }
 
+  logAuthTiming("session_establish", t0, { ok: false });
   return { user: null, accessToken: null, refreshedSession: null };
+}
+
+const getCachedDefaultConsumerSession = cache(async () => resolveConsumerSession());
+
+export async function getConsumerSession(options = {}) {
+  if (options?.cookieStoreOverride || options?.supabaseAnonOverride) {
+    return resolveConsumerSession(options);
+  }
+  return getCachedDefaultConsumerSession();
 }

@@ -21,6 +21,8 @@ import {
 import styles from "./PcosWizard.module.css";
 import PcosReportTemplate from "./PcosReportTemplate";
 import { trackEvent } from "../../lib/analytics";
+import { summarizeAssessmentResult } from "@/lib/journey/assessments";
+import PublicAssessmentSavePrompt from "@/components/journey/PublicAssessmentSavePrompt";
 
 const CLINIC_ID = process.env.NEXT_PUBLIC_SORA_CLINIC_ID || "clinic_sora_ivf_clinic_613110";
 
@@ -196,7 +198,13 @@ const pcosSteps = [
   }
 ];
 
-export default function PcosWizard({ clinicId = CLINIC_ID, onComplete, inline = false }) {
+export default function PcosWizard({
+  clinicId = CLINIC_ID,
+  onComplete,
+  inline = false,
+  consumerMode = false,
+  onSavedToAccount,
+}) {
   const leadStepIndex = pcosSteps.length;
   const resultStepIndex = pcosSteps.length + 1;
   const [currentStep, setCurrentStep] = useState(0);
@@ -378,6 +386,26 @@ export default function PcosWizard({ clinicId = CLINIC_ID, onComplete, inline = 
 
       trackEvent({ event: "tool_completed", tool: "pcos_assessment" });
 
+      if (consumerMode) {
+        const key = `pcos-${assessmentData.score}-${assessmentData.category}-${formData.age || ""}`;
+        const saveRes = await fetch("/api/my-journey/assessments", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            assessment_type: "pcos",
+            assessment_version: "1.0",
+            submission_key: key,
+            answers: formData,
+            result_snapshot: assessmentData,
+            result_summary: summarizeAssessmentResult("pcos", assessmentData),
+          }),
+        }).catch(() => null);
+        const savedJson = saveRes ? await saveRes.json().catch(() => null) : null;
+        if (savedJson?.success && savedJson.result) {
+          onSavedToAccount?.(savedJson.result);
+        }
+      }
+
       setCurrentStep(resultStepIndex);
     } catch (err) {
       setError(err.message || "Failed to process assessment.");
@@ -387,7 +415,27 @@ export default function PcosWizard({ clinicId = CLINIC_ID, onComplete, inline = 
   };
 
   if (currentStep === resultStepIndex && results) {
-    return <PcosReportTemplate assessment={results} patientData={{ name: leadName, age: formData.age, bmi: formData.bmi }} onClose={onComplete} />;
+    return (
+      <div>
+        <PcosReportTemplate
+          assessment={results}
+          patientData={{ name: leadName, age: formData.age, bmi: formData.bmi }}
+          onClose={onComplete}
+        />
+        {!consumerMode && (
+          <div style={{ maxWidth: "820px", margin: "0 auto", padding: "0 16px 32px" }}>
+            <PublicAssessmentSavePrompt
+              assessmentType="pcos"
+              assessmentVersion="1.0"
+              answers={formData}
+              resultSnapshot={results}
+              resultSummary={summarizeAssessmentResult("pcos", results)}
+              submissionKey={`pcos-${results.score}-${results.category}-${formData.age || ""}`}
+            />
+          </div>
+        )}
+      </div>
+    );
   }
 
   const progressPct = Math.round(Math.min(((currentStep + 1) / pcosSteps.length) * 100, 100));

@@ -244,3 +244,145 @@ export function buildJourneyTimeline({
 
   return events.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
 }
+
+export const ALLOWED_FERTILITY_GOALS = new Set([
+  "trying_to_conceive",
+  "planning_future",
+  "understanding_health",
+  "tracking_pcos",
+  "not_sure",
+]);
+
+export const ALLOWED_CYCLE_REGULARITY = new Set([
+  "very_regular",
+  "mostly_regular",
+  "sometimes_irregular",
+  "frequently_irregular",
+  "not_sure",
+]);
+
+export const ALLOWED_PERIOD_DURATIONS = new Set([
+  "1_3",
+  "4_5",
+  "6_7",
+  "more_than_7",
+  "varies",
+  "dont_know",
+]);
+
+export function isValidCalendarIsoDate(val) {
+  if (!isValidIsoDate(val)) return false;
+  const [y, m, d] = val.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === m - 1 &&
+    dt.getUTCDate() === d
+  );
+}
+
+export function shouldShowFertilityOnboarding(profile) {
+  if (!profile) return true;
+  if (profile.fertility_onboarding_completed === true) return false;
+  if (profile.fertility_onboarding_deferred_at) return false;
+  return true;
+}
+
+function parseOptionalCycleDays(raw, fieldLabel) {
+  if (raw === undefined || raw === null || raw === "") {
+    return { ok: true, value: null };
+  }
+  const num = Number(raw);
+  if (!Number.isInteger(num) || num < 14 || num > 90) {
+    return {
+      ok: false,
+      message: `${fieldLabel} must be a whole number between 14 and 90 days.`,
+    };
+  }
+  return { ok: true, value: num };
+}
+
+function parseOptionalBool(raw) {
+  if (raw === undefined || raw === null || raw === "") return null;
+  if (typeof raw === "boolean") return raw;
+  return null;
+}
+
+export function validateFertilityProfilePayload(body, todayIso = new Date().toISOString().slice(0, 10)) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return { ok: false, message: "Invalid fertility profile payload." };
+  }
+
+  let fertility_goal = null;
+  if (body.fertility_goal !== undefined && body.fertility_goal !== null && body.fertility_goal !== "") {
+    if (!ALLOWED_FERTILITY_GOALS.has(body.fertility_goal)) {
+      return { ok: false, message: "Invalid fertility goal selection." };
+    }
+    fertility_goal = body.fertility_goal;
+  }
+
+  let last_period_start = null;
+  if (body.last_period_start !== undefined && body.last_period_start !== null && body.last_period_start !== "") {
+    if (!isValidCalendarIsoDate(body.last_period_start)) {
+      return { ok: false, message: "Last period start must be a valid calendar date (YYYY-MM-DD)." };
+    }
+    if (todayIso && body.last_period_start > todayIso) {
+      return { ok: false, message: "Last period start date cannot be in the future." };
+    }
+    last_period_start = body.last_period_start;
+  }
+
+  const usualRes = parseOptionalCycleDays(body.usual_cycle_length, "Usual cycle length");
+  if (!usualRes.ok) return usualRes;
+
+  const shortRes = parseOptionalCycleDays(body.shortest_cycle_length, "Shortest cycle length");
+  if (!shortRes.ok) return shortRes;
+
+  const longRes = parseOptionalCycleDays(body.longest_cycle_length, "Longest cycle length");
+  if (!longRes.ok) return longRes;
+
+  if (
+    shortRes.value !== null &&
+    longRes.value !== null &&
+    longRes.value < shortRes.value
+  ) {
+    return {
+      ok: false,
+      message: "Longest cycle length cannot be shorter than shortest cycle length.",
+    };
+  }
+
+  let cycle_regularity = null;
+  if (body.cycle_regularity !== undefined && body.cycle_regularity !== null && body.cycle_regularity !== "") {
+    if (!ALLOWED_CYCLE_REGULARITY.has(body.cycle_regularity)) {
+      return { ok: false, message: "Invalid cycle regularity selection." };
+    }
+    cycle_regularity = body.cycle_regularity;
+  }
+
+  let usual_period_duration = null;
+  if (body.usual_period_duration !== undefined && body.usual_period_duration !== null && body.usual_period_duration !== "") {
+    if (!ALLOWED_PERIOD_DURATIONS.has(body.usual_period_duration)) {
+      return { ok: false, message: "Invalid period duration selection." };
+    }
+    usual_period_duration = body.usual_period_duration;
+  }
+
+  return {
+    ok: true,
+    value: {
+      fertility_goal,
+      last_period_start,
+      usual_cycle_length: usualRes.value,
+      shortest_cycle_length: shortRes.value,
+      longest_cycle_length: longRes.value,
+      cycle_regularity,
+      usual_period_duration,
+      tracks_ovulation_tests: parseOptionalBool(body.tracks_ovulation_tests),
+      tracks_basal_temperature: parseOptionalBool(body.tracks_basal_temperature),
+      tracks_cervical_mucus: parseOptionalBool(body.tracks_cervical_mucus),
+      tracks_symptoms: parseOptionalBool(body.tracks_symptoms),
+      fertility_onboarding_version: 1,
+    },
+  };
+}

@@ -1,16 +1,70 @@
 "use client";
 
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { sanitizeConsumerRedirectPath } from "@/lib/consumer-auth";
 import styles from "../account.module.css";
+
+const CONFIRM_TIMEOUT_MS = 15000;
 
 function ConfirmAccountContent() {
   const searchParams = useSearchParams();
   const startedRef = useRef(false);
+  const payloadRef = useRef(null);
 
   const [status, setStatus] = useState("verifying"); // verifying | success | fallback | error
   const [message, setMessage] = useState("Confirming your email address and signing you in...");
+  const [canRetry, setCanRetry] = useState(false);
+
+  const verifyConfirmation = useCallback(async (payload) => {
+    setStatus("verifying");
+    setCanRetry(false);
+    setMessage("Confirming your email address and signing you in...");
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), CONFIRM_TIMEOUT_MS);
+
+    try {
+      const res = await fetch("/api/my-account/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok || !data.success) {
+        if (res.status === 401) {
+          setStatus("error");
+          setMessage(
+            data.message ||
+              "This confirmation link has expired or has already been used. Please sign in or create a new account."
+          );
+          return;
+        }
+        setStatus("fallback");
+        setMessage(
+          "Your email confirmation could not establish an automatic session. If your email is confirmed, please sign in below."
+        );
+        return;
+      }
+
+      setStatus("success");
+      setMessage("Your email is confirmed. Taking you to your personal fertility journey...");
+      window.location.assign(sanitizeConsumerRedirectPath(data.redirectTo, "/my-journey"));
+    } catch (err) {
+      setStatus("error");
+      setCanRetry(true);
+      setMessage(
+        err?.name === "AbortError"
+          ? "Verification timed out. Please retry or continue to sign in."
+          : "Unable to verify your confirmation right now. Please retry or try signing in."
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+  }, []);
 
   useEffect(() => {
     if (startedRef.current) return;
@@ -19,7 +73,7 @@ function ConfirmAccountContent() {
     const code = searchParams.get("code") || "";
     const tokenHash = searchParams.get("token_hash") || "";
     const queryType = searchParams.get("type") || "";
-    const nextPath = searchParams.get("next") || "/my-journey";
+    const nextPath = sanitizeConsumerRedirectPath(searchParams.get("next"), "/my-journey");
     const queryError = searchParams.get("error_description") || searchParams.get("error") || "";
 
     let accessToken = "";
@@ -44,12 +98,14 @@ function ConfirmAccountContent() {
       }
     }
 
-    async function runConfirmation() {
+    async function start() {
       await Promise.resolve();
 
       if (hashError || queryError) {
         setStatus("error");
-        setMessage("This confirmation link has expired or is invalid. Please sign in or request a new link.");
+        setMessage(
+          "This confirmation link has expired or is invalid. Please sign in or request a new confirmation link."
+        );
         return;
       }
 
@@ -61,41 +117,21 @@ function ConfirmAccountContent() {
         return;
       }
 
-      try {
-        const res = await fetch("/api/my-account/confirm", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            code: code || undefined,
-            tokenHash: tokenHash || undefined,
-            type: hashType || queryType || "signup",
-            accessToken: accessToken || undefined,
-            refreshToken: refreshToken || undefined,
-            expiresIn: expiresIn ? Number(expiresIn) : undefined,
-            next: nextPath,
-          }),
-        });
-        const data = await res.json().catch(() => ({}));
-
-        if (!res.ok || !data.success) {
-          setStatus("fallback");
-          setMessage(
-            "Your email confirmation could not establish an automatic session. If your email is confirmed, please sign in below."
-          );
-          return;
-        }
-
-        setStatus("success");
-        setMessage("Your email is confirmed. Taking you to your personal fertility journey...");
-        window.location.assign(data.redirectTo || "/my-journey");
-      } catch {
-        setStatus("error");
-        setMessage("Unable to verify your confirmation right now. Please try signing in.");
-      }
+      const payload = {
+        code: code || undefined,
+        tokenHash: tokenHash || undefined,
+        type: hashType || queryType || "signup",
+        accessToken: accessToken || undefined,
+        refreshToken: refreshToken || undefined,
+        expiresIn: expiresIn ? Number(expiresIn) : undefined,
+        next: nextPath,
+      };
+      payloadRef.current = payload;
+      await verifyConfirmation(payload);
     }
 
-    runConfirmation();
-  }, [searchParams]);
+    start();
+  }, [searchParams, verifyConfirmation]);
 
   return (
     <section className={styles.card}>
@@ -105,12 +141,12 @@ function ConfirmAccountContent() {
           ? "Email Confirmed"
           : status === "verifying"
           ? "Confirming Your Account"
+          : status === "error"
+          ? "Confirmation Link Issue"
           : "Sign In to Continue"}
       </h1>
 
-      {status === "verifying" && (
-        <p className={styles.subtitle}>{message}</p>
-      )}
+      {status === "verifying" && <p className={styles.subtitle}>{message}</p>}
 
       {status === "success" && (
         <div className={styles.successBanner} role="status">
@@ -126,13 +162,24 @@ function ConfirmAccountContent() {
           >
             {message}
           </div>
-          <Link
-            href="/my-account/login?confirmed=1"
-            className={styles.submitBtn}
-            style={{ display: "block", textAlign: "center", textDecoration: "none" }}
-          >
-            Continue to Sign In
-          </Link>
+          <div style={{ display: "grid", gap: "10px" }}>
+            {canRetry && (
+              <button
+                type="button"
+                onClick={() => verifyConfirmation(payloadRef.current)}
+                className={styles.submitBtn}
+              >
+                Retry Verification
+              </button>
+            )}
+            <Link
+              href="/my-account/login?confirmed=1"
+              className={styles.submitBtn}
+              style={{ display: "block", textAlign: "center", textDecoration: "none" }}
+            >
+              Continue to Sign In
+            </Link>
+          </div>
         </>
       )}
     </section>

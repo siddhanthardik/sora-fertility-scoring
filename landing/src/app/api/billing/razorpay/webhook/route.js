@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/app/lib/supabaseClient";
+import { processConsultationWebhookEvent } from "@/lib/care/payment";
 import { verifyRazorpayWebhookSignature } from "@/lib/commerce/security";
 import { processConsumerWebhookEvent } from "@/lib/commerce/service";
 import { processMembershipWebhookEvent } from "@/lib/membership/subscriptions";
@@ -30,12 +31,12 @@ export async function POST(request) {
     const orderEntity = payload.payload?.order?.entity || null;
     const refund = payload.payload?.refund?.entity || null;
     const subscription = payload.payload?.subscription?.entity || null;
-    const notes =
-      subscription?.notes ||
-      payment?.notes ||
-      orderEntity?.notes ||
-      refund?.notes ||
-      {};
+    const notes = {
+      ...(refund?.notes && typeof refund.notes === "object" ? refund.notes : {}),
+      ...(orderEntity?.notes && typeof orderEntity.notes === "object" ? orderEntity.notes : {}),
+      ...(payment?.notes && typeof payment.notes === "object" ? payment.notes : {}),
+      ...(subscription?.notes && typeof subscription.notes === "object" ? subscription.notes : {}),
+    };
 
     const eventId =
       request.headers.get("x-razorpay-event-id") ||
@@ -58,6 +59,59 @@ export async function POST(request) {
       }
       return NextResponse.json(
         { success: true, duplicate: Boolean(subRes.duplicate) },
+        { status: 200 }
+      );
+    }
+
+    // 1b. Care Booking Consultations (Phase 10) — check before digital-commerce fallback
+    let isConsultationRefund = false;
+    if (
+      notes?.type !== "consultation_booking" &&
+      notes?.type !== "consumer_digital_product" &&
+      (eventType === "refund.created" || eventType === "payment.refunded") &&
+      supabaseAdmin
+    ) {
+      const refundPayId = refund?.payment_id || payment?.id || null;
+      if (refundPayId) {
+        const { data: carePay } = await supabaseAdmin
+          .from("consultation_payments")
+          .select("id")
+          .eq("razorpay_payment_id", refundPayId)
+          .maybeSingle();
+        if (carePay) {
+          isConsultationRefund = true;
+        }
+      }
+    }
+
+    if (notes?.type === "consultation_booking" || isConsultationRefund) {
+      const paymentOrOrder =
+        payment ||
+        (orderEntity
+          ? {
+              order_id: orderEntity.id,
+              amount: orderEntity.amount,
+              currency: orderEntity.currency,
+              notes: orderEntity.notes,
+            }
+          : null);
+      const careRes = await processConsultationWebhookEvent({
+        eventId,
+        eventType,
+        paymentEntity: paymentOrOrder,
+        refundEntity: refund,
+        supabaseAdmin,
+      });
+
+      if (!careRes.ok) {
+        return NextResponse.json(
+          { success: false, message: careRes.message },
+          { status: careRes.status || 400 }
+        );
+      }
+
+      return NextResponse.json(
+        { success: true, duplicate: Boolean(careRes.duplicate) },
         { status: 200 }
       );
     }

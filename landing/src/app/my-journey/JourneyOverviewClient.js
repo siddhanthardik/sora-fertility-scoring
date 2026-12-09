@@ -36,7 +36,24 @@ import FertilityCalendar from "@/components/journey/FertilityCalendar";
 import DailyInsightsCharts from "@/components/journey/DailyInsightsCharts";
 import QuickActionPanel from "@/components/journey/QuickActionPanel";
 import CycleLengthChart from "@/components/journey/CycleLengthChart";
+import AssessmentStatusCard from "@/components/journey/AssessmentStatusCard";
 import styles from "./journey.module.css";
+
+const GOAL_LABELS = {
+  trying_to_conceive: "Trying to conceive",
+  planning_future: "Planning pregnancy in the future",
+  understanding_health: "Understanding my menstrual health",
+  tracking_pcos: "Tracking PCOS and cycle health",
+  not_sure: "Not sure yet",
+};
+
+const REGULARITY_LABELS = {
+  very_regular: "Very regular",
+  mostly_regular: "Mostly regular",
+  sometimes_irregular: "Sometimes irregular",
+  frequently_irregular: "Frequently irregular",
+  not_sure: "Not sure",
+};
 
 const subscribeNoop = () => () => {};
 
@@ -44,6 +61,7 @@ export default function JourneyOverviewClient({
   greetingName,
   todayFormatted,
   todayIso,
+  profile = null,
   cycles = [],
   journal = [],
   medications = [],
@@ -51,6 +69,7 @@ export default function JourneyOverviewClient({
   appointments = [],
   timeline = [],
   libraryItems = [],
+  assessments = [],
 }) {
   const router = useRouter();
   const [journalList, setJournalList] = useState(journal);
@@ -72,8 +91,8 @@ export default function JourneyOverviewClient({
   }, [localTodayIso, todayFormatted]);
 
   const cycleAnalytics = useMemo(
-    () => computeCycleAnalytics(cycles, localTodayIso, journalList),
-    [cycles, localTodayIso, journalList]
+    () => computeCycleAnalytics(cycles, localTodayIso, journalList, profile),
+    [cycles, localTodayIso, journalList, profile]
   );
 
   const defaultPhaseId = cycleAnalytics.currentPhase?.id || "follicular";
@@ -209,6 +228,57 @@ export default function JourneyOverviewClient({
 
       {ovTestNotice && <AlertBanner type="success" message={ovTestNotice} />}
 
+      {/* Contextual Fertility Prediction Guidance */}
+      {cycleAnalytics.predictionSource === "user_reported" && (
+        <div
+          style={{
+            padding: "12px 16px",
+            borderRadius: "12px",
+            background: "#EDF2EE",
+            border: "1px solid #C6D8CC",
+            fontSize: "0.84rem",
+            color: "#2E4738",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "12px",
+            flexWrap: "wrap",
+          }}
+        >
+          <span>
+            <strong>Your initial cycle estimate is ready</strong> — based on your reported usual cycle length (~{cycleAnalytics.averageCycleLength} days). Predictions will become more personalised as you log your periods.
+          </span>
+          <Link href="/my-journey/cycle" style={{ color: "#3C1628", fontWeight: 700, textDecoration: "none", fontSize: "0.82rem" }}>
+            Log Period →
+          </Link>
+        </div>
+      )}
+
+      {cycleAnalytics.predictionSource === "none" && (
+        <div
+          style={{
+            padding: "12px 16px",
+            borderRadius: "12px",
+            background: "#F8ECEE",
+            border: "1px solid #E8C9CF",
+            fontSize: "0.84rem",
+            color: "#3C1628",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "12px",
+            flexWrap: "wrap",
+          }}
+        >
+          <span>
+            <strong>Let&apos;s personalise your cycle tracking</strong> — tell us your usual cycle length or log your last period start to get an initial estimate.
+          </span>
+          <Link href="/my-journey/onboarding" style={{ color: "#B85D6F", fontWeight: 700, textDecoration: "none", fontSize: "0.82rem" }}>
+            Complete Fertility Profile →
+          </Link>
+        </div>
+      )}
+
       {/* 1. Interactive Cycle Ring + 3 Prediction Cards */}
       <CycleProgressRing
         cycleAnalytics={cycleAnalytics}
@@ -314,8 +384,86 @@ export default function JourneyOverviewClient({
         </div>
       </div>
 
-      {/* 3.5 Cycle Length History Chart */}
+      {/* 3.5 Cycle Length History Chart & Fertility Profile */}
       <CycleLengthChart cycleAnalytics={cycleAnalytics} />
+
+      <AssessmentStatusCard assessments={assessments} />
+
+      <section
+        aria-label="Your Fertility Profile"
+        style={{
+          background: "#FFFFFF",
+          border: "1px solid #E9E2D9",
+          borderRadius: "16px",
+          padding: "20px",
+          display: "flex",
+          flexDirection: "column",
+          gap: "14px",
+        }}
+      >
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+          <div>
+            <h2
+              style={{
+                margin: 0,
+                fontFamily: "var(--font-display, Georgia, serif)",
+                fontSize: "1.12rem",
+                color: "#3C1628",
+              }}
+            >
+              Your Fertility Profile
+            </h2>
+            <p style={{ margin: "2px 0 0", fontSize: "0.8rem", color: "#5C5658" }}>
+              Status:{" "}
+              <strong>
+                {profile?.fertility_onboarding_completed ? "Completed" : "Setup Pending"}
+              </strong>
+            </p>
+          </div>
+          <Link
+            href="/my-journey/onboarding"
+            className={styles.btnSecondary}
+            style={{ fontSize: "0.82rem", padding: "8px 14px" }}
+          >
+            Update Fertility Profile
+          </Link>
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "10px" }}>
+          <div style={{ padding: "10px 12px", borderRadius: "10px", background: "#FAF7F2", border: "1px solid #EFE7DE" }}>
+            <div style={{ fontSize: "0.72rem", color: "#7D7075", fontWeight: 600 }}>Fertility Goal</div>
+            <div style={{ fontSize: "0.88rem", fontWeight: 700, color: "#3C1628", marginTop: "3px" }}>
+              {GOAL_LABELS[profile?.fertility_goal] || "Not set"}
+            </div>
+          </div>
+          <div style={{ padding: "10px 12px", borderRadius: "10px", background: "#FAF7F2", border: "1px solid #EFE7DE" }}>
+            <div style={{ fontSize: "0.72rem", color: "#7D7075", fontWeight: 600 }}>Usual Cycle Length</div>
+            <div style={{ fontSize: "0.88rem", fontWeight: 700, color: "#3C1628", marginTop: "3px" }}>
+              {profile?.usual_cycle_length
+                ? `${profile.usual_cycle_length} days`
+                : profile?.shortest_cycle_length && profile?.longest_cycle_length
+                ? `${profile.shortest_cycle_length}–${profile.longest_cycle_length} days`
+                : "Not set"}
+            </div>
+          </div>
+          <div style={{ padding: "10px 12px", borderRadius: "10px", background: "#FAF7F2", border: "1px solid #EFE7DE" }}>
+            <div style={{ fontSize: "0.72rem", color: "#7D7075", fontWeight: 600 }}>Cycle Regularity</div>
+            <div style={{ fontSize: "0.88rem", fontWeight: 700, color: "#3C1628", marginTop: "3px" }}>
+              {REGULARITY_LABELS[profile?.cycle_regularity] || "Not set"}
+            </div>
+          </div>
+          <div style={{ padding: "10px 12px", borderRadius: "10px", background: "#FAF7F2", border: "1px solid #EFE7DE" }}>
+            <div style={{ fontSize: "0.72rem", color: "#7D7075", fontWeight: 600 }}>Last Period Start</div>
+            <div style={{ fontSize: "0.88rem", fontWeight: 700, color: "#3C1628", marginTop: "3px" }}>
+              {cycleAnalytics.effectiveAnchorCycle
+                ? formatFullDisplayDate(cycleAnalytics.effectiveAnchorCycle.period_start)
+                : profile?.last_period_start
+                ? formatFullDisplayDate(profile.last_period_start)
+                : "Not recorded"}
+            </div>
+          </div>
+        </div>
+      </section>
 
       {/* 4. Cycle Insights + Recent Journal & Activity */}
       <div

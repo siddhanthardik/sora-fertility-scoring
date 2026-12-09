@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { 
   ArrowRight, 
   ChevronLeft, 
@@ -21,6 +21,8 @@ import {
   Download
 } from "lucide-react";
 import { trackEvent } from "../../lib/analytics";
+import { summarizeAssessmentResult } from "@/lib/journey/assessments";
+import PublicAssessmentSavePrompt from "@/components/journey/PublicAssessmentSavePrompt";
 import styles from "./QuizWizard.module.css";
 import PremiumReportTemplate from "./PremiumReportTemplate";
 
@@ -440,7 +442,15 @@ const getCombinedReadableValue = (items) => (
     .join("; ")
 );
 
-export default function QuizWizard({ clinicId = CLINIC_ID, reportSettings = {}, publicMode = false, inline = false }) {
+export default function QuizWizard({
+  clinicId = CLINIC_ID,
+  reportSettings = {},
+  publicMode = false,
+  inline = false,
+  consumerMode = false,
+  onSavedToAccount,
+}) {
+  const savedSubmissionRef = useRef("");
   const leadStepIndex = steps.length;
   const checkoutStepIndex = steps.length + 1;
   const resultStepIndex = steps.length + 2;
@@ -603,6 +613,33 @@ export default function QuizWizard({ clinicId = CLINIC_ID, reportSettings = {}, 
     recommendation: assessment.recommendation || "",
     detailedMeaning: assessment.detailedMeaning || ""
   });
+
+  useEffect(() => {
+    if (!consumerMode || !results || currentStep !== resultStepIndex) return;
+    const key = `fertility-${results.category}-${results.redCount}-${results.amberCount}-${formData.age || ""}`;
+    if (savedSubmissionRef.current === key) return;
+    savedSubmissionRef.current = key;
+
+    fetch("/api/my-journey/assessments", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        assessment_type: "fertility",
+        assessment_version: "1.0",
+        submission_key: key,
+        answers: formData,
+        result_snapshot: results,
+        result_summary: summarizeAssessmentResult("fertility", results),
+      }),
+    })
+      .then((res) => res.json().catch(() => null))
+      .then((data) => {
+        if (data?.success && data.result) {
+          onSavedToAccount?.(data.result);
+        }
+      })
+      .catch(() => {});
+  }, [consumerMode, results, currentStep, resultStepIndex, formData, onSavedToAccount]);
 
   const handleNext = () => {
     const step = steps[currentStep];
@@ -1601,6 +1638,17 @@ export default function QuizWizard({ clinicId = CLINIC_ID, reportSettings = {}, 
           <p className={styles.resultsDisclaimer}>
             * This triage evaluation is calibrated against FertiSTAT (Bunting & Boivin, Human Reproduction, 2010) criteria. It is designed to evaluate statistical clinical indicators and does not constitute medical advice or predict personal pregnancy likelihood. All medical pathways require professional diagnostic testing.
           </p>
+
+          {!consumerMode && (
+            <PublicAssessmentSavePrompt
+              assessmentType="fertility"
+              assessmentVersion="1.0"
+              answers={formData}
+              resultSnapshot={results}
+              resultSummary={summarizeAssessmentResult("fertility", results)}
+              submissionKey={`fertility-${results.category}-${results.redCount}-${results.amberCount}-${formData.age || ""}`}
+            />
+          )}
 
           <button className={styles.btnRestart} onClick={handleRestart}>
             <RotateCcw width={16} height={16} /> Restart Assessment
