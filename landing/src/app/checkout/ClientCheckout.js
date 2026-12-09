@@ -33,6 +33,8 @@ function logClientCheckoutStage(stage, meta = {}) {
   console.info("[SORA Checkout UI]", JSON.stringify({ stage, ...meta }));
 }
 
+let razorpayScriptPromise = null;
+
 function ensureRazorpayScriptLoaded(timeoutMs = RAZORPAY_SCRIPT_TIMEOUT_MS) {
   if (typeof window === "undefined") {
     return Promise.reject(new Error("Browser environment is required for checkout."));
@@ -40,14 +42,50 @@ function ensureRazorpayScriptLoaded(timeoutMs = RAZORPAY_SCRIPT_TIMEOUT_MS) {
   if (typeof window.Razorpay === "function") {
     return Promise.resolve(true);
   }
-  return new Promise((resolve, reject) => {
+  if (razorpayScriptPromise) {
+    return razorpayScriptPromise;
+  }
+
+  razorpayScriptPromise = new Promise((resolve, reject) => {
     let settled = false;
+    let targetScript = null;
     const finish = (ok, err) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      if (ok) resolve(true);
-      else reject(err);
+      if (targetScript) {
+        targetScript.removeEventListener("load", onLoad);
+        targetScript.removeEventListener("error", onError);
+      }
+      if (ok) {
+        resolve(true);
+      } else {
+        razorpayScriptPromise = null;
+        reject(err);
+      }
+    };
+
+    const onLoad = () => {
+      if (typeof window.Razorpay === "function") {
+        finish(true);
+      } else {
+        finish(
+          false,
+          new Error("Razorpay payment script loaded but did not initialize. Please click Retry Payment.")
+        );
+      }
+    };
+
+    const onError = () => {
+      if (targetScript) {
+        targetScript.dataset.rzpFailed = "1";
+      }
+      finish(
+        false,
+        new Error(
+          "Unable to load Razorpay checkout script. Please disable any ad-blocker or check your network and retry."
+        )
+      );
     };
 
     const timer = setTimeout(() => {
@@ -59,35 +97,29 @@ function ensureRazorpayScriptLoaded(timeoutMs = RAZORPAY_SCRIPT_TIMEOUT_MS) {
       );
     }, timeoutMs);
 
-    // Remove any failed previous script tag before re-injecting
     const existing = document.querySelector(`script[src="${RAZORPAY_SCRIPT_SRC}"]`);
-    if (existing && typeof window.Razorpay !== "function") {
+    if (existing && existing.dataset.rzpFailed !== "1") {
+      // Reuse the in-flight <Script> tag instead of removing it and double-initializing Razorpay
+      targetScript = existing;
+      targetScript.addEventListener("load", onLoad);
+      targetScript.addEventListener("error", onError);
+      return;
+    }
+
+    if (existing && existing.dataset.rzpFailed === "1") {
       existing.remove();
     }
 
     const script = document.createElement("script");
     script.src = RAZORPAY_SCRIPT_SRC;
     script.async = true;
-    script.onload = () => {
-      if (typeof window.Razorpay === "function") {
-        finish(true);
-      } else {
-        finish(
-          false,
-          new Error("Razorpay payment script loaded but did not initialize. Please click Retry Payment.")
-        );
-      }
-    };
-    script.onerror = () => {
-      finish(
-        false,
-        new Error(
-          "Unable to load Razorpay checkout script. Please disable any ad-blocker or check your network and retry."
-        )
-      );
-    };
+    targetScript = script;
+    script.addEventListener("load", onLoad);
+    script.addEventListener("error", onError);
     document.head.appendChild(script);
   });
+
+  return razorpayScriptPromise;
 }
 
 async function fetchJsonWithTimeout(url, options = {}, timeoutMs = CHECKOUT_FETCH_TIMEOUT_MS) {
@@ -535,7 +567,11 @@ export default function ClientCheckout({
         src={RAZORPAY_SCRIPT_SRC}
         strategy="afterInteractive"
         onLoad={() => logClientCheckoutStage("script_preloaded")}
-        onError={() => logClientCheckoutStage("script_preload_failed")}
+        onError={(err) => {
+          const el = document.querySelector(`script[src="${RAZORPAY_SCRIPT_SRC}"]`);
+          if (el) el.dataset.rzpFailed = "1";
+          logClientCheckoutStage("script_preload_failed", { hasError: Boolean(err) });
+        }}
       />
       <Navbar />
 

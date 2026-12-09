@@ -446,4 +446,43 @@ test("ClientCheckout & Diagnostics — 8-state machine, postMessage monitor (nev
   assert.match(serviceSrc, /razorpay_order_timeout/);
   assert.match(serviceSrc, /payment_verified_and_entitled/);
   assert.doesNotMatch(serviceSrc, /logCheckoutEvent\([^)]*keySecret/i);
+
+  // No duplicate Razorpay SDK script initialization: in-flight <Script> must be reused unless marked failed
+  assert.match(checkoutSrc, /let razorpayScriptPromise = null;/);
+  assert.match(checkoutSrc, /if \(existing && existing\.dataset\.rzpFailed !== "1"\)/);
+  assert.match(checkoutSrc, /targetScript\.addEventListener\("load", onLoad\)/);
+
+  // Singleton iframe remains attached (isConnected & contentWindow non-null) before and after rzp.open() + cleanup
+  const singletonIframe = {
+    isConnected: true,
+    contentWindow: { postMessage() {} },
+  };
+  const singletonContainer = {
+    style: { display: "none" },
+    isConnected: true,
+    contains(el) {
+      return el === singletonIframe;
+    },
+    remove() {
+      singletonContainer.isConnected = false;
+      singletonIframe.isConnected = false;
+      singletonIframe.contentWindow = null;
+    },
+  };
+  const rzpLifecycleDoc = {
+    body: { style: { overflow: "" } },
+    documentElement: { style: { overflow: "" } },
+    querySelectorAll(sel) {
+      return sel === ".razorpay-container" ? [singletonContainer] : [];
+    },
+  };
+  // Simulate pre-open cleanup, rzp.open() showing container, timeout cleanup, and retry rzp.open()
+  cleanupRazorpayOverlays({ rzpInstance: null, doc: rzpLifecycleDoc });
+  assert.equal(singletonIframe.isConnected, true);
+  assert.notEqual(singletonIframe.contentWindow, null);
+  singletonContainer.style.display = "block";
+  cleanupRazorpayOverlays({ rzpInstance: { close() {} }, doc: rzpLifecycleDoc });
+  assert.equal(singletonContainer.style.display, "none");
+  assert.equal(singletonIframe.isConnected, true);
+  assert.notEqual(singletonIframe.contentWindow, null);
 });
