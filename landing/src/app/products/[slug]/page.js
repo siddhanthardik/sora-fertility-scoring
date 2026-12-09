@@ -1,10 +1,13 @@
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ArrowRight, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2 } from "lucide-react";
 import Navbar from "../../components/Navbar";
 import Footer from "../../components/Footer";
 import ProductPurchaseActions from "./ProductPurchaseActions";
+import ProductCoverImage from "./ProductCoverImage";
+import ProductDescriptionMarkdown from "./ProductDescriptionMarkdown";
+import ProductFaqAccordion from "./ProductFaqAccordion";
 import {
   getPublishedProductBySlug,
   listRelatedPublishedProducts,
@@ -87,9 +90,13 @@ export default async function ProductDetailPage({ params }) {
 
   const hasCompareAt =
     Number.isInteger(meta.compare_at_paise) && meta.compare_at_paise > product.price_paise;
-  const discountPct = hasCompareAt
-    ? Math.round(((meta.compare_at_paise - product.price_paise) / meta.compare_at_paise) * 100)
-    : 0;
+  const coverUrl = resolveProductCover(product);
+  const fallbackCover = resolveProductCover({ category: product.category });
+  const sampleImages = Array.isArray(meta.sample_pages)
+    ? meta.sample_pages.filter((u) => typeof u === "string" && (u.startsWith("/") || /^https:\/\//i.test(u)))
+    : Array.isArray(meta.preview_images)
+    ? meta.preview_images.filter((u) => typeof u === "string" && (u.startsWith("/") || /^https:\/\//i.test(u)))
+    : [];
 
   const productJsonLd = {
     "@context": "https://schema.org",
@@ -121,117 +128,131 @@ export default async function ProductDetailPage({ params }) {
         </Link>
 
         <div className={styles.detailGrid}>
-          <div className={styles.detailImageCard}>
-            <Image
-              src={resolveProductCover(product)}
-              alt={product.title}
-              width={640}
-              height={460}
-              className={styles.detailImage}
-              priority
-            />
-            {product.metadata?.is_sample && (
-              <span className={styles.sampleTag}>Development Sample</span>
-            )}
-          </div>
-
-          <div className={styles.detailPanel}>
-            <div className={styles.metaRow}>
-              <span className={styles.categoryTag}>{product.category}</span>
-              <span className={styles.typeTag}>
-                {PRODUCT_TYPE_LABELS[product.product_type] || "Digital Guide"}
-              </span>
-            </div>
-
-            <h1 className={styles.detailTitle}>{product.title}</h1>
-            {meta.subtitle && (
-              <p className={styles.detailDesc} style={{ marginTop: "-6px", opacity: 0.85 }}>
-                {meta.subtitle}
-              </p>
-            )}
-
-            <div className={styles.priceRow} style={{ marginBottom: "20px" }}>
-              <span className={styles.detailPrice} style={{ margin: 0 }}>
-                {formatPriceMinorUnits(product.price_paise, product.currency)}
-              </span>
-              {hasCompareAt && (
-                <span className={styles.comparePrice}>
-                  {formatPriceMinorUnits(meta.compare_at_paise, product.currency)}
-                </span>
-              )}
-              {discountPct > 0 && (
-                <span className={styles.discountTag}>Save {discountPct}%</span>
+          {/* LEFT COLUMN (Desktop): Cover -> Key Benefits -> FAQs */}
+          <div className={styles.leftCol}>
+            <div className={`${styles.detailImageCard} ${styles.blockCover}`}>
+              <ProductCoverImage
+                src={coverUrl}
+                fallbackSrc={fallbackCover}
+                alt={product.title}
+                priority
+              />
+              {product.metadata?.is_sample && (
+                <span className={styles.sampleTag}>Development Sample</span>
               )}
             </div>
-
-            <p className={styles.detailDesc}>{product.description}</p>
-
-            {receiveList.length > 0 && (
-              <>
-                <h2 className={styles.sectionHeading}>What you will receive</h2>
-                <ul className={styles.receiveList}>
-                  {receiveList.map((item, idx) => (
-                    <li key={idx}>{item}</li>
-                  ))}
-                </ul>
-              </>
-            )}
 
             {benefitsList.length > 0 && (
-              <>
-                <h2 className={styles.sectionHeading}>Key benefits</h2>
-                <ul className={styles.receiveList}>
+              <section
+                className={`${styles.benefitsCard} ${styles.blockBenefits}`}
+                aria-label="Key Benefits"
+              >
+                <h2 className={styles.leftSectionTitle}>Key Benefits</h2>
+                <ul className={styles.benefitsList}>
                   {benefitsList.map((item, idx) => (
-                    <li key={idx}>{item}</li>
+                    <li key={idx} className={styles.benefitItem}>
+                      <CheckCircle2
+                        size={18}
+                        className={styles.benefitIcon}
+                        aria-hidden="true"
+                      />
+                      <span>{item}</span>
+                    </li>
                   ))}
                 </ul>
-              </>
+              </section>
             )}
 
-            {meta.preview_content && (
-              <div className={styles.disclaimerBox} style={{ marginTop: 0, marginBottom: "18px" }}>
-                <strong>Inside Preview:</strong>
-                <p style={{ margin: "6px 0 0", whiteSpace: "pre-line" }}>{meta.preview_content}</p>
+            <div className={styles.blockFaqs}>
+              <ProductFaqAccordion faqs={faqsList} />
+            </div>
+          </div>
+
+          {/* RIGHT COLUMN (Desktop): Header & Buy -> Description -> Inside the Handbook */}
+          <div className={styles.rightCol}>
+            <section className={`${styles.detailPanel} ${styles.blockHeaderBuy}`}>
+              <div className={styles.metaRow}>
+                <span className={styles.categoryTag}>{product.category}</span>
+                <span className={styles.typeTag}>
+                  {PRODUCT_TYPE_LABELS[product.product_type] || "Digital Guide"}
+                </span>
               </div>
-            )}
 
-            {product.intended_audience && (
-              <>
-                <h2 className={styles.sectionHeading}>Intended audience</h2>
-                <p className={styles.detailDesc}>{product.intended_audience}</p>
-              </>
-            )}
+              <h1 className={styles.detailTitle}>{product.title}</h1>
+              {meta.subtitle && <p className={styles.detailSubtitle}>{meta.subtitle}</p>}
 
-            <ProductPurchaseActions product={dto} />
+              <div className={styles.detailPriceRow}>
+                <span className={styles.detailPrice}>
+                  {formatPriceMinorUnits(product.price_paise, product.currency)}
+                </span>
+                {hasCompareAt && (
+                  <span className={styles.comparePrice}>
+                    {formatPriceMinorUnits(meta.compare_at_paise, product.currency)}
+                  </span>
+                )}
+              </div>
 
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "8px",
-                marginTop: "14px",
-                fontSize: "0.84rem",
-                color: "#5E7C6B",
-                fontWeight: 600,
-              }}
+              <ProductPurchaseActions product={dto} />
+            </section>
+
+            <section
+              className={`${styles.detailPanel} ${styles.blockDescription}`}
+              aria-label="Product Description"
             >
-              <ShieldCheck size={16} aria-hidden="true" />
-              <span>Instant signed download + lifetime access in My Library</span>
-            </div>
+              <ProductDescriptionMarkdown content={product.description} />
 
-            <div className={styles.disclaimerBox} style={{ marginTop: "24px" }}>
-              <strong>Frequently Asked Questions</strong>
-              <div style={{ marginTop: "12px", display: "grid", gap: "12px" }}>
-                {faqsList.map((faq, idx) => (
-                  <div key={idx}>
-                    <div style={{ fontWeight: 700, color: "#242124", marginBottom: "3px" }}>
-                      {faq.question}
-                    </div>
-                    <div style={{ lineHeight: 1.55 }}>{faq.answer}</div>
+              {receiveList.length > 0 && (
+                <div className={styles.detailSubBlock}>
+                  <h2 className={styles.sectionHeading}>What You&apos;ll Receive</h2>
+                  <ul className={styles.receiveList}>
+                    {receiveList.map((item, idx) => (
+                      <li key={idx}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {product.intended_audience && (
+                <div className={styles.detailSubBlock}>
+                  <h2 className={styles.sectionHeading}>Who Is This Guide For?</h2>
+                  <p className={styles.detailDesc} style={{ marginBottom: 0 }}>
+                    {product.intended_audience}
+                  </p>
+                </div>
+              )}
+            </section>
+
+            {(meta.preview_content || sampleImages.length > 0) && (
+              <section
+                className={`${styles.previewCard} ${styles.blockPreview}`}
+                aria-label="Inside the Handbook"
+              >
+                <div className={styles.previewHeader}>
+                  <BookOpen size={18} className={styles.previewIcon} aria-hidden="true" />
+                  <h2 className={styles.previewTitle}>Inside the Handbook</h2>
+                </div>
+
+                {meta.preview_content && (
+                  <ProductDescriptionMarkdown content={meta.preview_content} compact />
+                )}
+
+                {sampleImages.length > 0 && (
+                  <div className={styles.previewGallery}>
+                    {sampleImages.map((imgUrl, idx) => (
+                      <div key={idx} className={styles.previewGalleryItem}>
+                        <Image
+                          src={imgUrl}
+                          alt={`${product.title} sample page ${idx + 1}`}
+                          width={420}
+                          height={540}
+                          className={styles.previewGalleryImg}
+                        />
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-            </div>
+                )}
+              </section>
+            )}
           </div>
         </div>
 

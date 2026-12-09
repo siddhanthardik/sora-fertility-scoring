@@ -124,21 +124,47 @@ export function toPublicProductDTO(product) {
   if (!product) return null;
   const meta =
     product.metadata && typeof product.metadata === "object" ? product.metadata : {};
+  const pricePaise = Number.isInteger(product.price_paise)
+    ? product.price_paise
+    : Number.isInteger(product.priceAmount)
+    ? product.priceAmount
+    : null;
+  const compareAtPaise = Number.isInteger(meta.compare_at_paise)
+    ? meta.compare_at_paise
+    : Number.isInteger(product.compare_at_paise)
+    ? product.compare_at_paise
+    : null;
+  const displayOrder = Number.isInteger(product.display_order)
+    ? product.display_order
+    : Number.isInteger(meta.display_order)
+    ? meta.display_order
+    : 0;
+  const isAvailable =
+    typeof product.is_available === "boolean"
+      ? product.is_available
+      : meta.is_available !== false;
+  const coverImageUrl = product.cover_image_url || product.coverImageUrl || null;
+  const productType = product.product_type || product.productType || "digital_guide";
+  const currency = String(product.currency || "INR").toUpperCase();
+
   return {
     id: product.id,
     slug: product.slug,
     title: product.title,
     subtitle: meta.subtitle || null,
     short_description: product.short_description,
+    shortDescription: product.short_description,
     description: product.description,
     category: product.category,
-    product_type: product.product_type,
-    price_paise: product.price_paise,
-    compare_at_paise: Number.isInteger(meta.compare_at_paise)
-      ? meta.compare_at_paise
-      : null,
-    currency: product.currency,
-    cover_image_url: product.cover_image_url || null,
+    product_type: productType,
+    productType,
+    price_paise: pricePaise,
+    priceAmount: pricePaise,
+    compare_at_paise: compareAtPaise,
+    compareAtAmount: compareAtPaise,
+    currency,
+    cover_image_url: coverImageUrl,
+    coverImageUrl,
     what_you_receive: Array.isArray(product.what_you_receive)
       ? product.what_you_receive
       : [],
@@ -148,17 +174,13 @@ export function toPublicProductDTO(product) {
     seo_title: meta.seo_title || null,
     seo_description: meta.seo_description || null,
     tags: Array.isArray(meta.tags) ? meta.tags : [],
-    display_order: Number.isInteger(product.display_order)
-      ? product.display_order
-      : Number.isInteger(meta.display_order)
-      ? meta.display_order
-      : 0,
-    is_available:
-      typeof product.is_available === "boolean"
-        ? product.is_available
-        : meta.is_available !== false,
+    display_order: displayOrder,
+    displayOrder,
+    is_available: isAvailable,
+    isAvailable,
     faqs: Array.isArray(meta.faqs) ? meta.faqs : [],
     is_sample: Boolean(meta.is_sample),
+    createdAt: product.created_at || null,
   };
 }
 

@@ -5,18 +5,38 @@ import { useState, useEffect, useCallback } from "react";
 export const CART_STORAGE_KEY = "sora_digital_cart_v1";
 const CART_EVENT = "sora_digital_cart_updated";
 
-function normalizeCartItem(product) {
+export function resolveUnitPricePaise(product) {
+  if (!product || typeof product !== "object") return null;
+  const raw =
+    product.price_paise ??
+    product.priceAmount ??
+    product.price_amount ??
+    null;
+  if (raw === null || raw === undefined || raw === "") return null;
+  const num = Number(raw);
+  if (!Number.isInteger(num) || num <= 0) return null;
+  return num;
+}
+
+export function normalizeCartItem(product) {
   if (!product) return null;
   const slug = String(product.slug || "").trim();
   const id = String(product.id || slug).trim();
   if (!slug && !id) return null;
 
-  const priceAmount = Number(product.priceAmount ?? product.price_amount ?? 0);
+  const pricePaise = resolveUnitPricePaise(product);
+  const rawCompare =
+    product.compare_at_paise ??
+    product.compareAtAmount ??
+    product.compare_at_amount ??
+    null;
+  const parsedCompare =
+    rawCompare !== null && rawCompare !== undefined && rawCompare !== ""
+      ? Number(rawCompare)
+      : null;
   const compareAt =
-    product.compareAtAmount !== undefined && product.compareAtAmount !== null
-      ? Number(product.compareAtAmount)
-      : product.compare_at_amount !== undefined && product.compare_at_amount !== null
-      ? Number(product.compare_at_amount)
+    Number.isInteger(parsedCompare) && pricePaise !== null && parsedCompare > pricePaise
+      ? parsedCompare
       : null;
 
   return {
@@ -24,10 +44,15 @@ function normalizeCartItem(product) {
     slug: slug || id,
     title: String(product.title || "Digital Product"),
     subtitle: String(product.subtitle || ""),
-    priceAmount: Number.isFinite(priceAmount) ? priceAmount : 0,
-    compareAtAmount: Number.isFinite(compareAt) ? compareAt : null,
+    quantity: 1,
+    price_paise: pricePaise,
+    priceAmount: pricePaise,
+    compare_at_paise: compareAt,
+    compareAtAmount: compareAt,
     currency: String(product.currency || "INR").toUpperCase(),
+    cover_image_url: product.cover_image_url || product.coverImageUrl || "",
     coverImageUrl: product.coverImageUrl || product.cover_image_url || "",
+    product_type: product.product_type || product.productType || "digital_guide",
     productType: product.productType || product.product_type || "digital_guide",
     category: product.category || "",
   };
@@ -84,17 +109,68 @@ export function clearCartStorage() {
   return writeCart([]);
 }
 
+export function reconcileCartItemsWithCatalog(items, catalogProducts = []) {
+  const list = Array.isArray(items) ? items : [];
+  if (!Array.isArray(catalogProducts) || catalogProducts.length === 0) {
+    return {
+      items: list.map(normalizeCartItem).filter(Boolean),
+      unavailableItems: [],
+      changed: false,
+    };
+  }
+  const bySlug = new Map();
+  const byId = new Map();
+  for (const prod of catalogProducts) {
+    if (!prod) continue;
+    if (prod.slug) bySlug.set(prod.slug, prod);
+    if (prod.id) byId.set(prod.id, prod);
+  }
+
+  const reconciled = [];
+  const unavailableItems = [];
+  let changed = false;
+
+  for (const raw of list) {
+    const existing = normalizeCartItem(raw);
+    if (!existing) continue;
+    const match = bySlug.get(existing.slug) || byId.get(existing.id) || null;
+    if (!match) {
+      unavailableItems.push(existing);
+      continue;
+    }
+    const fresh = normalizeCartItem(match);
+    if (
+      fresh &&
+      (fresh.priceAmount !== existing.priceAmount ||
+        fresh.title !== existing.title ||
+        fresh.coverImageUrl !== existing.coverImageUrl)
+    ) {
+      changed = true;
+    }
+    if (fresh) reconciled.push(fresh);
+  }
+
+  return { items: reconciled, unavailableItems, changed };
+}
+
 export function computeCartTotals(items) {
   const list = Array.isArray(items) ? items : [];
   let subtotalMinor = 0;
   let compareAtMinor = 0;
+  let hasInvalidPrice = false;
   for (const item of list) {
-    const price = Number(item.priceAmount || 0);
+    const price = resolveUnitPricePaise(item);
+    if (price === null) {
+      hasInvalidPrice = true;
+      continue;
+    }
+    const qty = Math.max(1, Number(item.quantity) || 1);
+    const lineTotal = price * qty;
     const compare =
       item.compareAtAmount && Number(item.compareAtAmount) > price
-        ? Number(item.compareAtAmount)
-        : price;
-    subtotalMinor += price;
+        ? Number(item.compareAtAmount) * qty
+        : lineTotal;
+    subtotalMinor += lineTotal;
     compareAtMinor += compare;
   }
   const savingsMinor = Math.max(0, compareAtMinor - subtotalMinor);
@@ -103,6 +179,7 @@ export function computeCartTotals(items) {
     subtotalMinor,
     compareAtMinor,
     savingsMinor,
+    hasInvalidPrice,
     currency: list[0]?.currency || "INR",
   };
 }
@@ -159,6 +236,16 @@ export function useDigitalCart() {
     return next;
   }, []);
 
+  const syncWithCatalog = useCallback((catalogProducts) => {
+    const current = readCart();
+    const { items: nextItems, changed } = reconcileCartItemsWithCatalog(current, catalogProducts);
+    if (changed && nextItems.length > 0) {
+      writeCart(nextItems);
+      setItems(nextItems);
+    }
+    return nextItems;
+  }, []);
+
   const hasItem = useCallback(
     (identifier) => {
       const target = String(identifier || "").trim();
@@ -176,6 +263,7 @@ export function useDigitalCart() {
     addItem,
     removeItem,
     clearCart,
+    syncWithCatalog,
     hasItem,
   };
 }

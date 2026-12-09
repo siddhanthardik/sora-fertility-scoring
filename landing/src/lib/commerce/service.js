@@ -14,6 +14,37 @@ import {
 } from "./security.js";
 import { createSupabaseCommerceStore } from "./store.js";
 
+const DEFAULT_RAZORPAY_TIMEOUT_MS = 15000;
+
+async function withRazorpayTimeout(promise, timeoutMs = DEFAULT_RAZORPAY_TIMEOUT_MS) {
+  let timer = null;
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const err = new Error("Razorpay API request timed out.");
+      err.code = "RAZORPAY_TIMEOUT";
+      reject(err);
+    }, timeoutMs);
+  });
+  try {
+    return await Promise.race([promise, timeoutPromise]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function isTimeoutError(err) {
+  const code = String(err?.code || err?.cause?.code || "").toUpperCase();
+  const msg = String(err?.message || "").toLowerCase();
+  return (
+    code === "RAZORPAY_TIMEOUT" ||
+    code === "ETIMEDOUT" ||
+    code === "ESOCKETTIMEDOUT" ||
+    code === "ECONNABORTED" ||
+    msg.includes("timed out") ||
+    msg.includes("timeout")
+  );
+}
+
 export function getRazorpayServerClient() {
   const cfg = validateRazorpayConfig(process.env);
   if (!cfg.ok) {
@@ -34,6 +65,7 @@ export async function createConsumerCheckout({
   store: storeArg,
   razorpayClient: rzpArg,
   productsOverride,
+  razorpayTimeoutMs = DEFAULT_RAZORPAY_TIMEOUT_MS,
 }) {
   const rawIdentifiers = Array.isArray(productIdentifiers) && productIdentifiers.length > 0
     ? productIdentifiers
@@ -106,7 +138,11 @@ export async function createConsumerCheckout({
       withinMinutes: 10,
     });
 
-    if (existingPending && existingPending.order.razorpay_order_id) {
+    if (
+      existingPending &&
+      existingPending.order.razorpay_order_id &&
+      existingPending.order.total_paise === totalPaise
+    ) {
       const existingItems = await store.getOrderItems(existingPending.order.id);
       if (existingItems.length <= 1) {
         return {
@@ -133,27 +169,53 @@ export async function createConsumerCheckout({
   // Create Razorpay order using server-authoritative amount and currency ONLY
   let rzpOrder;
   try {
-    rzpOrder = await razorpayClient.orders.create({
-      amount: totalPaise,
-      currency: "INR",
-      receipt: orderRef,
-      notes: {
-        type: "consumer_digital_product",
-        order_ref: orderRef,
-        product_slug: products.map((p) => p.slug).join(",").slice(0, 240),
-        item_count: String(products.length),
-      },
-    });
+    rzpOrder = await withRazorpayTimeout(
+      razorpayClient.orders.create({
+        amount: totalPaise,
+        currency: "INR",
+        receipt: orderRef,
+        notes: {
+          type: "consumer_digital_product",
+          order_ref: orderRef,
+          product_slug: products.map((p) => p.slug).join(",").slice(0, 240),
+          item_count: String(products.length),
+        },
+      }),
+      razorpayTimeoutMs
+    );
   } catch (err) {
+    if (isTimeoutError(err)) {
+      return {
+        ok: false,
+        status: 504,
+        code: "RAZORPAY_TIMEOUT",
+        message: "Razorpay took too long to respond. Please retry payment in a moment.",
+      };
+    }
     const code = err?.statusCode || err?.error?.statusCode;
     if (code === 401 || code === 403) {
       return {
         ok: false,
         status: 503,
+        code: "RAZORPAY_AUTH_ERROR",
         message: "Payment gateway credentials are not valid for Test Mode.",
       };
     }
-    throw err;
+    return {
+      ok: false,
+      status: 503,
+      code: "RAZORPAY_UNAVAILABLE",
+      message: "Payment gateway is temporarily unavailable. Please try again shortly.",
+    };
+  }
+
+  if (!rzpOrder?.id) {
+    return {
+      ok: false,
+      status: 502,
+      code: "RAZORPAY_INVALID_RESPONSE",
+      message: "Payment gateway returned an invalid order response. Please retry.",
+    };
   }
 
   const { order } = await store.createPendingOrder({
@@ -206,6 +268,7 @@ export async function verifyConsumerPayment({
   razorpayClient: rzpArg,
   emailSender = sendOrderConfirmationEmail,
   siteOrigin = "https://sorafertility.com",
+  razorpayTimeoutMs = DEFAULT_RAZORPAY_TIMEOUT_MS,
 }) {
   if (!orderRef || !razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
     return { ok: false, status: 400, message: "Missing payment verification fields." };
@@ -244,7 +307,29 @@ export async function verifyConsumerPayment({
   const razorpayClient = rzpArg ?? getRazorpayServerClient();
   let paymentStatus = "captured";
   if (razorpayClient?.payments?.fetch) {
-    const rzpPayment = await razorpayClient.payments.fetch(razorpayPaymentId);
+    let rzpPayment;
+    try {
+      rzpPayment = await withRazorpayTimeout(
+        razorpayClient.payments.fetch(razorpayPaymentId),
+        razorpayTimeoutMs
+      );
+    } catch (err) {
+      if (isTimeoutError(err)) {
+        return {
+          ok: false,
+          status: 504,
+          code: "RAZORPAY_TIMEOUT",
+          message:
+            "Razorpay verification timed out. If you were charged, your order will be reconciled automatically.",
+        };
+      }
+      return {
+        ok: false,
+        status: 503,
+        code: "RAZORPAY_UNAVAILABLE",
+        message: "Unable to verify payment status with Razorpay right now. Please try again.",
+      };
+    }
     if (!rzpPayment || rzpPayment.order_id !== order.razorpay_order_id) {
       return { ok: false, status: 400, message: "Payment does not match order." };
     }

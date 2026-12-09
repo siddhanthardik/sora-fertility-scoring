@@ -149,8 +149,32 @@ test("Phase 14 — Storefront, checkout, order recovery, and My Library enforce 
   assert.match(productsClient, /price_asc/);
 
   const detailPage = readFile("src/app/products/[slug]/page.js");
-  assert.match(detailPage, /Frequently Asked Questions/);
+  assert.match(detailPage, /ProductCoverImage/);
+  assert.match(detailPage, /ProductDescriptionMarkdown/);
+  assert.match(detailPage, /ProductFaqAccordion/);
+  assert.match(detailPage, /Inside the Handbook/);
   assert.match(detailPage, /My Library/);
+  assert.doesNotMatch(detailPage, /Instant signed download \+ lifetime access in My Library/i);
+  assert.doesNotMatch(detailPage, /Save \{discountPct\}%/);
+  assert.ok(
+    detailPage.indexOf("<ProductPurchaseActions") <
+      detailPage.indexOf("<ProductDescriptionMarkdown"),
+    "Buy Now / Add to Cart must appear immediately below price, before description"
+  );
+
+  const faqAccordion = readFile("src/app/products/[slug]/ProductFaqAccordion.js");
+  assert.match(faqAccordion, /Frequently Asked Questions/);
+  assert.match(faqAccordion, /aria-expanded/);
+
+  const markdownRenderer = readFile("src/app/products/[slug]/ProductDescriptionMarkdown.js");
+  assert.match(markdownRenderer, /react-markdown/);
+  assert.match(markdownRenderer, /remark-gfm/);
+  assert.match(markdownRenderer, /safeUrlTransform/);
+
+  const nextConfig = readFile("next.config.mjs");
+  assert.match(nextConfig, /remotePatterns/);
+  assert.match(nextConfig, /\*\.supabase\.co/);
+  assert.match(nextConfig, /\/storage\/v1\/object\/public\/\*\*/);
 
   const failedPage = readFile("src/app/order/failed/page.js");
   assert.match(failedPage, /Try Checkout Again/);
