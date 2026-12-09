@@ -134,7 +134,7 @@ test("Phase 13C — File manager validates magic bytes, MIME, size, and safe sto
   assert.equal(validZip.ok, true);
   assert.equal(validZip.extension, "zip");
 
-  // Spoofed executable disguised as .pdf
+  // Spoofed executable disguised as .pdf -> 415 Unsupported Media Type
   const exeBytes = new Uint8Array([0x4d, 0x5a, 0x90, 0x00]); // MZ header
   const spoofed = validateProductFileUpload({
     fileName: "malware.pdf",
@@ -143,9 +143,19 @@ test("Phase 13C — File manager validates magic bytes, MIME, size, and safe sto
     buffer: exeBytes,
   });
   assert.equal(spoofed.ok, false);
-  assert.equal(spoofed.status, 400);
+  assert.equal(spoofed.status, 415);
 
-  // Oversized file (> 50 MB)
+  // Unsupported format (.docx) -> 415
+  const unsupportedFile = validateProductFileUpload({
+    fileName: "notes.docx",
+    mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    sizeBytes: 128,
+    buffer: new Uint8Array([0x50, 0x4b, 0x03, 0x04]),
+  });
+  assert.equal(unsupportedFile.ok, false);
+  assert.equal(unsupportedFile.status, 415);
+
+  // Oversized file (> 50 MB) -> 413
   const oversized = validateProductFileUpload({
     fileName: "huge.pdf",
     mimeType: "application/pdf",
@@ -166,6 +176,26 @@ test("Phase 13C — File manager validates magic bytes, MIME, size, and safe sto
     }).ok,
     true
   );
+
+  // Unsupported cover image format (.svg) -> 415
+  const badCover = validateCoverImageUpload({
+    fileName: "cover.svg",
+    mimeType: "image/svg+xml",
+    sizeBytes: 32,
+    buffer: new Uint8Array([0x3c, 0x73, 0x76, 0x67]),
+  });
+  assert.equal(badCover.ok, false);
+  assert.equal(badCover.status, 415);
+
+  // Oversized cover image (> 5 MB) -> 413
+  const bigCover = validateCoverImageUpload({
+    fileName: "cover.png",
+    mimeType: "image/png",
+    sizeBytes: 5 * 1024 * 1024 + 1,
+    buffer: pngBytes,
+  });
+  assert.equal(bigCover.ok, false);
+  assert.equal(bigCover.status, 413);
 
   // Path traversal protection
   assert.throws(() =>
@@ -341,4 +371,61 @@ test("Phase 13 — Superadmin & Consumer Library API routes enforce authenticati
   assert.match(downloadSrc, /getConsumerSession/);
   assert.match(downloadSrc, /createSignedUrl\(/);
   assert.doesNotMatch(downloadSrc, /getPublicUrl\(/);
+});
+
+test("Digital Products Admin — auth gating, credentials, no-store, PUT support, and draft validation", () => {
+  // Draft product creation without cover or PDF (Practical PCOS Reversal Handbook)
+  const pcosDraft = validateProductPayload({
+    title: "Practical PCOS Reversal Handbook",
+    slug: "practical-pcos-reversal-handbook",
+    short_description: "Actionable evidence-aligned PCOS lifestyle and fertility handbook.",
+    description:
+      "A comprehensive, practical guide covering insulin sensitivity, cycle tracking, nutrition, and sustainable habits for PCOS.",
+    category: "Fertility Education",
+    product_type: "digital_guide",
+    price_inr: 299,
+    status: "draft",
+  });
+  assert.equal(pcosDraft.ok, true);
+  assert.equal(pcosDraft.data.slug, "practical-pcos-reversal-handbook");
+  assert.equal(pcosDraft.data.price_paise, 29900);
+  assert.equal(pcosDraft.data.status, "draft");
+  assert.equal(pcosDraft.data.cover_image_url, undefined);
+
+  // Superadmin session route and shell enforce dynamic no-store & credentials
+  const sessionRouteSrc = readFile("src/app/api/superadmin/session/route.js");
+  assert.match(sessionRouteSrc, /export const dynamic = "force-dynamic"/);
+  assert.match(sessionRouteSrc, /Cache-Control/);
+
+  const shellSrc = readFile("src/components/SuperadminShell.js");
+  assert.match(shellSrc, /credentials:\s*"include"/);
+  assert.match(shellSrc, /cache:\s*"no-store"/);
+
+  // Auth helper normalizes forwarded hosts and supports request-cookie fallback
+  const authSrc = readFile("src/app/lib/superadminAuth.js");
+  assert.match(authSrc, /split\(","\)\[0\]/);
+  assert.match(authSrc, /extractCookieFromHeader/);
+
+  // Products list & edit pages gate fetches inside SuperadminShell children and include credentials
+  const listPageSrc = readFile("src/app/superadmin/products/page.js");
+  assert.match(listPageSrc, /function ProductsListContent\(/);
+  assert.match(listPageSrc, /<ProductsListContent \/>/);
+  assert.match(listPageSrc, /credentials:\s*"include"/);
+
+  const editPageSrc = readFile("src/app/superadmin/products/[id]/edit/page.js");
+  assert.match(editPageSrc, /function EditProductContent\(/);
+  assert.match(editPageSrc, /credentials:\s*"include"/);
+
+  // Product editor includes credentials, XHR withCredentials, PDF replacement confirmation, and status-code handling
+  const editorSrc = readFile("src/components/SuperadminProductEditor.js");
+  assert.match(editorSrc, /xhr\.withCredentials = true/);
+  assert.match(editorSrc, /formatAdminApiError/);
+  assert.match(editorSrc, /status === 413/);
+  assert.match(editorSrc, /status === 415/);
+  assert.match(editorSrc, /window\.confirm\(\s*`Replace the current file/);
+
+  // Product [id] route exports PUT alias alongside PATCH and sets force-dynamic
+  const productIdRouteSrc = readFile("src/app/api/superadmin/commerce/products/[id]/route.js");
+  assert.match(productIdRouteSrc, /export const dynamic = "force-dynamic"/);
+  assert.match(productIdRouteSrc, /export async function PUT\(/);
 });

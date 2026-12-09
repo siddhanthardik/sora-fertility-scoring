@@ -7,6 +7,8 @@ import {
   validateCoverImageUpload,
 } from "@/lib/commerce/admin";
 
+export const dynamic = "force-dynamic";
+
 export async function POST(request, { params }) {
   const auth = await authorizeSuperadminRequest(request, { checkOrigin: true });
   if (!auth.ok) return auth.response;

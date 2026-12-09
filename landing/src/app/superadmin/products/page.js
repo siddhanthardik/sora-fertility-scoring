@@ -14,10 +14,11 @@ const STATUS_BADGES = {
   archived: { bg: "#FCE8E6", color: "#9E2A2B", label: "Archived" },
 };
 
-export default function SuperadminProductsPage() {
+function ProductsListContent() {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("all");
   const [status, setStatus] = useState("all");
@@ -27,6 +28,7 @@ export default function SuperadminProductsPage() {
   async function fetchProducts(targetPage = page) {
     setLoading(true);
     setError("");
+    setSessionExpired(false);
     try {
       const qs = new URLSearchParams({
         search,
@@ -35,9 +37,17 @@ export default function SuperadminProductsPage() {
         page: String(targetPage),
         limit: "15",
       });
-      const res = await fetch(`/api/superadmin/commerce/products?${qs.toString()}`);
+      const res = await fetch(`/api/superadmin/commerce/products?${qs.toString()}`, {
+        credentials: "include",
+        cache: "no-store",
+      });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.success) {
+      if (res.status === 401) {
+        setSessionExpired(true);
+        setError("Your Superadmin session has expired. Please sign in again to manage digital products.");
+      } else if (res.status === 403) {
+        setError(data.message || "Access denied (403): insufficient permissions.");
+      } else if (!res.ok || !data.success) {
         setError(data.message || "Failed to load digital products.");
       } else {
         setProducts(data.products || []);
@@ -64,11 +74,20 @@ export default function SuperadminProductsPage() {
     const nextStatus = product.status === "published" ? "unpublished" : "published";
     const res = await fetch(`/api/superadmin/commerce/products/${product.id}`, {
       method: "PATCH",
+      credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status: nextStatus }),
     });
-    if (res.ok) {
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) {
+      setSessionExpired(true);
+      setError("Your Superadmin session has expired. Please sign in again.");
+      return;
+    }
+    if (res.ok && data.success) {
       fetchProducts(page);
+    } else {
+      setError(data.message || "Failed to update product status.");
     }
   }
 
@@ -79,39 +98,23 @@ export default function SuperadminProductsPage() {
     if (!confirmed) return;
     const res = await fetch(`/api/superadmin/commerce/products/${product.id}`, {
       method: "DELETE",
+      credentials: "include",
     });
-    if (res.ok) {
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) {
+      setSessionExpired(true);
+      setError("Your Superadmin session has expired. Please sign in again.");
+      return;
+    }
+    if (res.ok && data.success) {
       fetchProducts(page);
     } else {
-      const data = await res.json().catch(() => ({}));
       setError(data.message || "Failed to remove product.");
     }
   }
 
   return (
-    <SuperadminShell
-      title="Digital Products"
-      subtitle="Create, price, attach private PDF/ZIP files, and publish consumer digital products."
-      actions={
-        <Link
-          href="/superadmin/products/new"
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "7px",
-            padding: "10px 16px",
-            borderRadius: "10px",
-            background: "#3C1628",
-            color: "#fff",
-            textDecoration: "none",
-            fontWeight: 600,
-            fontSize: "0.9rem",
-          }}
-        >
-          <Plus size={16} /> New Digital Product
-        </Link>
-      }
-    >
+    <>
       <div style={{ background: "#fff", border: "1px solid #E5D7CE", borderRadius: "14px", padding: "16px", marginBottom: "18px", display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
         <form
           onSubmit={(e) => {
@@ -166,8 +169,16 @@ export default function SuperadminProductsPage() {
       </div>
 
       {error && (
-        <div style={{ background: "#FCE8E6", color: "#9E2A2B", padding: "14px 16px", borderRadius: "10px", marginBottom: "16px" }}>
-          {error}
+        <div style={{ background: "#FCE8E6", color: "#9E2A2B", padding: "14px 16px", borderRadius: "10px", marginBottom: "16px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+          <span>{error}</span>
+          {sessionExpired && (
+            <Link
+              href="/superadmin/login?next=%2Fsuperadmin%2Fproducts"
+              style={{ padding: "6px 12px", borderRadius: "8px", background: "#9E2A2B", color: "#fff", textDecoration: "none", fontWeight: 600, fontSize: "0.84rem" }}
+            >
+              Sign In Again
+            </Link>
+          )}
         </div>
       )}
 
@@ -317,6 +328,36 @@ export default function SuperadminProductsPage() {
           )}
         </div>
       )}
+    </>
+  );
+}
+
+export default function SuperadminProductsPage() {
+  return (
+    <SuperadminShell
+      title="Digital Products"
+      subtitle="Create, price, attach private PDF/ZIP files, and publish consumer digital products."
+      actions={
+        <Link
+          href="/superadmin/products/new"
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "7px",
+            padding: "10px 16px",
+            borderRadius: "10px",
+            background: "#3C1628",
+            color: "#fff",
+            textDecoration: "none",
+            fontWeight: 600,
+            fontSize: "0.9rem",
+          }}
+        >
+          <Plus size={16} /> New Digital Product
+        </Link>
+      }
+    >
+      <ProductsListContent />
     </SuperadminShell>
   );
 }

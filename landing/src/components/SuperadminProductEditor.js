@@ -14,13 +14,67 @@ import {
   Upload,
 } from "lucide-react";
 import { PRODUCT_CATEGORIES, PRODUCT_TYPE_LABELS, formatPriceMinorUnits } from "@/lib/commerce/format";
-import { PRODUCT_STATUSES, normalizeSlug } from "@/lib/commerce/admin";
+import {
+  MAX_COVER_IMAGE_BYTES,
+  MAX_PRODUCT_FILE_BYTES,
+  PRODUCT_STATUSES,
+  normalizeSlug,
+} from "@/lib/commerce/admin";
 
 function formatBytes(bytes) {
   if (!bytes) return "0 B";
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function formatAdminApiError(status, data, fallback) {
+  if (status === 401) {
+    return {
+      sessionExpired: true,
+      message:
+        data?.message ||
+        "Your Superadmin session has expired or is not authenticated. Please sign in again.",
+    };
+  }
+  if (status === 403) {
+    return {
+      sessionExpired: false,
+      message: data?.message || "Access denied (403): insufficient permissions or invalid request origin.",
+    };
+  }
+  if (status === 400) {
+    const details =
+      Array.isArray(data?.errors) && data.errors.length > 0
+        ? data.errors.join(" ")
+        : data?.message;
+    return {
+      sessionExpired: false,
+      message: details || "Invalid product data. Please check all required fields.",
+    };
+  }
+  if (status === 413) {
+    return {
+      sessionExpired: false,
+      message: data?.message || "Uploaded file is too large.",
+    };
+  }
+  if (status === 415) {
+    return {
+      sessionExpired: false,
+      message: data?.message || "Unsupported file format.",
+    };
+  }
+  if (status >= 500) {
+    return {
+      sessionExpired: false,
+      message: data?.message || "Server error while processing request. Please try again.",
+    };
+  }
+  return {
+    sessionExpired: false,
+    message: data?.message || fallback,
+  };
 }
 
 export default function SuperadminProductEditor({ initialProduct = null }) {
@@ -68,6 +122,7 @@ export default function SuperadminProductEditor({ initialProduct = null }) {
   );
   const [productOrders, setProductOrders] = useState([]);
   const [ordersLoading, setOrdersLoading] = useState(Boolean(isEdit && initialProduct?.id));
+  const [ordersError, setOrdersError] = useState("");
 
   const [fileInfo, setFileInfo] = useState(initialProduct?.file_info || null);
   const [fileVersions, setFileVersions] = useState(initialProduct?.file_versions || []);
@@ -76,18 +131,29 @@ export default function SuperadminProductEditor({ initialProduct = null }) {
   const [deleting, setDeleting] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
   const [saveError, setSaveError] = useState("");
+  const [sessionExpired, setSessionExpired] = useState(false);
 
   useEffect(() => {
     if (!isEdit || !initialProduct?.id) return;
     let cancelled = false;
-    fetch(`/api/superadmin/commerce/orders?productId=${encodeURIComponent(initialProduct.id)}&limit=10`)
-      .then((res) => res.json().catch(() => ({})))
-      .then((data) => {
-        if (!cancelled && data.success) {
+    fetch(
+      `/api/superadmin/commerce/orders?productId=${encodeURIComponent(initialProduct.id)}&limit=10`,
+      { credentials: "include", cache: "no-store" }
+    )
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (cancelled) return;
+        if (!res.ok || !data.success) {
+          const parsed = formatAdminApiError(res.status, data, "Unable to load purchase history.");
+          if (parsed.sessionExpired) setSessionExpired(true);
+          setOrdersError(parsed.message);
+        } else {
           setProductOrders(data.orders || []);
         }
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelled) setOrdersError("Network error while loading purchase history.");
+      })
       .finally(() => {
         if (!cancelled) setOrdersLoading(false);
       });
@@ -97,6 +163,8 @@ export default function SuperadminProductEditor({ initialProduct = null }) {
   }, [isEdit, initialProduct?.id]);
 
   const [uploadingCover, setUploadingCover] = useState(false);
+  const [coverNotice, setCoverNotice] = useState("");
+  const [coverError, setCoverError] = useState("");
   const [uploadingFile, setUploadingFile] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadNotice, setUploadNotice] = useState("");
@@ -149,16 +217,21 @@ export default function SuperadminProductEditor({ initialProduct = null }) {
 
       const res = await fetch(endpoint, {
         method,
+        credentials: "include",
+        cache: "no-store",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) {
-        setSaveError(data.message || "Failed to save product.");
+        const parsed = formatAdminApiError(res.status, data, "Failed to save product.");
+        if (parsed.sessionExpired) setSessionExpired(true);
+        setSaveError(parsed.message);
         setSaving(false);
         return;
       }
 
+      setSessionExpired(false);
       if (overrideStatus) setStatus(overrideStatus);
       setSaveMessage(
         isEdit
@@ -180,26 +253,44 @@ export default function SuperadminProductEditor({ initialProduct = null }) {
   async function handleCoverUpload(e) {
     const file = e.target.files?.[0];
     if (!file || !isEdit) return;
-    setUploadingCover(true);
+    setCoverError("");
+    setCoverNotice("");
     setUploadError("");
     setUploadNotice("");
 
+    const allowedCoverTypes = ["image/png", "image/jpeg", "image/webp"];
+    if (file.type && !allowedCoverTypes.includes(file.type.toLowerCase())) {
+      setCoverError("Unsupported cover image format. Allowed formats: PNG, JPG, WEBP.");
+      e.target.value = "";
+      return;
+    }
+    if (file.size > MAX_COVER_IMAGE_BYTES) {
+      setCoverError("Cover image exceeds the 5 MB limit.");
+      e.target.value = "";
+      return;
+    }
+
+    setUploadingCover(true);
     try {
       const formData = new FormData();
       formData.append("file", file);
       const res = await fetch(`/api/superadmin/commerce/products/${initialProduct.id}/cover`, {
         method: "POST",
+        credentials: "include",
+        cache: "no-store",
         body: formData,
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) {
-        setUploadError(data.message || "Cover upload failed.");
+        const parsed = formatAdminApiError(res.status, data, "Cover upload failed.");
+        if (parsed.sessionExpired) setSessionExpired(true);
+        setCoverError(parsed.message);
       } else {
         setCoverImageUrl(data.coverUrl || "");
-        setUploadNotice("Cover image uploaded and linked.");
+        setCoverNotice("Cover image uploaded and saved to this product.");
       }
     } catch {
-      setUploadError("Network error during cover upload.");
+      setCoverError("Network error during cover upload.");
     } finally {
       setUploadingCover(false);
       e.target.value = "";
@@ -209,16 +300,40 @@ export default function SuperadminProductEditor({ initialProduct = null }) {
   function handleProductFileUpload(e) {
     const file = e.target.files?.[0];
     if (!file || !isEdit) return;
-    setUploadingFile(true);
-    setUploadProgress(0);
     setUploadError("");
     setUploadNotice("");
+
+    const lowerName = String(file.name || "").toLowerCase();
+    if (!lowerName.endsWith(".pdf") && !lowerName.endsWith(".zip")) {
+      setUploadError("Unsupported file format. Only PDF and ZIP files are permitted.");
+      e.target.value = "";
+      return;
+    }
+    if (file.size > MAX_PRODUCT_FILE_BYTES) {
+      setUploadError("File exceeds the maximum allowed size of 50 MB.");
+      e.target.value = "";
+      return;
+    }
+
+    if (fileInfo) {
+      const confirmed = window.confirm(
+        `Replace the current file "${fileInfo.fileName}" with "${file.name}"? Paying customers will download the new version.`
+      );
+      if (!confirmed) {
+        e.target.value = "";
+        return;
+      }
+    }
+
+    setUploadingFile(true);
+    setUploadProgress(0);
 
     const formData = new FormData();
     formData.append("file", file);
 
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `/api/superadmin/commerce/products/${initialProduct.id}/file`);
+    xhr.withCredentials = true;
     xhr.upload.onprogress = (evt) => {
       if (evt.lengthComputable) {
         setUploadProgress(Math.round((evt.loaded / evt.total) * 100));
@@ -235,10 +350,14 @@ export default function SuperadminProductEditor({ initialProduct = null }) {
           setUploadProgress(100);
           setUploadNotice(`Uploaded ${data.fileInfo?.fileName || "product file"} securely to private bucket.`);
         } else {
-          setUploadError(data.message || "Product file upload failed.");
+          const parsed = formatAdminApiError(xhr.status, data, "Product file upload failed.");
+          if (parsed.sessionExpired) setSessionExpired(true);
+          setUploadError(parsed.message);
         }
       } catch {
-        setUploadError("Invalid server response during file upload.");
+        const parsed = formatAdminApiError(xhr.status, {}, "Invalid server response during file upload.");
+        if (parsed.sessionExpired) setSessionExpired(true);
+        setUploadError(parsed.message);
       }
     };
     xhr.onerror = () => {
@@ -251,12 +370,22 @@ export default function SuperadminProductEditor({ initialProduct = null }) {
 
   async function handleAdminFilePreview() {
     if (!isEdit) return;
-    const res = await fetch(`/api/superadmin/commerce/products/${initialProduct.id}/file`);
-    const data = await res.json().catch(() => ({}));
-    if (res.ok && data.signedUrl) {
-      window.open(data.signedUrl, "_blank", "noopener,noreferrer");
-    } else {
-      setUploadError(data.message || "Could not generate preview link.");
+    setUploadError("");
+    try {
+      const res = await fetch(`/api/superadmin/commerce/products/${initialProduct.id}/file`, {
+        credentials: "include",
+        cache: "no-store",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.signedUrl) {
+        window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+      } else {
+        const parsed = formatAdminApiError(res.status, data, "Could not generate preview link.");
+        if (parsed.sessionExpired) setSessionExpired(true);
+        setUploadError(parsed.message);
+      }
+    } catch {
+      setUploadError("Network error while generating signed download link.");
     }
   }
 
@@ -272,10 +401,14 @@ export default function SuperadminProductEditor({ initialProduct = null }) {
     try {
       const res = await fetch(`/api/superadmin/commerce/products/${initialProduct.id}`, {
         method: "DELETE",
+        credentials: "include",
+        cache: "no-store",
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) {
-        setSaveError(data.message || "Unable to remove product.");
+        const parsed = formatAdminApiError(res.status, data, "Unable to remove product.");
+        if (parsed.sessionExpired) setSessionExpired(true);
+        setSaveError(parsed.message);
       } else if (data.mode === "archived") {
         setStatus("archived");
         setIsAvailable(false);
@@ -311,8 +444,16 @@ export default function SuperadminProductEditor({ initialProduct = null }) {
   return (
     <form onSubmit={(e) => handleSave(e)} style={{ display: "grid", gap: "22px" }}>
       {saveError && (
-        <div style={{ background: "#FCE8E6", color: "#9E2A2B", padding: "12px 16px", borderRadius: "10px", fontSize: "0.9rem" }}>
-          {saveError}
+        <div style={{ background: "#FCE8E6", color: "#9E2A2B", padding: "12px 16px", borderRadius: "10px", fontSize: "0.9rem", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+          <span>{saveError}</span>
+          {sessionExpired && (
+            <Link
+              href={`/superadmin/login?next=${encodeURIComponent(isEdit ? `/superadmin/products/${initialProduct.id}/edit` : "/superadmin/products/new")}`}
+              style={{ padding: "6px 12px", borderRadius: "8px", background: "#9E2A2B", color: "#fff", textDecoration: "none", fontWeight: 600, fontSize: "0.84rem" }}
+            >
+              Sign In Again
+            </Link>
+          )}
         </div>
       )}
       {saveMessage && (
@@ -458,6 +599,8 @@ export default function SuperadminProductEditor({ initialProduct = null }) {
               </div>
               {ordersLoading ? (
                 <p style={{ margin: 0, fontSize: "0.85rem", color: "#7C6D73" }}>Loading purchase history...</p>
+              ) : ordersError ? (
+                <p style={{ margin: 0, fontSize: "0.85rem", color: "#9E2A2B" }}>{ordersError}</p>
               ) : productOrders.length === 0 ? (
                 <p style={{ margin: 0, fontSize: "0.85rem", color: "#7C6D73" }}>No purchases recorded for this product yet.</p>
               ) : (
@@ -589,6 +732,14 @@ export default function SuperadminProductEditor({ initialProduct = null }) {
 
           <section style={{ background: "#fff", border: "1px solid #E5D7CE", borderRadius: "14px", padding: "20px", display: "grid", gap: "12px" }}>
             <h2 style={{ margin: 0, fontSize: "1.05rem", color: "#3C1628" }}>Cover Image</h2>
+            {coverError && (
+              <div style={{ background: "#FCE8E6", color: "#9E2A2B", padding: "8px 10px", borderRadius: "8px", fontSize: "0.82rem" }}>{coverError}</div>
+            )}
+            {coverNotice && (
+              <div style={{ background: "#E7F4EC", color: "#1B6E3D", padding: "8px 10px", borderRadius: "8px", fontSize: "0.82rem", display: "flex", alignItems: "center", gap: "6px" }}>
+                <CheckCircle2 size={15} /> {coverNotice}
+              </div>
+            )}
             {coverImageUrl && (
               <img
                 src={coverImageUrl}
@@ -600,7 +751,7 @@ export default function SuperadminProductEditor({ initialProduct = null }) {
             {isEdit ? (
               <label style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "8px", padding: "9px 14px", borderRadius: "10px", border: "1px dashed #B89F94", background: "#FAF6F2", color: "#3C1628", fontWeight: 600, fontSize: "0.86rem", cursor: "pointer" }}>
                 {uploadingCover ? <Loader2 size={16} /> : <ImagePlus size={16} />}
-                {uploadingCover ? "Uploading Cover..." : "Upload Cover Image (PNG/JPG/WEBP)"}
+                {uploadingCover ? "Uploading Cover..." : coverImageUrl ? "Replace Cover Image (PNG/JPG/WEBP)" : "Upload Cover Image (PNG/JPG/WEBP)"}
                 <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleCoverUpload} hidden disabled={uploadingCover} />
               </label>
             ) : (

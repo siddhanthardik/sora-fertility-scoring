@@ -29,7 +29,8 @@ export default function SuperadminMembershipsPage() {
   const [planTier, setPlanTier] = useState("premium");
   const [planDesc, setPlanDesc] = useState("");
   const [planMonthlyInr, setPlanMonthlyInr] = useState("");
-  const [planAnnualInr, setPlanAnnualInr] = useState("");
+  const [planQuarterlyInr, setPlanQuarterlyInr] = useState("");
+  const [legacyAnnualNote, setLegacyAnnualNote] = useState("");
   const [planBenefitsText, setPlanBenefitsText] = useState("");
 
   async function refreshAll(targetStatus = statusFilter, targetPage = page) {
@@ -135,7 +136,8 @@ export default function SuperadminMembershipsPage() {
         tier_code: planTier,
         description: planDesc,
         monthly_price_inr: planMonthlyInr === "" ? null : Number(planMonthlyInr),
-        annual_price_inr: planAnnualInr === "" ? null : Number(planAnnualInr),
+        quarterly_price_inr: planQuarterlyInr === "" ? null : Number(planQuarterlyInr),
+        billing_intervals: planTier === "free" ? [] : ["monthly", "quarterly"],
         benefits: planBenefitsText,
         is_active: true,
       }),
@@ -150,7 +152,8 @@ export default function SuperadminMembershipsPage() {
     setPlanName("");
     setPlanDesc("");
     setPlanMonthlyInr("");
-    setPlanAnnualInr("");
+    setPlanQuarterlyInr("");
+    setLegacyAnnualNote("");
     setPlanBenefitsText("");
     await refreshAll();
   };
@@ -165,11 +168,17 @@ export default function SuperadminMembershipsPage() {
         ? String(plan.access_rules.monthly_price_inr)
         : ""
     );
-    setPlanAnnualInr(
-      plan.access_rules?.annual_price_inr !== undefined && plan.access_rules?.annual_price_inr !== null
-        ? String(plan.access_rules.annual_price_inr)
-        : ""
-    );
+    const hasQuarterly =
+      plan.access_rules?.quarterly_price_inr !== undefined &&
+      plan.access_rules?.quarterly_price_inr !== null;
+    setPlanQuarterlyInr(hasQuarterly ? String(plan.access_rules.quarterly_price_inr) : "");
+    if (!hasQuarterly && Number.isInteger(plan.access_rules?.annual_price_inr)) {
+      setLegacyAnnualNote(
+        `Previously stored legacy yearly price: ₹${plan.access_rules.annual_price_inr}/yr. Enter the new Quarterly INR price and click Save Plan.`
+      );
+    } else {
+      setLegacyAnnualNote("");
+    }
     setPlanBenefitsText(Array.isArray(plan.benefits) ? plan.benefits.join("\n") : "");
   };
 
@@ -285,7 +294,11 @@ export default function SuperadminMembershipsPage() {
                 <div style={{ overflowWrap: "anywhere" }}>
                   <strong>{p.name}</strong> ({p.slug} &bull; tier: {p.tier_code}) — {p.is_active ? "Active" : "Inactive"}
                   {Number.isInteger(p.access_rules?.monthly_price_inr) ? ` • ₹${p.access_rules.monthly_price_inr}/mo` : ""}
-                  {Number.isInteger(p.access_rules?.annual_price_inr) ? ` • ₹${p.access_rules.annual_price_inr}/yr` : ""}
+                  {Number.isInteger(p.access_rules?.quarterly_price_inr)
+                    ? ` • ₹${p.access_rules.quarterly_price_inr}/qtr`
+                    : Number.isInteger(p.access_rules?.annual_price_inr)
+                    ? ` • Legacy ₹${p.access_rules.annual_price_inr}/yr (update to quarterly)`
+                    : ""}
                 </div>
                 <div style={{ display: "flex", gap: 8 }}>
                   <button type="button" onClick={() => loadPlanForEdit(p)} style={{ padding: "6px 12px", borderRadius: 8, border: "1px solid #cfc3b6", background: "#faf7f2", color: "#242124", cursor: "pointer" }}>
@@ -299,12 +312,18 @@ export default function SuperadminMembershipsPage() {
             ))}
           </div>
 
+          {legacyAnnualNote && (
+            <div style={{ padding: "10px 12px", background: "#fef7e6", color: "#854d0e", border: "1px solid #f0d9a7", borderRadius: 8, fontSize: "0.85rem", marginBottom: 12 }}>
+              {legacyAnnualNote}
+            </div>
+          )}
+
           <form onSubmit={handleSavePlan} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 10 }}>
             <input type="text" required placeholder="Slug (e.g. plus)" value={planSlug} onChange={(e) => setPlanSlug(e.target.value)} style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #e6ddd3" }} />
             <input type="text" required placeholder="Plan name" value={planName} onChange={(e) => setPlanName(e.target.value)} style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #e6ddd3" }} />
             <input type="text" required placeholder="Tier code" value={planTier} onChange={(e) => setPlanTier(e.target.value)} style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #e6ddd3" }} />
-            <input type="number" min="0" step="1" placeholder="Monthly INR (e.g. 499)" value={planMonthlyInr} onChange={(e) => setPlanMonthlyInr(e.target.value)} style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #e6ddd3" }} />
-            <input type="number" min="0" step="1" placeholder="Annual INR (e.g. 4999)" value={planAnnualInr} onChange={(e) => setPlanAnnualInr(e.target.value)} style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #e6ddd3" }} />
+            <input type="number" min="0" step="1" placeholder="Monthly INR (e.g. 1499)" value={planMonthlyInr} onChange={(e) => setPlanMonthlyInr(e.target.value)} style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #e6ddd3" }} />
+            <input type="number" min="0" step="1" placeholder="Quarterly INR (e.g. 3999)" value={planQuarterlyInr} onChange={(e) => setPlanQuarterlyInr(e.target.value)} style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #e6ddd3" }} />
             <input type="text" placeholder="Description" value={planDesc} onChange={(e) => setPlanDesc(e.target.value)} style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #e6ddd3" }} />
             <textarea rows={2} placeholder="Benefits (one per line)" value={planBenefitsText} onChange={(e) => setPlanBenefitsText(e.target.value)} style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #e6ddd3", gridColumn: "1 / -1" }} />
             <button type="submit" style={{ padding: "10px 14px", background: "#242124", color: "#fff", border: "none", borderRadius: 8, fontWeight: 600, cursor: "pointer" }}>

@@ -951,6 +951,10 @@ export function createInMemoryCareBookingStore(initial = {}) {
     if (rule.reset_period === "monthly") {
       return `monthly:${nowDate.toISOString().slice(0, 7)}`;
     }
+    if (rule.reset_period === "quarterly") {
+      const quarter = Math.floor(nowDate.getUTCMonth() / 3) + 1;
+      return `quarterly:${nowDate.getUTCFullYear()}-Q${quarter}`;
+    }
     if (rule.reset_period === "annual") {
       return `annual:${nowDate.toISOString().slice(0, 4)}`;
     }

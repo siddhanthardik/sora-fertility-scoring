@@ -77,8 +77,8 @@ export default async function MembershipPlansPage() {
                       {Number.isInteger(plusPlan?.access_rules?.monthly_price_inr)
                         ? `₹${plusPlan.access_rules.monthly_price_inr}/mo`
                         : "Configured by SORA Operations"}
-                      {Number.isInteger(plusPlan?.access_rules?.annual_price_inr)
-                        ? ` • ₹${plusPlan.access_rules.annual_price_inr}/yr`
+                      {Number.isInteger(plusPlan?.access_rules?.quarterly_price_inr)
+                        ? ` • ₹${plusPlan.access_rules.quarterly_price_inr} / 3 months`
                         : ""}
                     </div>
                   </th>

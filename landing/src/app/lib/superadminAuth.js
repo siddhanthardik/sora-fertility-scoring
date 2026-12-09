@@ -7,9 +7,38 @@ import { NextResponse } from "next/server";
 const COOKIE_NAME = "sora_superadmin";
 const SESSION_AGE_SECONDS = 60 * 60 * 8;
 
-export async function requireSuperadmin() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(COOKIE_NAME)?.value || "";
+function extractCookieFromHeader(cookieHeader, name) {
+  if (!cookieHeader || typeof cookieHeader !== "string") return "";
+  const parts = cookieHeader.split(";");
+  for (const part of parts) {
+    const idx = part.indexOf("=");
+    if (idx <= 0) continue;
+    const key = part.slice(0, idx).trim();
+    if (key === name) {
+      try {
+        return decodeURIComponent(part.slice(idx + 1).trim());
+      } catch {
+        return part.slice(idx + 1).trim();
+      }
+    }
+  }
+  return "";
+}
+
+export async function requireSuperadmin(request = null) {
+  let token = "";
+  try {
+    const cookieStore = await cookies();
+    token = cookieStore.get(COOKIE_NAME)?.value || "";
+  } catch {
+    token = "";
+  }
+  if (!token && request) {
+    token =
+      request.cookies?.get?.(COOKIE_NAME)?.value ||
+      extractCookieFromHeader(request.headers?.get?.("cookie"), COOKIE_NAME) ||
+      "";
+  }
   if (!isValidSessionToken(token)) {
     throw new Error("Unauthorized");
   }
@@ -17,11 +46,18 @@ export async function requireSuperadmin() {
 
 export async function authorizeSuperadminRequest(request, { checkOrigin = false } = {}) {
   try {
-    await requireSuperadmin();
+    await requireSuperadmin(request);
   } catch {
     return {
       ok: false,
-      response: NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 }),
+      response: NextResponse.json(
+        {
+          success: false,
+          code: "UNAUTHORIZED",
+          message: "Superadmin session is missing or expired. Please sign in again.",
+        },
+        { status: 401, headers: { "Cache-Control": "no-store" } }
+      ),
     };
   }
 
@@ -31,7 +67,14 @@ export async function authorizeSuperadminRequest(request, { checkOrigin = false 
     } catch {
       return {
         ok: false,
-        response: NextResponse.json({ success: false, message: "Invalid request origin." }, { status: 403 }),
+        response: NextResponse.json(
+          {
+            success: false,
+            code: "FORBIDDEN_ORIGIN",
+            message: "Invalid request origin.",
+          },
+          { status: 403, headers: { "Cache-Control": "no-store" } }
+        ),
       };
     }
   }
@@ -40,13 +83,14 @@ export async function authorizeSuperadminRequest(request, { checkOrigin = false 
 }
 
 export function requireSameOrigin(request) {
-  const host = request.headers.get("x-forwarded-host") || request.headers.get("host");
+  const rawHost = request.headers.get("x-forwarded-host") || request.headers.get("host") || "";
+  const host = rawHost.split(",")[0].trim().toLowerCase();
   const origin = request.headers.get("origin");
   const referer = request.headers.get("referer");
 
   if (origin) {
     try {
-      if (new URL(origin).host !== host) throw new Error("Invalid request origin.");
+      if (new URL(origin).host.toLowerCase() !== host) throw new Error("Invalid request origin.");
     } catch {
       throw new Error("Invalid request origin.");
     }
@@ -55,7 +99,7 @@ export function requireSameOrigin(request) {
 
   if (referer) {
     try {
-      if (new URL(referer).host !== host) throw new Error("Invalid request origin.");
+      if (new URL(referer).host.toLowerCase() !== host) throw new Error("Invalid request origin.");
     } catch {
       throw new Error("Invalid request origin.");
     }

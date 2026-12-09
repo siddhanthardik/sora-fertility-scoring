@@ -11,13 +11,13 @@ export async function createMembershipSubscription({
   if (!plan || !user?.id) {
     return { ok: false, status: 400, message: "Valid plan and authenticated user are required." };
   }
-  if (!["monthly", "annual"].includes(interval)) {
-    return { ok: false, status: 400, message: "Billing interval must be monthly or annual." };
+  if (!["monthly", "quarterly"].includes(interval)) {
+    return { ok: false, status: 400, message: "Billing interval must be monthly or quarterly." };
   }
 
   const rzpPlanId =
-    interval === "annual"
-      ? plan.access_rules?.razorpay_plan_id_annual
+    interval === "quarterly"
+      ? plan.access_rules?.razorpay_plan_id_quarterly
       : plan.access_rules?.razorpay_plan_id_monthly;
 
   if (!rzpPlanId || typeof rzpPlanId !== "string") {
@@ -60,7 +60,7 @@ export async function createMembershipSubscription({
     rzpSub = await razorpayClient.subscriptions.create({
       plan_id: rzpPlanId,
       customer_notify: 1,
-      total_count: interval === "annual" ? 10 : 120,
+      total_count: interval === "quarterly" ? 40 : 120,
       notes: {
         type: "consumer_membership",
         user_id: user.id,
@@ -105,8 +105,9 @@ export async function activateMembershipFromGateway({
   eventType = "activated",
 }) {
   const nowIso = new Date().toISOString();
-  const defaultExpiryMs =
-    Date.now() + (interval === "annual" ? 365 : 30) * 24 * 60 * 60 * 1000;
+  const defaultExpiryDays =
+    interval === "quarterly" ? 90 : interval === "annual" ? 365 : 30;
+  const defaultExpiryMs = Date.now() + defaultExpiryDays * 24 * 60 * 60 * 1000;
   const expiresAtIso = currentEndUnix
     ? new Date(Number(currentEndUnix) * 1000).toISOString()
     : new Date(defaultExpiryMs).toISOString();
@@ -163,7 +164,12 @@ export async function activateMembershipFromGateway({
         plan_id: plan.id,
         access_type: "membership",
         plan_code: plan.slug,
-        billing_interval: interval === "annual" ? "yearly" : "monthly",
+        billing_interval:
+          interval === "quarterly"
+            ? "quarterly"
+            : interval === "annual"
+            ? "yearly"
+            : "monthly",
         feature_key: featureKey,
         status: "active",
         starts_at: nowIso,

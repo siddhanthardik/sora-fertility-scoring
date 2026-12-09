@@ -21,11 +21,18 @@ export async function POST(request) {
 
   try {
     const body = await request.json().catch(() => null);
+    const rawInterval = body?.interval === undefined || body?.interval === null ? "monthly" : body.interval;
+    if (!["monthly", "quarterly"].includes(rawInterval)) {
+      return NextResponse.json(
+        { success: false, message: "Billing interval must be monthly or quarterly." },
+        { status: 400 }
+      );
+    }
     const result = await verifyMembershipSubscriptionPayment({
       userId: session.user.id,
       userEmail: session.user.email || "",
       planSlug: body?.planSlug,
-      interval: body?.interval === "annual" ? "annual" : "monthly",
+      interval: rawInterval,
       razorpayPaymentId: body?.razorpay_payment_id,
       razorpaySubscriptionId: body?.razorpay_subscription_id,
       razorpaySignature: body?.razorpay_signature,

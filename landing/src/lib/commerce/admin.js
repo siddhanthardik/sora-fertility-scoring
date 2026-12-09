@@ -349,7 +349,7 @@ export function validateProductFileUpload({ fileName, mimeType, sizeBytes, buffe
     if (!isPdfMagic || !allowedPdfMimes.includes(cleanMime)) {
       return {
         ok: false,
-        status: 400,
+        status: 415,
         message: "Invalid PDF file: content signature or MIME type does not match PDF.",
       };
     }
@@ -367,7 +367,7 @@ export function validateProductFileUpload({ fileName, mimeType, sizeBytes, buffe
     if (!isZipMagic || !allowedZipMimes.includes(cleanMime)) {
       return {
         ok: false,
-        status: 400,
+        status: 415,
         message: "Invalid ZIP archive: content signature or MIME type does not match ZIP.",
       };
     }
@@ -376,7 +376,7 @@ export function validateProductFileUpload({ fileName, mimeType, sizeBytes, buffe
 
   return {
     ok: false,
-    status: 400,
+    status: 415,
     message: "Unsupported file format. Only PDF and ZIP files are permitted.",
   };
 }
@@ -429,7 +429,7 @@ export function validateCoverImageUpload({ fileName, mimeType, sizeBytes, buffer
 
   return {
     ok: false,
-    status: 400,
+    status: 415,
     message: "Unsupported or invalid cover image. Allowed formats: PNG, JPG, WEBP.",
   };
 }

@@ -7,12 +7,20 @@ import {
   verifyCredentials,
 } from "../../../lib/superadminAuth";
 
-export async function GET() {
+export const dynamic = "force-dynamic";
+
+export async function GET(request) {
   try {
-    await requireSuperadmin();
-    return NextResponse.json({ authenticated: true });
+    await requireSuperadmin(request);
+    return NextResponse.json(
+      { authenticated: true },
+      { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+    );
   } catch {
-    return NextResponse.json({ authenticated: false }, { status: 401 });
+    return NextResponse.json(
+      { authenticated: false, message: "Superadmin session is missing or expired." },
+      { status: 401, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+    );
   }
 }
 

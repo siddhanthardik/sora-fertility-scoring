@@ -700,7 +700,7 @@ CREATE TABLE IF NOT EXISTS public.membership_consultation_benefit_rules (
     ON UPDATE CASCADE,
   allowance_count INTEGER NOT NULL DEFAULT 0 CHECK (allowance_count >= 0 AND allowance_count <= 365),
   reset_period TEXT NOT NULL DEFAULT 'membership_term' CHECK (
-    reset_period IN ('membership_term', 'monthly', 'annual')
+    reset_period IN ('membership_term', 'monthly', 'quarterly', 'annual')
   ),
   carry_forward BOOLEAN NOT NULL DEFAULT false,
   restore_on_timely_cancel BOOLEAN NOT NULL DEFAULT true,
@@ -2250,6 +2250,12 @@ BEGIN
     v_period_expires_at := LEAST(
       COALESCE(v_membership.expires_at, 'infinity'::timestamptz),
       (date_trunc('month', p_now AT TIME ZONE 'UTC') + INTERVAL '1 month') AT TIME ZONE 'UTC'
+    );
+  ELSIF v_rule.reset_period = 'quarterly' THEN
+    v_period_key := 'quarterly:' || to_char(p_now AT TIME ZONE 'UTC', 'YYYY') || '-Q' || to_char(p_now AT TIME ZONE 'UTC', 'Q');
+    v_period_expires_at := LEAST(
+      COALESCE(v_membership.expires_at, 'infinity'::timestamptz),
+      (date_trunc('quarter', p_now AT TIME ZONE 'UTC') + INTERVAL '3 months') AT TIME ZONE 'UTC'
     );
   ELSIF v_rule.reset_period = 'annual' THEN
     v_period_key := 'annual:' || to_char(p_now AT TIME ZONE 'UTC', 'YYYY');

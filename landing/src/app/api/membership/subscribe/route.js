@@ -22,7 +22,14 @@ export async function POST(request) {
   try {
     const body = await request.json().catch(() => null);
     const planSlug = typeof body?.planSlug === "string" ? body.planSlug.trim() : "";
-    const interval = body?.interval === "annual" ? "annual" : "monthly";
+    const rawInterval = body?.interval === undefined || body?.interval === null ? "monthly" : body.interval;
+    if (!["monthly", "quarterly"].includes(rawInterval)) {
+      return NextResponse.json(
+        { success: false, message: "Billing interval must be monthly or quarterly." },
+        { status: 400 }
+      );
+    }
+    const interval = rawInterval;
 
     if (!planSlug) {
       return NextResponse.json({ success: false, message: "Plan slug is required." }, { status: 400 });

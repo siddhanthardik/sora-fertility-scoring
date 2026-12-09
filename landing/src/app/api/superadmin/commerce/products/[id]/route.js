@@ -8,6 +8,8 @@ import {
 } from "@/lib/commerce/admin";
 import { recordAdminAuditEvent } from "@/lib/operations";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(request, { params }) {
   const auth = await authorizeSuperadminRequest(request);
   if (!auth.ok) return auth.response;
@@ -36,7 +38,7 @@ export async function GET(request, { params }) {
 
     return NextResponse.json(
       { success: true, product: mapDbProductToAdminDTO(product) },
-      { status: 200 }
+      { status: 200, headers: { "Cache-Control": "no-store" } }
     );
   } catch (error) {
     console.error("Superadmin product GET error:", error);
@@ -139,6 +141,10 @@ export async function PATCH(request, { params }) {
       { status: 500 }
     );
   }
+}
+
+export async function PUT(request, context) {
+  return PATCH(request, context);
 }
 
 export async function DELETE(request, { params }) {

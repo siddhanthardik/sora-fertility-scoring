@@ -187,29 +187,33 @@ export function validatePlanPayload(body) {
     monthly_price_inr = parsedMonthly;
   }
 
-  let annual_price_inr = null;
-  if (body.annual_price_inr !== undefined && body.annual_price_inr !== null && body.annual_price_inr !== "") {
-    const parsedAnnual = Number(body.annual_price_inr);
-    if (!Number.isFinite(parsedAnnual) || parsedAnnual < 0 || !Number.isInteger(parsedAnnual)) {
-      return { ok: false, message: "Annual INR price must be a non-negative integer." };
+  let quarterly_price_inr = null;
+  if (
+    body.quarterly_price_inr !== undefined &&
+    body.quarterly_price_inr !== null &&
+    body.quarterly_price_inr !== ""
+  ) {
+    const parsedQuarterly = Number(body.quarterly_price_inr);
+    if (!Number.isFinite(parsedQuarterly) || parsedQuarterly < 0 || !Number.isInteger(parsedQuarterly)) {
+      return { ok: false, message: "Quarterly INR price must be a non-negative integer." };
     }
-    annual_price_inr = parsedAnnual;
+    quarterly_price_inr = parsedQuarterly;
   }
 
-  const allowedIntervals = ["monthly", "annual"];
+  const allowedIntervals = ["monthly", "quarterly"];
   const billing_intervals = Array.isArray(body.billing_intervals)
     ? body.billing_intervals.filter((i) => allowedIntervals.includes(i))
     : tier_code === "free"
     ? []
-    : ["monthly", "annual"];
+    : ["monthly", "quarterly"];
 
   const razorpay_plan_id_monthly =
     typeof body.razorpay_plan_id_monthly === "string" && body.razorpay_plan_id_monthly.trim()
       ? body.razorpay_plan_id_monthly.trim().slice(0, 80)
       : null;
-  const razorpay_plan_id_annual =
-    typeof body.razorpay_plan_id_annual === "string" && body.razorpay_plan_id_annual.trim()
-      ? body.razorpay_plan_id_annual.trim().slice(0, 80)
+  const razorpay_plan_id_quarterly =
+    typeof body.razorpay_plan_id_quarterly === "string" && body.razorpay_plan_id_quarterly.trim()
+      ? body.razorpay_plan_id_quarterly.trim().slice(0, 80)
       : null;
 
   const display_order = Number.isInteger(Number(body.display_order))
@@ -229,10 +233,10 @@ export function validatePlanPayload(body) {
         tier: tier_code,
         features,
         monthly_price_inr,
-        annual_price_inr,
+        quarterly_price_inr,
         billing_intervals,
         razorpay_plan_id_monthly,
-        razorpay_plan_id_annual,
+        razorpay_plan_id_quarterly,
       },
       display_order,
     },

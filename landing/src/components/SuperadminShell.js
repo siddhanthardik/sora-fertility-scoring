@@ -16,7 +16,10 @@ export default function SuperadminShell({ title, subtitle = "", actions = null, 
     let active = true;
     async function check() {
       try {
-        const res = await fetch("/api/superadmin/session");
+        const res = await fetch("/api/superadmin/session", {
+          credentials: "include",
+          cache: "no-store",
+        });
         if (!active) return;
         setAuthenticated(res.ok);
       } catch {
@@ -29,7 +32,7 @@ export default function SuperadminShell({ title, subtitle = "", actions = null, 
     return () => {
       active = false;
     };
-  }, []);
+  }, [pathname]);
 
   if (checking) {
     return (

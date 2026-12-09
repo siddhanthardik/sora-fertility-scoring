@@ -8,6 +8,8 @@ import {
   validateProductFileUpload,
 } from "@/lib/commerce/admin";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(request, { params }) {
   const auth = await authorizeSuperadminRequest(request);
   if (!auth.ok) return auth.response;

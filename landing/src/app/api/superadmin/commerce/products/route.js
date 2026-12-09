@@ -7,6 +7,8 @@ import {
   validateProductPayload,
 } from "@/lib/commerce/admin";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(request) {
   const auth = await authorizeSuperadminRequest(request);
   if (!auth.ok) return auth.response;
@@ -89,7 +91,7 @@ export async function GET(request) {
         products: paged,
         pagination: { page: safePage, limit, total, totalPages },
       },
-      { status: 200 }
+      { status: 200, headers: { "Cache-Control": "no-store" } }
     );
   } catch (error) {
     console.error("Superadmin commerce products GET error:", error);
