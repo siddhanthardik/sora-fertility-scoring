@@ -14,34 +14,23 @@ import {
   useDigitalCart,
 } from "@/lib/commerce/cart";
 import { resolveProductCover } from "@/lib/commerce/cover";
+import {
+  CHECKOUT_STATES,
+  cleanupRazorpayOverlays,
+  isCheckoutBusy,
+  isRazorpayModalOrigin,
+} from "@/lib/commerce/checkout-state";
 import styles from "./checkout.module.css";
 
 const CHECKOUT_FETCH_TIMEOUT_MS = 20000;
 const RAZORPAY_SCRIPT_TIMEOUT_MS = 12000;
-const RAZORPAY_MODAL_WATCHDOG_MS = 15000;
+const RAZORPAY_MODAL_WATCHDOG_MS = 12000;
 const RAZORPAY_SCRIPT_SRC = "https://checkout.razorpay.com/v1/checkout.js";
 const CHECKOUT_DRAFT_KEY = "sora_checkout_draft_v1";
 
-function cleanupStuckRazorpayOverlay(rzpInstance = null) {
-  try {
-    rzpInstance?.close?.();
-  } catch {
-    // Ignore close errors if modal never finished initializing
-  }
-  if (typeof document === "undefined") return;
-  try {
-    document.querySelectorAll(".razorpay-container").forEach((node) => {
-      node.remove();
-    });
-    if (document.body) {
-      document.body.style.overflow = "";
-    }
-    if (document.documentElement) {
-      document.documentElement.style.overflow = "";
-    }
-  } catch {
-    // Ignore DOM cleanup errors
-  }
+function logClientCheckoutStage(stage, meta = {}) {
+  if (typeof console === "undefined") return;
+  console.info("[SORA Checkout UI]", JSON.stringify({ stage, ...meta }));
 }
 
 function ensureRazorpayScriptLoaded(timeoutMs = RAZORPAY_SCRIPT_TIMEOUT_MS) {
@@ -137,13 +126,14 @@ export default function ClientCheckout({
   const cart = useDigitalCart();
   const [customerEmail, setCustomerEmail] = useState(initialEmail);
   const [customerName, setCustomerName] = useState("");
-  const [submitting, setSubmitting] = useState(false);
+  const [paymentState, setPaymentState] = useState(CHECKOUT_STATES.IDLE);
+  const [gatewayUnavailable, setGatewayUnavailable] = useState(false);
   const [error, setError] = useState("");
-  const [razorpayScriptState, setRazorpayScriptState] = useState(() =>
-    typeof window !== "undefined" && typeof window.Razorpay === "function" ? "ready" : "loading"
-  );
   const modalWatchdogRef = useRef(null);
+  const messageListenerRef = useRef(null);
   const activeRzpRef = useRef(null);
+  const busyRef = useRef(false);
+  const submitting = isCheckoutBusy(paymentState);
 
   // Restore saved checkout email/name across page refreshes
   useEffect(() => {
@@ -187,6 +177,10 @@ export default function ClientCheckout({
       if (modalWatchdogRef.current) {
         clearTimeout(modalWatchdogRef.current);
         modalWatchdogRef.current = null;
+      }
+      if (messageListenerRef.current && typeof window !== "undefined") {
+        window.removeEventListener("message", messageListenerRef.current);
+        messageListenerRef.current = null;
       }
     };
   }, []);
@@ -291,9 +285,21 @@ export default function ClientCheckout({
 
   const primarySlug = checkoutItems[0].slug;
 
+  const clearModalMonitors = () => {
+    if (modalWatchdogRef.current) {
+      clearTimeout(modalWatchdogRef.current);
+      modalWatchdogRef.current = null;
+    }
+    if (messageListenerRef.current && typeof window !== "undefined") {
+      window.removeEventListener("message", messageListenerRef.current);
+      messageListenerRef.current = null;
+    }
+  };
+
   const startCheckout = async () => {
-    if (submitting) return;
+    if (busyRef.current || submitting) return;
     setError("");
+    setGatewayUnavailable(false);
 
     const trimmedEmail = customerEmail.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmedEmail)) {
@@ -301,11 +307,18 @@ export default function ClientCheckout({
       return;
     }
 
-    setSubmitting(true);
+    busyRef.current = true;
+    setPaymentState(CHECKOUT_STATES.PREPARING);
+    logClientCheckoutStage("preparing", { slug: primarySlug, itemCount: checkoutItems.length });
+
     try {
+      // Remove any stale overlay left over from a prior interrupted attempt
+      cleanupRazorpayOverlays({ rzpInstance: activeRzpRef.current });
+      activeRzpRef.current = null;
+
       if (typeof window === "undefined" || typeof window.Razorpay !== "function") {
+        logClientCheckoutStage("loading_razorpay_script");
         await ensureRazorpayScriptLoaded();
-        setRazorpayScriptState("ready");
       }
 
       const { res, data } = await fetchJsonWithTimeout("/api/commerce/checkout", {
@@ -320,6 +333,9 @@ export default function ClientCheckout({
       });
 
       if (!res.ok || !data.success || !data.checkout) {
+        if (res.status === 503 || res.status === 504) {
+          setGatewayUnavailable(true);
+        }
         throw new Error(data.message || "Unable to initiate Razorpay checkout. Please try again.");
       }
 
@@ -327,19 +343,17 @@ export default function ClientCheckout({
         data.checkout;
 
       if (!Number.isInteger(amountPaise) || amountPaise <= 0 || !razorpayOrderId || !publicKeyId) {
+        setGatewayUnavailable(true);
         throw new Error("Payment gateway returned an incomplete order. Please retry.");
       }
 
       if (typeof window === "undefined" || typeof window.Razorpay !== "function") {
-        throw new Error("Razorpay payment script is not ready. Please click Retry Payment.");
+        setGatewayUnavailable(true);
+        throw new Error("Razorpay payment script is not ready. Please click Retry Secure Payment.");
       }
 
-      const clearWatchdog = () => {
-        if (modalWatchdogRef.current) {
-          clearTimeout(modalWatchdogRef.current);
-          modalWatchdogRef.current = null;
-        }
-      };
+      setPaymentState(CHECKOUT_STATES.OPENING);
+      logClientCheckoutStage("opening_razorpay_modal", { orderRef, amountPaise });
 
       const rzp = new window.Razorpay({
         key: publicKeyId,
@@ -356,7 +370,11 @@ export default function ClientCheckout({
           color: "#b85d6f",
         },
         handler: async function (response) {
-          clearWatchdog();
+          clearModalMonitors();
+          activeRzpRef.current = null;
+          setPaymentState(CHECKOUT_STATES.VERIFYING);
+          logClientCheckoutStage("verifying_payment", { orderRef });
+
           try {
             const { res: verifyRes, data: verifyData } = await fetchJsonWithTimeout(
               "/api/commerce/verify",
@@ -373,7 +391,8 @@ export default function ClientCheckout({
             );
 
             if (!verifyRes.ok || !verifyData.success) {
-              setSubmitting(false);
+              busyRef.current = false;
+              setPaymentState(CHECKOUT_STATES.FAILED);
               setError(
                 verifyData?.message ||
                   "Payment could not be verified. No access was granted. Please retry or contact support."
@@ -381,6 +400,7 @@ export default function ClientCheckout({
               return;
             }
 
+            setPaymentState(CHECKOUT_STATES.SUCCESS);
             if (cartMode) {
               cart.clearCart();
             }
@@ -394,7 +414,8 @@ export default function ClientCheckout({
               `/order/success?order=${encodeURIComponent(verifyData.orderRef)}&token=${encodeURIComponent(verifyData.accessToken)}`
             );
           } catch (verifyErr) {
-            setSubmitting(false);
+            busyRef.current = false;
+            setPaymentState(CHECKOUT_STATES.FAILED);
             setError(
               verifyErr?.message ||
                 "Payment verification encountered a network error. If you were charged, your order will be reconciled automatically."
@@ -405,9 +426,11 @@ export default function ClientCheckout({
           escape: true,
           backdropclose: false,
           ondismiss: function () {
-            clearWatchdog();
+            clearModalMonitors();
             activeRzpRef.current = null;
-            setSubmitting(false);
+            busyRef.current = false;
+            setPaymentState(CHECKOUT_STATES.CANCELLED);
+            logClientCheckoutStage("modal_dismissed", { orderRef });
             setError(
               "Payment was cancelled before completion. Your cart is preserved — you can retry whenever you are ready."
             );
@@ -418,56 +441,57 @@ export default function ClientCheckout({
       activeRzpRef.current = rzp;
 
       rzp.on("payment.failed", function (failResp) {
-        clearWatchdog();
+        clearModalMonitors();
         activeRzpRef.current = null;
-        cleanupStuckRazorpayOverlay(rzp);
-        setSubmitting(false);
+        cleanupRazorpayOverlays({ rzpInstance: rzp });
+        busyRef.current = false;
+        setPaymentState(CHECKOUT_STATES.FAILED);
+        logClientCheckoutStage("payment_failed", {
+          orderRef,
+          code: failResp?.error?.code || null,
+        });
         const reason = failResp?.error?.description || "Payment was declined or failed.";
-        setError(`${reason} Your cart is preserved — please click Retry Payment to try again.`);
+        setError(`${reason} Your cart is preserved — please click Retry Secure Payment to try again.`);
       });
 
-      // Guard against Razorpay's fullscreen grey .razorpay-container stalling if api.razorpay.com times out in the browser
-      clearWatchdog();
+      // Only transition to payment_pending & clear the watchdog when Razorpay's iframe actually boots
+      // and sends a genuine postMessage from https://api.razorpay.com or https://checkout.razorpay.com.
+      // Never clear on iframe.load because browsers fire 'load' on about:blank and network error pages.
+      clearModalMonitors();
+      const onRazorpayMessage = (event) => {
+        if (!isRazorpayModalOrigin(event?.origin)) return;
+        clearModalMonitors();
+        setPaymentState(CHECKOUT_STATES.PAYMENT_PENDING);
+        logClientCheckoutStage("modal_ready_payment_pending", { orderRef, origin: event.origin });
+      };
+      messageListenerRef.current = onRazorpayMessage;
+      window.addEventListener("message", onRazorpayMessage);
+
       modalWatchdogRef.current = setTimeout(() => {
-        cleanupStuckRazorpayOverlay(rzp);
+        clearModalMonitors();
+        const removed = cleanupRazorpayOverlays({ rzpInstance: rzp });
         activeRzpRef.current = null;
-        setSubmitting(false);
+        busyRef.current = false;
+        setPaymentState(CHECKOUT_STATES.FAILED);
+        setGatewayUnavailable(true);
+        logClientCheckoutStage("modal_open_timeout_recovered", { orderRef, removedOverlays: removed });
         setError(
-          "Razorpay's payment window took too long to load. Your card was not charged. Please check your internet connection or click Retry Payment."
+          "Razorpay's payment window could not connect from your network. Your card was not charged. Please try again or switch to another network (e.g., mobile data)."
         );
       }, RAZORPAY_MODAL_WATCHDOG_MS);
 
       rzp.open();
-
-      // Clear watchdog as soon as Razorpay's checkout iframe finishes loading
-      requestAnimationFrame(() => {
-        const frame = document.querySelector("iframe.razorpay-checkout-frame");
-        if (frame) {
-          frame.addEventListener("load", clearWatchdog, { once: true });
-          frame.addEventListener(
-            "error",
-            () => {
-              clearWatchdog();
-              cleanupStuckRazorpayOverlay(rzp);
-              activeRzpRef.current = null;
-              setSubmitting(false);
-              setError(
-                "Unable to load Razorpay's payment window. Please check your connection and click Retry Payment."
-              );
-            },
-            { once: true }
-          );
-        }
-      });
     } catch (err) {
-      if (modalWatchdogRef.current) {
-        clearTimeout(modalWatchdogRef.current);
-        modalWatchdogRef.current = null;
-      }
-      cleanupStuckRazorpayOverlay(activeRzpRef.current);
+      clearModalMonitors();
+      cleanupRazorpayOverlays({ rzpInstance: activeRzpRef.current });
       activeRzpRef.current = null;
+      busyRef.current = false;
+      setPaymentState(CHECKOUT_STATES.FAILED);
+      if (err?.isTimeout || /script|network|gateway|reach|load/i.test(String(err?.message || ""))) {
+        setGatewayUnavailable(true);
+      }
+      logClientCheckoutStage("checkout_init_error", { message: err?.message || "unknown" });
       setError(err?.message || "Checkout failed. Please try again.");
-      setSubmitting(false);
     }
   };
 
@@ -479,10 +503,10 @@ export default function ClientCheckout({
   return (
     <div className={styles.container}>
       <Script
-        src="https://checkout.razorpay.com/v1/checkout.js"
+        src={RAZORPAY_SCRIPT_SRC}
         strategy="afterInteractive"
-        onLoad={() => setRazorpayScriptState("ready")}
-        onError={() => setRazorpayScriptState("error")}
+        onLoad={() => logClientCheckoutStage("script_preloaded")}
+        onError={() => logClientCheckoutStage("script_preload_failed")}
       />
       <Navbar />
 
@@ -510,7 +534,68 @@ export default function ClientCheckout({
               </div>
             )}
 
-            {error && (
+            {gatewayUnavailable && (
+              <div
+                role="alert"
+                style={{
+                  background: "#FDF6F0",
+                  border: "1px solid #E8C9B5",
+                  borderRadius: "12px",
+                  padding: "16px 18px",
+                  marginBottom: "16px",
+                  display: "grid",
+                  gap: "8px",
+                }}
+              >
+                <strong style={{ color: "#3C1628", fontSize: "1rem" }}>
+                  Secure payment is temporarily unavailable
+                </strong>
+                <p style={{ margin: 0, fontSize: "0.88rem", color: "#5C5658", lineHeight: 1.55 }}>
+                  Your order details are safe. Please try again. If this persists, try switching to another network (such as mobile data) as your current connection may be blocking Razorpay.
+                </p>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", marginTop: "4px" }}>
+                  <button
+                    type="button"
+                    onClick={startCheckout}
+                    disabled={submitting}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "6px",
+                      padding: "8px 14px",
+                      borderRadius: "8px",
+                      border: "none",
+                      background: "#B85D6F",
+                      color: "#FFFFFF",
+                      fontSize: "0.86rem",
+                      fontWeight: 600,
+                      cursor: "pointer",
+                    }}
+                  >
+                    <RefreshCw size={14} aria-hidden="true" /> Retry Secure Payment
+                  </button>
+                  <Link
+                    href={product ? `/products/${product.slug}` : "/products"}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      padding: "8px 14px",
+                      borderRadius: "8px",
+                      border: "1px solid #D6CCC0",
+                      background: "#FFFFFF",
+                      color: "#3C1628",
+                      fontSize: "0.86rem",
+                      fontWeight: 600,
+                      textDecoration: "none",
+                    }}
+                  >
+                    Return to Cart
+                  </Link>
+                </div>
+              </div>
+            )}
+
+            {error && !gatewayUnavailable && (
               <div className={styles.errorBanner} role="alert" style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                 <span>{error}</span>
                 <button
@@ -532,7 +617,7 @@ export default function ClientCheckout({
                     cursor: "pointer",
                   }}
                 >
-                  <RefreshCw size={14} aria-hidden="true" /> Retry Payment
+                  <RefreshCw size={14} aria-hidden="true" /> Retry Secure Payment
                 </button>
               </div>
             )}
@@ -573,7 +658,9 @@ export default function ClientCheckout({
 
               <button type="submit" disabled={submitting} className={styles.submitBtn}>
                 <Lock size={17} aria-hidden="true" />
-                {submitting
+                {paymentState === CHECKOUT_STATES.VERIFYING
+                  ? "Verifying payment..."
+                  : submitting
                   ? "Preparing secure payment..."
                   : `Proceed to Secure Payment (${formatPriceMinorUnits(totalPaise, primaryCurrency)})`}
               </button>

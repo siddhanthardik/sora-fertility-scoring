@@ -18,6 +18,12 @@ import {
   verifyConsumerPayment,
 } from "../src/lib/commerce/service.js";
 import { formatPriceMinorUnits } from "../src/lib/commerce/format.js";
+import {
+  CHECKOUT_STATES,
+  cleanupRazorpayOverlays,
+  isCheckoutBusy,
+  isRazorpayModalOrigin,
+} from "../src/lib/commerce/checkout-state.js";
 
 const HANDBOOK_DB_ROW = {
   id: "11111111-1111-4111-8111-111111111299",
@@ -342,16 +348,83 @@ test("Razorpay Verification & Digital Delivery — grants handbook access only o
   assert.equal((await store2.getEntitlementsByOrderId(ord2.id)).length, 0);
 });
 
-test("ClientCheckout & Diagnostics — prevents stuck grey overlay, supports script retry, persists form, and logs safely", () => {
+test("ClientCheckout & Diagnostics — 8-state machine, postMessage monitor (never iframe.load), overlay cleanup, and visible fallback", () => {
+  assert.deepEqual(Object.values(CHECKOUT_STATES), [
+    "idle",
+    "preparing",
+    "opening",
+    "payment_pending",
+    "verifying",
+    "success",
+    "failed",
+    "cancelled",
+  ]);
+
+  // Busy guard prevents duplicate submissions while allowing retry after cancel/failure
+  assert.equal(isCheckoutBusy(CHECKOUT_STATES.PREPARING), true);
+  assert.equal(isCheckoutBusy(CHECKOUT_STATES.OPENING), true);
+  assert.equal(isCheckoutBusy(CHECKOUT_STATES.PAYMENT_PENDING), true);
+  assert.equal(isCheckoutBusy(CHECKOUT_STATES.VERIFYING), true);
+  assert.equal(isCheckoutBusy(CHECKOUT_STATES.IDLE), false);
+  assert.equal(isCheckoutBusy(CHECKOUT_STATES.FAILED), false);
+  assert.equal(isCheckoutBusy(CHECKOUT_STATES.CANCELLED), false);
+
+  // Origin verifier accepts only Razorpay checkout/API origins
+  assert.equal(isRazorpayModalOrigin("https://api.razorpay.com"), true);
+  assert.equal(isRazorpayModalOrigin("https://checkout.razorpay.com"), true);
+  assert.equal(isRazorpayModalOrigin("about:blank"), false);
+  assert.equal(isRazorpayModalOrigin("https://evil.example.com"), false);
+  assert.equal(isRazorpayModalOrigin(""), false);
+
+  // Overlay cleanup removes stale/duplicate overlays, calls rzp.close(), and restores scroll
+  let closeCalled = 0;
+  let removedNodes = 0;
+  const fakeNode = () => ({
+    remove() {
+      removedNodes += 1;
+    },
+  });
+  const fakeDoc = {
+    body: { style: { overflow: "hidden" } },
+    documentElement: { style: { overflow: "hidden" } },
+    querySelectorAll(sel) {
+      if (sel === ".razorpay-container") return [fakeNode(), fakeNode()];
+      if (sel === ".razorpay-backdrop") return [fakeNode()];
+      return [];
+    },
+  };
+  const count = cleanupRazorpayOverlays({
+    rzpInstance: {
+      close() {
+        closeCalled += 1;
+      },
+    },
+    doc: fakeDoc,
+  });
+  assert.equal(closeCalled, 1);
+  assert.equal(count, 3);
+  assert.equal(removedNodes, 3);
+  assert.equal(fakeDoc.body.style.overflow, "");
+  assert.equal(fakeDoc.documentElement.style.overflow, "");
+
   const checkoutSrc = fs.readFileSync(
     path.join(process.cwd(), "src/app/checkout/ClientCheckout.js"),
     "utf8"
   );
   assert.match(checkoutSrc, /Preparing secure payment\.\.\./);
   assert.match(checkoutSrc, /ensureRazorpayScriptLoaded/);
-  assert.match(checkoutSrc, /cleanupStuckRazorpayOverlay/);
-  assert.match(checkoutSrc, /iframe\.razorpay-checkout-frame/);
-  assert.match(checkoutSrc, /Retry Payment/);
+  assert.match(checkoutSrc, /cleanupRazorpayOverlays/);
+  assert.match(checkoutSrc, /isRazorpayModalOrigin/);
+  assert.match(checkoutSrc, /addEventListener\("message"/);
+  assert.doesNotMatch(
+    checkoutSrc,
+    /frame\.addEventListener\("load"/,
+    "Must never clear modal watchdog on iframe.load (fires on about:blank & network error pages)"
+  );
+  assert.match(checkoutSrc, /Secure payment is temporarily unavailable/);
+  assert.match(checkoutSrc, /Your order details are safe\. Please try again\./);
+  assert.match(checkoutSrc, /Retry Secure Payment/);
+  assert.match(checkoutSrc, /Return to Cart/);
   assert.match(checkoutSrc, /sessionStorage/);
 
   const serviceSrc = fs.readFileSync(
