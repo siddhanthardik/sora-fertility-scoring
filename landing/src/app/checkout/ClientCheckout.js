@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Script from "next/script";
@@ -17,6 +17,89 @@ import { resolveProductCover } from "@/lib/commerce/cover";
 import styles from "./checkout.module.css";
 
 const CHECKOUT_FETCH_TIMEOUT_MS = 20000;
+const RAZORPAY_SCRIPT_TIMEOUT_MS = 12000;
+const RAZORPAY_MODAL_WATCHDOG_MS = 15000;
+const RAZORPAY_SCRIPT_SRC = "https://checkout.razorpay.com/v1/checkout.js";
+const CHECKOUT_DRAFT_KEY = "sora_checkout_draft_v1";
+
+function cleanupStuckRazorpayOverlay(rzpInstance = null) {
+  try {
+    rzpInstance?.close?.();
+  } catch {
+    // Ignore close errors if modal never finished initializing
+  }
+  if (typeof document === "undefined") return;
+  try {
+    document.querySelectorAll(".razorpay-container").forEach((node) => {
+      node.remove();
+    });
+    if (document.body) {
+      document.body.style.overflow = "";
+    }
+    if (document.documentElement) {
+      document.documentElement.style.overflow = "";
+    }
+  } catch {
+    // Ignore DOM cleanup errors
+  }
+}
+
+function ensureRazorpayScriptLoaded(timeoutMs = RAZORPAY_SCRIPT_TIMEOUT_MS) {
+  if (typeof window === "undefined") {
+    return Promise.reject(new Error("Browser environment is required for checkout."));
+  }
+  if (typeof window.Razorpay === "function") {
+    return Promise.resolve(true);
+  }
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (ok, err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (ok) resolve(true);
+      else reject(err);
+    };
+
+    const timer = setTimeout(() => {
+      finish(
+        false,
+        new Error(
+          "Razorpay checkout script took too long to load. Please check your connection and click Retry Payment."
+        )
+      );
+    }, timeoutMs);
+
+    // Remove any failed previous script tag before re-injecting
+    const existing = document.querySelector(`script[src="${RAZORPAY_SCRIPT_SRC}"]`);
+    if (existing && typeof window.Razorpay !== "function") {
+      existing.remove();
+    }
+
+    const script = document.createElement("script");
+    script.src = RAZORPAY_SCRIPT_SRC;
+    script.async = true;
+    script.onload = () => {
+      if (typeof window.Razorpay === "function") {
+        finish(true);
+      } else {
+        finish(
+          false,
+          new Error("Razorpay payment script loaded but did not initialize. Please click Retry Payment.")
+        );
+      }
+    };
+    script.onerror = () => {
+      finish(
+        false,
+        new Error(
+          "Unable to load Razorpay checkout script. Please disable any ad-blocker or check your network and retry."
+        )
+      );
+    };
+    document.head.appendChild(script);
+  });
+}
 
 async function fetchJsonWithTimeout(url, options = {}, timeoutMs = CHECKOUT_FETCH_TIMEOUT_MS) {
   const controller = new AbortController();
@@ -59,12 +142,61 @@ export default function ClientCheckout({
   const [razorpayScriptState, setRazorpayScriptState] = useState(() =>
     typeof window !== "undefined" && typeof window.Razorpay === "function" ? "ready" : "loading"
   );
+  const modalWatchdogRef = useRef(null);
+  const activeRzpRef = useRef(null);
+
+  // Restore saved checkout email/name across page refreshes
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      try {
+        const saved = JSON.parse(window.sessionStorage.getItem(CHECKOUT_DRAFT_KEY) || "null");
+        if (saved && typeof saved === "object") {
+          if (!initialEmail && typeof saved.email === "string" && saved.email) {
+            setCustomerEmail(saved.email);
+          }
+          if (typeof saved.name === "string" && saved.name) {
+            setCustomerName(saved.name);
+          }
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [initialEmail]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      window.sessionStorage.setItem(
+        CHECKOUT_DRAFT_KEY,
+        JSON.stringify({ email: customerEmail, name: customerName })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, [customerEmail, customerName]);
+
+  useEffect(() => {
+    return () => {
+      if (modalWatchdogRef.current) {
+        clearTimeout(modalWatchdogRef.current);
+        modalWatchdogRef.current = null;
+      }
+    };
+  }, []);
 
   // Heal stale localStorage cart items (e.g. legacy ₹0 entries) against authoritative published catalog
+  const { syncWithCatalog } = cart;
   useEffect(() => {
     if (!cartMode || !cart.hydrated || catalogProducts.length === 0) return;
-    cart.syncWithCatalog(catalogProducts);
-  }, [cartMode, cart.hydrated, catalogProducts, cart.syncWithCatalog]);
+    syncWithCatalog(catalogProducts);
+  }, [cartMode, cart.hydrated, catalogProducts, syncWithCatalog]);
 
   const { checkoutItems, unavailableItems } = useMemo(() => {
     if (product) {
@@ -169,15 +301,13 @@ export default function ClientCheckout({
       return;
     }
 
-    if (razorpayScriptState === "error") {
-      setError(
-        "Razorpay checkout script could not be loaded (network or ad-blocker). Please disable blockers or click Retry."
-      );
-      return;
-    }
-
     setSubmitting(true);
     try {
+      if (typeof window === "undefined" || typeof window.Razorpay !== "function") {
+        await ensureRazorpayScriptLoaded();
+        setRazorpayScriptState("ready");
+      }
+
       const { res, data } = await fetchJsonWithTimeout("/api/commerce/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -201,8 +331,15 @@ export default function ClientCheckout({
       }
 
       if (typeof window === "undefined" || typeof window.Razorpay !== "function") {
-        throw new Error("Razorpay payment script is still loading. Please click Retry in a moment.");
+        throw new Error("Razorpay payment script is not ready. Please click Retry Payment.");
       }
+
+      const clearWatchdog = () => {
+        if (modalWatchdogRef.current) {
+          clearTimeout(modalWatchdogRef.current);
+          modalWatchdogRef.current = null;
+        }
+      };
 
       const rzp = new window.Razorpay({
         key: publicKeyId,
@@ -219,6 +356,7 @@ export default function ClientCheckout({
           color: "#b85d6f",
         },
         handler: async function (response) {
+          clearWatchdog();
           try {
             const { res: verifyRes, data: verifyData } = await fetchJsonWithTimeout(
               "/api/commerce/verify",
@@ -235,8 +373,10 @@ export default function ClientCheckout({
             );
 
             if (!verifyRes.ok || !verifyData.success) {
-              router.push(
-                `/order/failed?order=${encodeURIComponent(orderRef)}&product=${encodeURIComponent(primarySlug)}&reason=verification_failed`
+              setSubmitting(false);
+              setError(
+                verifyData?.message ||
+                  "Payment could not be verified. No access was granted. Please retry or contact support."
               );
               return;
             }
@@ -244,35 +384,88 @@ export default function ClientCheckout({
             if (cartMode) {
               cart.clearCart();
             }
+            try {
+              window.sessionStorage.removeItem(CHECKOUT_DRAFT_KEY);
+            } catch {
+              // Ignore storage errors
+            }
 
             router.push(
               `/order/success?order=${encodeURIComponent(verifyData.orderRef)}&token=${encodeURIComponent(verifyData.accessToken)}`
             );
-          } catch {
-            router.push(
-              `/order/failed?order=${encodeURIComponent(orderRef)}&product=${encodeURIComponent(primarySlug)}&reason=verification_error`
+          } catch (verifyErr) {
+            setSubmitting(false);
+            setError(
+              verifyErr?.message ||
+                "Payment verification encountered a network error. If you were charged, your order will be reconciled automatically."
             );
           }
         },
         modal: {
+          escape: true,
+          backdropclose: false,
           ondismiss: function () {
+            clearWatchdog();
+            activeRzpRef.current = null;
             setSubmitting(false);
             setError(
-              "Checkout was closed before payment was completed. You can retry whenever you are ready."
+              "Payment was cancelled before completion. Your cart is preserved — you can retry whenever you are ready."
             );
           },
         },
       });
 
-      rzp.on("payment.failed", function () {
+      activeRzpRef.current = rzp;
+
+      rzp.on("payment.failed", function (failResp) {
+        clearWatchdog();
+        activeRzpRef.current = null;
+        cleanupStuckRazorpayOverlay(rzp);
         setSubmitting(false);
-        router.push(
-          `/order/failed?order=${encodeURIComponent(orderRef)}&product=${encodeURIComponent(primarySlug)}&reason=payment_failed`
-        );
+        const reason = failResp?.error?.description || "Payment was declined or failed.";
+        setError(`${reason} Your cart is preserved — please click Retry Payment to try again.`);
       });
 
+      // Guard against Razorpay's fullscreen grey .razorpay-container stalling if api.razorpay.com times out in the browser
+      clearWatchdog();
+      modalWatchdogRef.current = setTimeout(() => {
+        cleanupStuckRazorpayOverlay(rzp);
+        activeRzpRef.current = null;
+        setSubmitting(false);
+        setError(
+          "Razorpay's payment window took too long to load. Your card was not charged. Please check your internet connection or click Retry Payment."
+        );
+      }, RAZORPAY_MODAL_WATCHDOG_MS);
+
       rzp.open();
+
+      // Clear watchdog as soon as Razorpay's checkout iframe finishes loading
+      requestAnimationFrame(() => {
+        const frame = document.querySelector("iframe.razorpay-checkout-frame");
+        if (frame) {
+          frame.addEventListener("load", clearWatchdog, { once: true });
+          frame.addEventListener(
+            "error",
+            () => {
+              clearWatchdog();
+              cleanupStuckRazorpayOverlay(rzp);
+              activeRzpRef.current = null;
+              setSubmitting(false);
+              setError(
+                "Unable to load Razorpay's payment window. Please check your connection and click Retry Payment."
+              );
+            },
+            { once: true }
+          );
+        }
+      });
     } catch (err) {
+      if (modalWatchdogRef.current) {
+        clearTimeout(modalWatchdogRef.current);
+        modalWatchdogRef.current = null;
+      }
+      cleanupStuckRazorpayOverlay(activeRzpRef.current);
+      activeRzpRef.current = null;
       setError(err?.message || "Checkout failed. Please try again.");
       setSubmitting(false);
     }
@@ -381,7 +574,7 @@ export default function ClientCheckout({
               <button type="submit" disabled={submitting} className={styles.submitBtn}>
                 <Lock size={17} aria-hidden="true" />
                 {submitting
-                  ? "Connecting to Razorpay..."
+                  ? "Preparing secure payment..."
                   : `Proceed to Secure Payment (${formatPriceMinorUnits(totalPaise, primaryCurrency)})`}
               </button>
             </form>

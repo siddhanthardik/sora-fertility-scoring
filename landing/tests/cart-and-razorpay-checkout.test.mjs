@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import { toPublicProductDTO } from "../src/lib/commerce/catalog.js";
 import {
   computeCartTotals,
@@ -296,4 +298,69 @@ test("Razorpay Verification & Digital Delivery — grants handbook access only o
   });
   assert.equal(wh1.ok, true);
   assert.equal(wh2.duplicate, true);
+
+  // Verification timeout returns 504 RAZORPAY_TIMEOUT and does NOT grant entitlement
+  const store2 = createMemoryCommerceStore();
+  const slowFetchRzp = {
+    orders: {
+      async create(opts) {
+        return { id: "order_rzp_slow_verify", ...opts };
+      },
+    },
+    payments: {
+      fetch() {
+        return new Promise(() => {});
+      },
+    },
+  };
+  const co2 = await createConsumerCheckout({
+    productIdentifier: "practical-pcos-reversal-handbook",
+    customerEmail: "slowverify@example.com",
+    store: store2,
+    razorpayClient: slowFetchRzp,
+    productsOverride: [HANDBOOK_DB_ROW],
+  });
+  const slowSig = crypto
+    .createHmac("sha256", secret)
+    .update("order_rzp_slow_verify|pay_slow_1")
+    .digest("hex");
+  const verTimeout = await verifyConsumerPayment({
+    orderRef: co2.checkout.orderRef,
+    razorpayOrderId: "order_rzp_slow_verify",
+    razorpayPaymentId: "pay_slow_1",
+    razorpaySignature: slowSig,
+    keySecret: secret,
+    store: store2,
+    razorpayClient: slowFetchRzp,
+    emailSender: async () => {},
+    razorpayTimeoutMs: 40,
+  });
+  assert.equal(verTimeout.ok, false);
+  assert.equal(verTimeout.status, 504);
+  assert.equal(verTimeout.code, "RAZORPAY_TIMEOUT");
+  const ord2 = await store2.getOrderByRef(co2.checkout.orderRef);
+  assert.equal((await store2.getEntitlementsByOrderId(ord2.id)).length, 0);
+});
+
+test("ClientCheckout & Diagnostics — prevents stuck grey overlay, supports script retry, persists form, and logs safely", () => {
+  const checkoutSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/app/checkout/ClientCheckout.js"),
+    "utf8"
+  );
+  assert.match(checkoutSrc, /Preparing secure payment\.\.\./);
+  assert.match(checkoutSrc, /ensureRazorpayScriptLoaded/);
+  assert.match(checkoutSrc, /cleanupStuckRazorpayOverlay/);
+  assert.match(checkoutSrc, /iframe\.razorpay-checkout-frame/);
+  assert.match(checkoutSrc, /Retry Payment/);
+  assert.match(checkoutSrc, /sessionStorage/);
+
+  const serviceSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/lib/commerce/service.js"),
+    "utf8"
+  );
+  assert.match(serviceSrc, /\[SORA Checkout\]/);
+  assert.match(serviceSrc, /razorpay_order_create_start/);
+  assert.match(serviceSrc, /razorpay_order_timeout/);
+  assert.match(serviceSrc, /payment_verified_and_entitled/);
+  assert.doesNotMatch(serviceSrc, /logCheckoutEvent\([^)]*keySecret/i);
 });

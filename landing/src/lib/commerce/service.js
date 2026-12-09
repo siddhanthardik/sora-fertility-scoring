@@ -45,6 +45,17 @@ function isTimeoutError(err) {
   );
 }
 
+function logCheckoutEvent(stage, fields = {}, level = "info") {
+  const payload = JSON.stringify({
+    stage,
+    ...fields,
+  });
+  const line = `[SORA Checkout] ${payload}`;
+  if (level === "error") console.error(line);
+  else if (level === "warn") console.warn(line);
+  else console.info(line);
+}
+
 export function getRazorpayServerClient() {
   const cfg = validateRazorpayConfig(process.env);
   if (!cfg.ok) {
@@ -74,6 +85,11 @@ export async function createConsumerCheckout({
     : [];
 
   const uniqueIdentifiers = [...new Set(rawIdentifiers.map((v) => String(v || "").trim()).filter(Boolean))];
+  logCheckoutEvent("initiation_received", {
+    itemCount: uniqueIdentifiers.length,
+    slugs: uniqueIdentifiers.slice(0, 5),
+    authenticated: Boolean(userId),
+  });
   if (uniqueIdentifiers.length === 0) {
     return { ok: false, status: 400, message: "Product identifier is required." };
   }
@@ -114,6 +130,12 @@ export async function createConsumerCheckout({
 
   const totalPaise = products.reduce((sum, p) => sum + p.price_paise, 0);
   const primaryProduct = products[0];
+  logCheckoutEvent("pricing_validated", {
+    itemCount: products.length,
+    slugs: products.map((p) => p.slug),
+    totalPaise,
+    currency: "INR",
+  });
   const combinedTitle =
     products.length === 1
       ? primaryProduct.title
@@ -145,6 +167,11 @@ export async function createConsumerCheckout({
     ) {
       const existingItems = await store.getOrderItems(existingPending.order.id);
       if (existingItems.length <= 1) {
+        logCheckoutEvent("pending_order_reused", {
+          orderRef: existingPending.order.order_ref,
+          razorpayOrderId: existingPending.order.razorpay_order_id,
+          totalPaise: existingPending.order.total_paise,
+        });
         return {
           ok: true,
           status: 200,
@@ -168,6 +195,12 @@ export async function createConsumerCheckout({
 
   // Create Razorpay order using server-authoritative amount and currency ONLY
   let rzpOrder;
+  const rzpStartMs = Date.now();
+  logCheckoutEvent("razorpay_order_create_start", {
+    orderRef,
+    amountPaise: totalPaise,
+    currency: "INR",
+  });
   try {
     rzpOrder = await withRazorpayTimeout(
       razorpayClient.orders.create({
@@ -184,7 +217,9 @@ export async function createConsumerCheckout({
       razorpayTimeoutMs
     );
   } catch (err) {
+    const durationMs = Date.now() - rzpStartMs;
     if (isTimeoutError(err)) {
+      logCheckoutEvent("razorpay_order_timeout", { orderRef, durationMs }, "warn");
       return {
         ok: false,
         status: 504,
@@ -193,6 +228,11 @@ export async function createConsumerCheckout({
       };
     }
     const code = err?.statusCode || err?.error?.statusCode;
+    logCheckoutEvent(
+      "razorpay_order_error",
+      { orderRef, durationMs, statusCode: code || null },
+      "error"
+    );
     if (code === 401 || code === 403) {
       return {
         ok: false,
@@ -208,6 +248,13 @@ export async function createConsumerCheckout({
       message: "Payment gateway is temporarily unavailable. Please try again shortly.",
     };
   }
+
+  logCheckoutEvent("razorpay_order_created", {
+    orderRef,
+    razorpayOrderId: rzpOrder?.id || null,
+    amountPaise: totalPaise,
+    durationMs: Date.now() - rzpStartMs,
+  });
 
   if (!rzpOrder?.id) {
     return {
@@ -392,6 +439,11 @@ export async function verifyConsumerPayment({
       accessType: "one_time",
     });
   }
+  logCheckoutEvent("payment_verified_and_entitled", {
+    orderRef: order.order_ref,
+    amountPaise: order.total_paise,
+    entitlementCount: items.length,
+  });
 
   // Generate 30-day guest access token (store SHA-256 hash only)
   const rawToken = generateAccessToken();
