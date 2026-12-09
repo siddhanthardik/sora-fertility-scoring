@@ -376,20 +376,28 @@ test("ClientCheckout & Diagnostics — 8-state machine, postMessage monitor (nev
   assert.equal(isRazorpayModalOrigin("https://evil.example.com"), false);
   assert.equal(isRazorpayModalOrigin(""), false);
 
-  // Overlay cleanup removes stale/duplicate overlays, calls rzp.close(), and restores scroll
+  // Overlay cleanup hides stuck Razorpay containers WITHOUT detaching Razorpay's singleton DOM nodes
+  // (detaching .razorpay-container makes iframe.contentWindow null and triggers Razorpay's
+  // "This browser is not supported" alert on rzp.open()).
   let closeCalled = 0;
   let removedNodes = 0;
-  const fakeNode = () => ({
+  const containerA = {
+    style: { display: "block" },
     remove() {
       removedNodes += 1;
     },
-  });
+  };
+  const containerB = {
+    style: { display: "none" },
+    remove() {
+      removedNodes += 1;
+    },
+  };
   const fakeDoc = {
     body: { style: { overflow: "hidden" } },
     documentElement: { style: { overflow: "hidden" } },
     querySelectorAll(sel) {
-      if (sel === ".razorpay-container") return [fakeNode(), fakeNode()];
-      if (sel === ".razorpay-backdrop") return [fakeNode()];
+      if (sel === ".razorpay-container") return [containerA, containerB];
       return [];
     },
   };
@@ -402,8 +410,10 @@ test("ClientCheckout & Diagnostics — 8-state machine, postMessage monitor (nev
     doc: fakeDoc,
   });
   assert.equal(closeCalled, 1);
-  assert.equal(count, 3);
-  assert.equal(removedNodes, 3);
+  assert.equal(count, 1);
+  assert.equal(containerA.style.display, "none");
+  assert.equal(containerB.style.display, "none");
+  assert.equal(removedNodes, 0, "Must never call .remove() on Razorpay singleton container/iframe");
   assert.equal(fakeDoc.body.style.overflow, "");
   assert.equal(fakeDoc.documentElement.style.overflow, "");
 

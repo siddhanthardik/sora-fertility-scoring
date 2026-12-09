@@ -493,14 +493,14 @@ export default function ClientCheckout({
             iframeHost = "invalid_url";
           }
         }
-        const removed = cleanupRazorpayOverlays({ rzpInstance: rzp });
+        const hidden = cleanupRazorpayOverlays({ rzpInstance: rzp });
         activeRzpRef.current = null;
         busyRef.current = false;
         setPaymentState(CHECKOUT_STATES.FAILED);
         setGatewayUnavailable(true);
         logClientCheckoutStage("modal_open_timeout_recovered", {
           orderRef,
-          removedOverlays: removed,
+          hiddenOverlays: hidden,
           iframeFound: Boolean(frameEl),
           iframeHost,
         });
