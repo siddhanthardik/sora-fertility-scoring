@@ -353,6 +353,16 @@ export default function ClientCheckout({
       }
 
       setPaymentState(CHECKOUT_STATES.OPENING);
+      logClientCheckoutStage("api_order_created", {
+        orderRef,
+        amountPaise,
+        currency,
+        keyMode: publicKeyId.startsWith("rzp_test_")
+          ? "test"
+          : publicKeyId.startsWith("rzp_live_")
+          ? "live"
+          : "unknown",
+      });
       logClientCheckoutStage("opening_razorpay_modal", { orderRef, amountPaise });
 
       const rzp = new window.Razorpay({
@@ -469,12 +479,31 @@ export default function ClientCheckout({
 
       modalWatchdogRef.current = setTimeout(() => {
         clearModalMonitors();
+        const frameEl =
+          typeof document !== "undefined"
+            ? document.querySelector("iframe.razorpay-checkout-frame")
+            : null;
+        let iframeHost = null;
+        if (frameEl?.src) {
+          try {
+            iframeHost = frameEl.src.startsWith("about:")
+              ? frameEl.src
+              : new URL(frameEl.src).host;
+          } catch {
+            iframeHost = "invalid_url";
+          }
+        }
         const removed = cleanupRazorpayOverlays({ rzpInstance: rzp });
         activeRzpRef.current = null;
         busyRef.current = false;
         setPaymentState(CHECKOUT_STATES.FAILED);
         setGatewayUnavailable(true);
-        logClientCheckoutStage("modal_open_timeout_recovered", { orderRef, removedOverlays: removed });
+        logClientCheckoutStage("modal_open_timeout_recovered", {
+          orderRef,
+          removedOverlays: removed,
+          iframeFound: Boolean(frameEl),
+          iframeHost,
+        });
         setError(
           "Razorpay's payment window could not connect from your network. Your card was not charged. Please try again or switch to another network (e.g., mobile data)."
         );
