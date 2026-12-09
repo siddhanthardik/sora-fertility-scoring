@@ -163,7 +163,7 @@ export default function JourneyShell({ userEmail, children }) {
         </div>
       </aside>
 
-      <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
+      <div className={styles.contentArea}>
         <header className={styles.mobileHeader}>
           <Link href="/my-journey" aria-label="My Journey Overview">
             <Image
