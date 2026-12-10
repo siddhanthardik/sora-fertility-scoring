@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Eye, EyeOff, Lock } from "lucide-react";
@@ -20,11 +20,23 @@ function LoginForm() {
   const [loading, setLoading] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
   const [error, setError] = useState("");
+  const [needsConfirmation, setNeedsConfirmation] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [resendMessage, setResendMessage] = useState("");
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return undefined;
+    const t = setTimeout(() => setResendCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [resendCooldown]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (loading || redirecting) return;
     setError("");
+    setResendMessage("");
+    setNeedsConfirmation(false);
     setLoading(true);
 
     const controller = new AbortController();
@@ -39,6 +51,9 @@ function LoginForm() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) {
+        if (data?.code === "email_not_confirmed") {
+          setNeedsConfirmation(true);
+        }
         throw new Error(data.message || "Invalid email or password.");
       }
 
@@ -55,6 +70,29 @@ function LoginForm() {
       setRedirecting(false);
     } finally {
       clearTimeout(timer);
+    }
+  };
+
+  const handleResend = async () => {
+    if (resending || resendCooldown > 0 || !email) return;
+    setResending(true);
+    setResendMessage("");
+    try {
+      const res = await fetch("/api/my-account/resend-confirmation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, next: safeNext }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || "Unable to resend confirmation email.");
+      }
+      setResendMessage(data.message || "Confirmation email sent.");
+      setResendCooldown(60);
+    } catch (err) {
+      setError(err.message || "Unable to resend confirmation email.");
+    } finally {
+      setResending(false);
     }
   };
 
@@ -75,9 +113,39 @@ function LoginForm() {
           </div>
         )}
 
+        {resendMessage && (
+          <div className={styles.successBanner} role="status">
+            {resendMessage}
+          </div>
+        )}
+
         {error && (
           <div className={styles.errorBanner} role="alert">
-            {error}
+            <div>{error}</div>
+            {needsConfirmation && (
+              <button
+                type="button"
+                onClick={handleResend}
+                disabled={resending || resendCooldown > 0}
+                style={{
+                  marginTop: "8px",
+                  background: "#fff",
+                  border: "1px solid #913443",
+                  color: "#913443",
+                  borderRadius: "8px",
+                  padding: "6px 12px",
+                  fontSize: "0.82rem",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+              >
+                {resending
+                  ? "Sending..."
+                  : resendCooldown > 0
+                  ? `Resend Confirmation (${resendCooldown}s)`
+                  : "Resend Confirmation Email"}
+              </button>
+            )}
           </div>
         )}
 

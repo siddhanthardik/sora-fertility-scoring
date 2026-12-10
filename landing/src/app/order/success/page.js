@@ -3,18 +3,29 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { CheckCircle2, Download, FileText, ShieldAlert } from "lucide-react";
+import { BookOpen, CheckCircle2, ChevronDown, Download, ShieldAlert } from "lucide-react";
 import Navbar from "../../components/Navbar";
 import Footer from "../../components/Footer";
-import { formatPriceMinorUnits } from "@/lib/commerce/format";
-import styles from "../../checkout/checkout.module.css";
+import MarkdownContent from "@/components/commerce/MarkdownContent";
+import { formatPriceMinorUnits, PRODUCT_TYPE_LABELS } from "@/lib/commerce/format";
+import { resolveProductCover } from "@/lib/commerce/cover";
+import OrderOnboardingCard from "./OrderOnboardingCard";
+import styles from "./order-success.module.css";
 
 function OrderSuccessContent() {
   const searchParams = useSearchParams();
   const orderRef = searchParams.get("order") || "";
   const token = searchParams.get("token") || "";
 
-  const [state, setState] = useState({ loading: true, error: "", order: null, fulfillment: null });
+  const [state, setState] = useState({
+    loading: true,
+    error: "",
+    order: null,
+    viewer: { authenticated: false, matchesOrderEmail: false },
+    fulfillment: null,
+  });
+  const [downloadingSlug, setDownloadingSlug] = useState("");
+  const [downloadError, setDownloadError] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -25,6 +36,7 @@ function OrderSuccessContent() {
             loading: false,
             error: "Missing order reference or verification token. Access cannot be granted from URL parameters alone.",
             order: null,
+            viewer: { authenticated: false, matchesOrderEmail: false },
             fulfillment: null,
           });
         }
@@ -33,7 +45,8 @@ function OrderSuccessContent() {
 
       try {
         const orderRes = await fetch(
-          `/api/commerce/orders/${encodeURIComponent(orderRef)}?token=${encodeURIComponent(token)}`
+          `/api/commerce/orders/${encodeURIComponent(orderRef)}?token=${encodeURIComponent(token)}`,
+          { cache: "no-store" }
         );
         const orderData = await orderRes.json();
 
@@ -44,7 +57,8 @@ function OrderSuccessContent() {
         let fulfillment = null;
         if (orderData.order.status === "paid" && orderData.order.hasActiveEntitlement) {
           const fulRes = await fetch(
-            `/api/commerce/fulfillment/${encodeURIComponent(orderRef)}?token=${encodeURIComponent(token)}`
+            `/api/commerce/fulfillment/${encodeURIComponent(orderRef)}?token=${encodeURIComponent(token)}`,
+            { cache: "no-store" }
           );
           const fulData = await fulRes.json();
           if (fulRes.ok && fulData.success) {
@@ -53,7 +67,13 @@ function OrderSuccessContent() {
         }
 
         if (active) {
-          setState({ loading: false, error: "", order: orderData.order, fulfillment });
+          setState({
+            loading: false,
+            error: "",
+            order: orderData.order,
+            viewer: orderData.viewer || { authenticated: false, matchesOrderEmail: false },
+            fulfillment,
+          });
         }
       } catch (err) {
         if (active) {
@@ -61,6 +81,7 @@ function OrderSuccessContent() {
             loading: false,
             error: err.message || "Unable to verify order.",
             order: null,
+            viewer: { authenticated: false, matchesOrderEmail: false },
             fulfillment: null,
           });
         }
@@ -72,132 +93,227 @@ function OrderSuccessContent() {
     };
   }, [orderRef, token]);
 
+  // Regenerate a fresh expiring signed URL on demand so expired links recover cleanly
+  async function handleSecureDownload(targetSlug) {
+    setDownloadError("");
+    setDownloadingSlug(targetSlug || "__primary__");
+    try {
+      const fulRes = await fetch(
+        `/api/commerce/fulfillment/${encodeURIComponent(orderRef)}?token=${encodeURIComponent(token)}`,
+        { cache: "no-store" }
+      );
+      const fulData = await fulRes.json().catch(() => ({}));
+      if (!fulRes.ok || !fulData.success || !fulData.fulfillment) {
+        throw new Error(fulData.message || "Unable to generate secure download link.");
+      }
+
+      const itemsList = Array.isArray(fulData.fulfillment.items) ? fulData.fulfillment.items : [];
+      const matched =
+        (targetSlug && itemsList.find((entry) => entry.slug === targetSlug)) ||
+        itemsList[0] ||
+        fulData.fulfillment;
+
+      if (!matched?.downloadUrl) {
+        throw new Error("Download file is not yet available for this product.");
+      }
+
+      setState((prev) => ({ ...prev, fulfillment: fulData.fulfillment }));
+      window.open(matched.downloadUrl, "_blank", "noopener,noreferrer");
+    } catch (err) {
+      setDownloadError(err.message || "Unable to prepare your download right now.");
+    } finally {
+      setDownloadingSlug("");
+    }
+  }
+
+  const items = state.fulfillment
+    ? Array.isArray(state.fulfillment.items) && state.fulfillment.items.length > 0
+      ? state.fulfillment.items
+      : [
+          {
+            title: state.fulfillment.productTitle,
+            slug: state.fulfillment.items?.[0]?.slug || "guide",
+            productType: state.fulfillment.productType || "digital_guide",
+            coverImageUrl: state.fulfillment.coverImageUrl || "/hero-fertility.jpg",
+            shortDescription: state.fulfillment.shortDescription || "",
+            description: state.fulfillment.description || "",
+            whatYouReceive: state.fulfillment.whatYouReceive || [],
+            downloadUrl: state.fulfillment.downloadUrl || null,
+          },
+        ]
+    : [];
+
+  const primaryItem = items[0] || null;
+
   return (
     <main className={styles.main}>
-      <div className={styles.card}>
-        {state.loading && <p>Verifying your order status...</p>}
+      {state.loading && (
+        <div className={styles.card}>
+          <p style={{ margin: 0, color: "#5c5658" }}>Verifying your order status...</p>
+        </div>
+      )}
 
-        {!state.loading && state.error && (
-          <div>
-            <div className={styles.errorBanner} role="alert">
-              <ShieldAlert size={18} style={{ verticalAlign: "middle", marginRight: "8px" }} />
-              {state.error}
-            </div>
-            <Link href="/products" className={styles.backLink}>
-              Return to Digital Guides
-            </Link>
+      {!state.loading && state.error && (
+        <div className={styles.card}>
+          <div className={styles.errorBanner} role="alert">
+            <ShieldAlert size={18} style={{ verticalAlign: "middle", marginRight: "8px" }} />
+            {state.error}
           </div>
-        )}
+          <Link href="/products" className={styles.textLink}>
+            Return to Digital Guides
+          </Link>
+        </div>
+      )}
 
-        {!state.loading && state.order && (
-          <div>
-            <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "14px", color: "#395745" }}>
-              <CheckCircle2 size={26} aria-hidden="true" />
-              <h1 className={styles.title} style={{ margin: 0 }}>
-                {state.order.status === "paid" ? "Order Confirmed" : `Order Status: ${state.order.status}`}
-              </h1>
+      {!state.loading && state.order && (
+        <div className={styles.stack}>
+          {/* Section A: Order Confirmation */}
+          <section className={styles.card} aria-label="Order confirmation">
+            <div className={styles.headerRow}>
+              <span className={styles.successIcon} aria-hidden="true">
+                <CheckCircle2 size={24} />
+              </span>
+              <div>
+                <h1 className={styles.title}>
+                  {state.order.status === "paid"
+                    ? "Order Confirmed"
+                    : `Order Status: ${state.order.status}`}
+                </h1>
+                <p className={styles.subtitle}>
+                  Thank you for your purchase. Your digital access details are ready below.
+                </p>
+              </div>
             </div>
 
-            <div className={styles.summaryRow}>
-              <span>Order Reference</span>
-              <strong>{state.order.orderRef}</strong>
-            </div>
-            <div className={styles.summaryRow}>
-              <span>Payment Status</span>
-              <strong style={{ textTransform: "capitalize" }}>{state.order.status}</strong>
-            </div>
-            <div className={styles.summaryRow}>
-              <span>Total Paid</span>
-              <strong>{formatPriceMinorUnits(state.order.totalPaise, state.order.currency)}</strong>
+            <div className={styles.metaGrid}>
+              <div className={styles.metaItem}>
+                <span className={styles.metaLabel}>Order Reference</span>
+                <span className={styles.metaValue}>{state.order.orderRef}</span>
+              </div>
+              <div className={styles.metaItem}>
+                <span className={styles.metaLabel}>Payment Status</span>
+                <span className={styles.metaValue} style={{ textTransform: "capitalize" }}>
+                  {state.order.status}
+                </span>
+              </div>
+              <div className={styles.metaItem}>
+                <span className={styles.metaLabel}>Total Paid</span>
+                <span className={styles.metaValue}>
+                  {formatPriceMinorUnits(state.order.totalPaise, state.order.currency)}
+                </span>
+              </div>
             </div>
 
-            {state.fulfillment ? (
-              <div style={{ marginTop: "24px", display: "grid", gap: "14px" }}>
-                {(Array.isArray(state.fulfillment.items) && state.fulfillment.items.length > 0
-                  ? state.fulfillment.items
-                  : [
-                      {
-                        title: state.fulfillment.productTitle,
-                        description: state.fulfillment.description,
-                        whatYouReceive: state.fulfillment.whatYouReceive,
-                        downloadUrl: state.fulfillment.downloadUrl,
-                      },
-                    ]
-                ).map((item, itemIdx) => (
-                  <div
-                    key={item.slug || itemIdx}
-                    style={{
-                      padding: "20px",
-                      background: "#faf7f2",
-                      borderRadius: "14px",
-                      border: "1px solid #e9e2d9",
-                    }}
-                  >
-                    <h2
-                      style={{
-                        margin: "0 0 8px 0",
-                        fontSize: "1.12rem",
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "8px",
-                      }}
-                    >
-                      <FileText size={18} aria-hidden="true" />
-                      {item.title}
-                    </h2>
-                    {item.description && (
-                      <p
-                        style={{
-                          margin: "0 0 12px 0",
-                          color: "#5c5658",
-                          fontSize: "0.92rem",
-                          lineHeight: 1.6,
-                        }}
-                      >
-                        {item.description}
-                      </p>
-                    )}
-                    {Array.isArray(item.whatYouReceive) && item.whatYouReceive.length > 0 && (
-                      <ul
-                        style={{
-                          margin: "0 0 14px 0",
-                          paddingLeft: "18px",
-                          color: "#242124",
-                          fontSize: "0.9rem",
-                        }}
-                      >
-                        {item.whatYouReceive.map((line, idx) => (
-                          <li key={idx} style={{ marginBottom: "5px" }}>
-                            {line}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    {item.downloadUrl ? (
-                      <a
-                        href={item.downloadUrl}
-                        className={styles.submitBtn}
-                        style={{ textDecoration: "none", width: "auto" }}
-                      >
-                        <Download size={16} aria-hidden="true" /> Download {item.title}
-                      </a>
-                    ) : (
-                      <p
-                        style={{
-                          margin: 0,
-                          fontSize: "0.85rem",
-                          color: "#5e7c6b",
-                          fontWeight: 600,
-                        }}
-                      >
-                        Entitlement active. Your digital resource is unlocked in My Library.
-                      </p>
-                    )}
+            {/* Section B: Purchased Product(s) */}
+            {state.fulfillment && items.length > 0 ? (
+              <>
+                {items.map((item, idx) => (
+                  <div key={item.slug || idx} className={styles.productCard}>
+                    <img
+                      src={resolveProductCover(item.coverImageUrl)}
+                      alt={item.title}
+                      className={styles.coverThumb}
+                    />
+                    <div className={styles.productMeta}>
+                      <div className={styles.badgeRow}>
+                        <span className={styles.typeBadge}>
+                          {PRODUCT_TYPE_LABELS[item.productType] || "Digital Guide"}
+                        </span>
+                        <span className={styles.statusBadge}>Active Access</span>
+                      </div>
+                      <h2 className={styles.productTitle}>{item.title}</h2>
+                      {item.shortDescription && (
+                        <p className={styles.shortSummary}>{item.shortDescription}</p>
+                      )}
+                    </div>
                   </div>
                 ))}
-              </div>
+
+                {/* Section C: Customer Action Buttons (immediately after confirmation & product) */}
+                {downloadError && (
+                  <div className={styles.errorBanner} role="alert" style={{ marginTop: "14px", marginBottom: 0 }}>
+                    {downloadError}
+                  </div>
+                )}
+
+                <div className={styles.actionBar}>
+                  {items.length === 1 ? (
+                    <button
+                      type="button"
+                      disabled={!primaryItem?.downloadUrl || downloadingSlug === (primaryItem?.slug || "__primary__")}
+                      onClick={() => handleSecureDownload(primaryItem?.slug)}
+                      className={styles.primaryBtn}
+                    >
+                      <Download size={17} aria-hidden="true" />
+                      {downloadingSlug === (primaryItem?.slug || "__primary__")
+                        ? "Preparing Secure Link..."
+                        : "Download Your Handbook"}
+                    </button>
+                  ) : (
+                    items.map((item, idx) => (
+                      <button
+                        key={item.slug || idx}
+                        type="button"
+                        disabled={!item.downloadUrl || downloadingSlug === item.slug}
+                        onClick={() => handleSecureDownload(item.slug)}
+                        className={styles.primaryBtn}
+                      >
+                        <Download size={17} aria-hidden="true" />
+                        {downloadingSlug === item.slug
+                          ? "Preparing..."
+                          : `Download ${item.title}`}
+                      </button>
+                    ))
+                  )}
+
+                  <Link href="/my-journey/library" className={styles.secondaryBtn}>
+                    <BookOpen size={16} aria-hidden="true" />
+                    Open in My Library
+                  </Link>
+
+                  <Link href="/products" className={styles.textLink}>
+                    Browse More Guides
+                  </Link>
+                </div>
+
+                {/* Section E: Concise What You Receive + Expandable Formatted Description */}
+                {items.map((item, idx) => {
+                  const hasBullets = Array.isArray(item.whatYouReceive) && item.whatYouReceive.length > 0;
+                  const hasDescription = Boolean(String(item.description || "").trim());
+                  if (!hasBullets && !hasDescription) return null;
+
+                  return (
+                    <div key={`details-${item.slug || idx}`} className={styles.detailsBox}>
+                      {hasBullets && (
+                        <>
+                          <p style={{ margin: "0 0 6px 0", fontSize: "0.9rem", fontWeight: 700, color: "#3c1628" }}>
+                            What&apos;s Included{items.length > 1 ? ` in ${item.title}` : ""}
+                          </p>
+                          <ul className={styles.receiveList}>
+                            {item.whatYouReceive.map((line, lineIdx) => (
+                              <li key={lineIdx}>{line}</li>
+                            ))}
+                          </ul>
+                        </>
+                      )}
+
+                      {hasDescription && (
+                        <details style={{ marginTop: hasBullets ? "12px" : 0 }}>
+                          <summary className={styles.detailsSummary}>
+                            <ChevronDown size={16} aria-hidden="true" />
+                            View Full Guide Overview{items.length > 1 ? ` (${item.title})` : ""}
+                          </summary>
+                          <div className={styles.detailsBody}>
+                            <MarkdownContent content={item.description} compact />
+                          </div>
+                        </details>
+                      )}
+                    </div>
+                  );
+                })}
+              </>
             ) : (
-              <div className={styles.errorBanner} style={{ marginTop: "20px" }}>
+              <div className={styles.errorBanner} style={{ marginTop: "20px", marginBottom: 0 }}>
                 Active entitlement is not available for this order status.
                 {state.order.status === "pending" && (
                   <button
@@ -210,34 +326,50 @@ function OrderSuccessContent() {
                       });
                       window.location.reload();
                     }}
-                    style={{ marginLeft: "12px", padding: "6px 12px", borderRadius: "8px", border: "1px solid #3C1628", background: "#fff", cursor: "pointer", fontWeight: 600 }}
+                    style={{
+                      marginLeft: "12px",
+                      padding: "6px 12px",
+                      borderRadius: "8px",
+                      border: "1px solid #3C1628",
+                      background: "#fff",
+                      cursor: "pointer",
+                      fontWeight: 600,
+                    }}
                   >
                     Refresh Payment Status
                   </button>
                 )}
               </div>
             )}
+          </section>
 
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", marginTop: "20px" }}>
-              <Link href="/my-journey/library" className={styles.backLink}>
-                Open in My Library
-              </Link>
-              <Link href="/products" className={styles.backLink}>
-                Browse More Guides
-              </Link>
-            </div>
-          </div>
-        )}
-      </div>
+          {/* Section D: Post-Purchase Account Onboarding (only for verified paid orders) */}
+          {state.order.status === "paid" && state.order.hasActiveEntitlement && (
+            <OrderOnboardingCard
+              orderRef={state.order.orderRef}
+              customerEmail={state.order.customerEmail}
+              hasAccount={state.order.hasAccount}
+              isClaimed={state.order.isClaimed}
+              viewer={state.viewer}
+            />
+          )}
+        </div>
+      )}
     </main>
   );
 }
 
 export default function OrderSuccessPage() {
   return (
-    <div className={styles.container}>
+    <div className={styles.pageWrap}>
       <Navbar />
-      <Suspense fallback={<main className={styles.main}><div className={styles.card}>Loading order...</div></main>}>
+      <Suspense
+        fallback={
+          <main className={styles.main}>
+            <div className={styles.card}>Loading order confirmation...</div>
+          </main>
+        }
+      >
         <OrderSuccessContent />
       </Suspense>
       <Footer />

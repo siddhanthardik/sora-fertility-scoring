@@ -56,6 +56,9 @@ export async function GET(request, { params }) {
       resolvedItems.push({
         title: item.title,
         slug: item.slug,
+        productType: item.productType || "digital_guide",
+        coverImageUrl: item.coverImageUrl || "/hero-fertility.jpg",
+        shortDescription: item.shortDescription || "",
         description: item.description,
         intendedAudience: item.intendedAudience,
         whatYouReceive: item.whatYouReceive,
@@ -83,6 +86,9 @@ export async function GET(request, { params }) {
         fulfillment: {
           orderRef: result.fulfillment.orderRef,
           productTitle: result.fulfillment.productTitle,
+          productType: primaryItem.productType || result.fulfillment.productType || "digital_guide",
+          coverImageUrl: primaryItem.coverImageUrl || result.fulfillment.coverImageUrl || "/hero-fertility.jpg",
+          shortDescription: primaryItem.shortDescription ?? result.fulfillment.shortDescription ?? "",
           description: primaryItem.description ?? result.fulfillment.description,
           intendedAudience: primaryItem.intendedAudience ?? result.fulfillment.intendedAudience,
           whatYouReceive: primaryItem.whatYouReceive ?? result.fulfillment.whatYouReceive,

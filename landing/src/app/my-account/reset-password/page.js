@@ -3,26 +3,30 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Eye, EyeOff } from "lucide-react";
+import { CheckCircle2, Eye, EyeOff } from "lucide-react";
 import styles from "../account.module.css";
 
 function ResetPasswordForm() {
   const searchParams = useSearchParams();
   const code = searchParams.get("code") || "";
+  const tokenHash = searchParams.get("token_hash") || "";
+  const queryError = searchParams.get("error_description") || searchParams.get("error") || "";
 
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
+  const [completed, setCompleted] = useState(false);
+  const [linkExpired, setLinkExpired] = useState(Boolean(queryError));
+  const [error, setError] = useState(
+    queryError ? "This password reset link is invalid or has expired. Please request a new one." : ""
+  );
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (loading) return;
     setError("");
-    setMessage("");
 
     if (password !== confirmPassword) {
       setError("Passwords do not match.");
@@ -42,15 +46,20 @@ function ResetPasswordForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           password,
+          confirmPassword,
           code: code || undefined,
+          tokenHash: tokenHash || undefined,
           accessToken: hashAccessToken || undefined,
         }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
+        if (res.status === 401) {
+          setLinkExpired(true);
+        }
         throw new Error(data.message || "Unable to update password.");
       }
-      setMessage(data.message);
+      setCompleted(true);
       setPassword("");
       setConfirmPassword("");
     } catch (err) {
@@ -60,22 +69,48 @@ function ResetPasswordForm() {
     }
   };
 
+  if (completed) {
+    return (
+      <section className={styles.card}>
+        <span className={`${styles.badge} ${styles.badgeRose}`}>Password Updated</span>
+        <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "10px" }}>
+          <CheckCircle2 size={24} color="#395745" aria-hidden="true" />
+          <h1 className={styles.title} style={{ margin: 0 }}>
+            Password Reset Complete
+          </h1>
+        </div>
+        <p className={styles.subtitle}>
+          Your SORA Fertility password has been updated. You can now sign in with your new password.
+        </p>
+        <Link
+          href="/my-account/login"
+          className={styles.submitBtn}
+          style={{ display: "block", textAlign: "center", textDecoration: "none" }}
+        >
+          Sign In to My Journey
+        </Link>
+      </section>
+    );
+  }
+
   return (
     <section className={styles.card}>
       <span className={`${styles.badge} ${styles.badgeRose}`}>Account Recovery</span>
       <h1 className={styles.title}>Choose a New Password</h1>
       <p className={styles.subtitle}>
-        Enter a new password (minimum 8 characters, including a letter and a number).
+        Enter a new password (minimum 8 characters, including at least one letter and one number).
       </p>
 
       {error && (
         <div className={styles.errorBanner} role="alert">
-          {error}
-        </div>
-      )}
-      {message && (
-        <div className={styles.successBanner} role="status">
-          {message}
+          <div>{error}</div>
+          {linkExpired && (
+            <div style={{ marginTop: "8px" }}>
+              <Link href="/my-account/forgot-password" className={styles.link}>
+                Request a new password reset link
+              </Link>
+            </div>
+          )}
         </div>
       )}
 
@@ -104,6 +139,9 @@ function ResetPasswordForm() {
               {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
             </button>
           </div>
+          <p className={styles.fieldHint}>
+            Minimum 8 characters, including at least one letter and one number.
+          </p>
         </div>
 
         <div className={styles.formGroup}>

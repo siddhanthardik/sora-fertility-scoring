@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, MailCheck } from "lucide-react";
 import styles from "../account.module.css";
 
 export default function ConsumerRegisterPage() {
@@ -15,13 +15,22 @@ export default function ConsumerRegisterPage() {
   const [consentAccepted, setConsentAccepted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [successMsg, setSuccessMsg] = useState("");
+  const [pendingVerification, setPendingVerification] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [resendMessage, setResendMessage] = useState("");
+  const [resending, setResending] = useState(false);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return undefined;
+    const t = setTimeout(() => setResendCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [resendCooldown]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (loading) return;
     setError("");
-    setSuccessMsg("");
+    setResendMessage("");
     setLoading(true);
     try {
       const res = await fetch("/api/my-account/register", {
@@ -35,9 +44,8 @@ export default function ConsumerRegisterPage() {
       }
 
       if (data.requiresEmailConfirmation) {
-        setSuccessMsg(
-          data.message || "Account created. Please verify your email before signing in."
-        );
+        setPendingVerification(true);
+        setResendCooldown(60);
         setLoading(false);
         return;
       }
@@ -50,6 +58,81 @@ export default function ConsumerRegisterPage() {
     }
   };
 
+  const handleResendConfirmation = async () => {
+    if (resending || resendCooldown > 0 || !email) return;
+    setError("");
+    setResendMessage("");
+    setResending(true);
+    try {
+      const res = await fetch("/api/my-account/resend-confirmation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || "Unable to resend confirmation email.");
+      }
+      setResendMessage(data.message || "Confirmation email sent. Please check your inbox.");
+      setResendCooldown(60);
+    } catch (err) {
+      setError(err.message || "Unable to resend confirmation email.");
+    } finally {
+      setResending(false);
+    }
+  };
+
+  if (pendingVerification) {
+    return (
+      <section className={styles.card}>
+        <span className={styles.badge}>Verification Pending</span>
+        <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "10px" }}>
+          <MailCheck size={24} color="#395745" aria-hidden="true" />
+          <h1 className={styles.title} style={{ margin: 0 }}>
+            Check Your Email
+          </h1>
+        </div>
+        <p className={styles.subtitle}>
+          We sent a confirmation link to <strong>{email}</strong>. Click the link in that email to activate your SORA account and link any eligible purchases to My Library.
+        </p>
+
+        {error && (
+          <div className={styles.errorBanner} role="alert">
+            {error}
+          </div>
+        )}
+        {resendMessage && (
+          <div className={styles.successBanner} role="status">
+            {resendMessage}
+          </div>
+        )}
+
+        <div style={{ display: "grid", gap: "10px", marginTop: "8px" }}>
+          <button
+            type="button"
+            disabled={resending || resendCooldown > 0}
+            onClick={handleResendConfirmation}
+            className={styles.submitBtn}
+          >
+            {resending
+              ? "Sending..."
+              : resendCooldown > 0
+              ? `Resend Confirmation Email (${resendCooldown}s)`
+              : "Resend Confirmation Email"}
+          </button>
+
+          <Link
+            href="/my-account/login"
+            className={styles.link}
+            style={{ textAlign: "center", padding: "8px" }}
+          >
+            Already confirmed? Sign in
+          </Link>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section className={styles.card}>
       <span className={styles.badge}>Private Personal Account</span>
@@ -61,12 +144,6 @@ export default function ConsumerRegisterPage() {
       {error && (
         <div className={styles.errorBanner} role="alert">
           {error}
-        </div>
-      )}
-
-      {successMsg && (
-        <div className={styles.successBanner} role="status">
-          {successMsg}
         </div>
       )}
 
@@ -126,7 +203,7 @@ export default function ConsumerRegisterPage() {
             </button>
           </div>
           <p className={styles.fieldHint}>
-            Minimum 8 characters, including a letter and a number
+            Minimum 8 characters, including at least one letter and one number.
           </p>
         </div>
 

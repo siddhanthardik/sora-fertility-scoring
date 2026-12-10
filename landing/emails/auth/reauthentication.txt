@@ -1,0 +1,8 @@
+Verify your identity — SORA Fertility
+
+Use this one-time security code to complete your sensitive account action:
+
+{{ .Token }}
+
+This code expires shortly and should never be shared with anyone.
+If you did not initiate this request, reset your password and contact support@sorafertility.com immediately.

@@ -5,10 +5,13 @@ import {
   getSupabaseAnonClient,
   isValidEmail,
   logAuthTiming,
+  sanitizeConsumerRedirectPath,
   setConsumerSessionCookies,
   syncConsumerProfileSafe,
   validatePasswordStrength,
 } from "@/lib/consumer-auth";
+import { claimEligiblePurchasesForUser } from "@/lib/commerce/claiming";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export async function POST(request) {
   const tStart = Date.now();
@@ -46,6 +49,21 @@ export async function POST(request) {
       );
     }
 
+    const ip = getClientIp(request);
+    const rl = checkRateLimit(`auth:register:${ip}`, {
+      maxRequests: 6,
+      windowMs: 15 * 60 * 1000,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "Too many registration attempts. Please wait a few minutes and try again.",
+        },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } }
+      );
+    }
+
     const anonClient = getSupabaseAnonClient();
     if (!anonClient) {
       return NextResponse.json(
@@ -54,7 +72,13 @@ export async function POST(request) {
       );
     }
 
-    const emailRedirectTo = `${getConfiguredSiteUrl()}/my-account/confirm`;
+    const safeNext =
+      typeof body.next === "string" && body.next.trim()
+        ? sanitizeConsumerRedirectPath(body.next, "/my-journey")
+        : null;
+    const emailRedirectTo = safeNext
+      ? `${getConfiguredSiteUrl()}/my-account/confirm?next=${encodeURIComponent(safeNext)}`
+      : `${getConfiguredSiteUrl()}/my-account/confirm`;
 
     const { data, error } = await anonClient.auth.signUp({
       email,
@@ -88,6 +112,14 @@ export async function POST(request) {
           },
           { includeConsent: true, ignoreDuplicates: false }
         );
+      }
+
+      if (data.user.email && (data.user.email_confirmed_at || data.user.confirmed_at)) {
+        await claimEligiblePurchasesForUser({
+          userId: data.user.id,
+          email: data.user.email,
+          emailVerified: true,
+        }).catch(() => null);
       }
 
       const response = NextResponse.json({

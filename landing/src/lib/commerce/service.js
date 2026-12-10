@@ -3,6 +3,7 @@ import {
   getProductByIdOrSlugInternal,
   getPublishedProductByIdOrSlug,
 } from "./catalog.js";
+import { resolveProductCover } from "./cover.js";
 import { sendOrderConfirmationEmail } from "./email.js";
 import {
   generateAccessToken,
@@ -626,6 +627,10 @@ export async function getVerifiedOrderSummary({ orderRef, rawToken, store: store
   const items = await store.getOrderItems(order.id);
   const entitlements = await store.getEntitlementsByOrderId(order.id);
   const hasActiveEntitlement = entitlements.some((e) => e.status === "active");
+  const hasAccount =
+    typeof store.hasConsumerAccountForEmail === "function"
+      ? await store.hasConsumerAccountForEmail(order.customer_email).catch(() => false)
+      : Boolean(order.user_id);
 
   return {
     ok: true,
@@ -636,6 +641,9 @@ export async function getVerifiedOrderSummary({ orderRef, rawToken, store: store
       currency: order.currency,
       totalPaise: order.total_paise,
       createdAt: order.created_at,
+      customerEmail: order.customer_email || "",
+      isClaimed: Boolean(order.user_id),
+      hasAccount,
       items: items.map((i) => ({
         title: i.product_title,
         slug: i.product_slug,
@@ -671,6 +679,9 @@ export async function getProtectedFulfillment({
       title: item.title || product?.title || "SORA Digital Guide",
       slug: item.slug,
       productId: product?.id || null,
+      productType: product?.product_type || "digital_guide",
+      coverImageUrl: resolveProductCover(product?.cover_image_url),
+      shortDescription: product?.short_description || "",
       whatYouReceive: product?.what_you_receive || [],
       description: product?.description || "",
       intendedAudience: product?.intended_audience || "",
@@ -698,6 +709,9 @@ export async function getProtectedFulfillment({
           ? `${primary.title || "SORA Digital Guide"} (+${enrichedItems.length - 1} more)`
           : primary.title || "SORA Digital Guide",
       productId: primary.productId || null,
+      productType: primary.productType || "digital_guide",
+      coverImageUrl: primary.coverImageUrl || "/hero-fertility.jpg",
+      shortDescription: primary.shortDescription || "",
       whatYouReceive: primary.whatYouReceive || [],
       description: primary.description || "",
       intendedAudience: primary.intendedAudience || "",

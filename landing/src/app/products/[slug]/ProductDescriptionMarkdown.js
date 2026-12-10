@@ -1,21 +1,10 @@
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { safeMarkdownUrlTransform } from "@/lib/commerce/format";
 import styles from "../products.module.css";
 
-function safeUrlTransform(url) {
-  const raw = String(url || "").trim();
-  if (!raw) return "";
-  if (raw.startsWith("/") || raw.startsWith("#")) return raw;
-  try {
-    const parsed = new URL(raw);
-    if (["https:", "http:", "mailto:"].includes(parsed.protocol)) {
-      return raw;
-    }
-  } catch {
-    return "";
-  }
-  return "";
-}
+const safeUrlTransform = safeMarkdownUrlTransform;
+export { safeUrlTransform };
 
 export default function ProductDescriptionMarkdown({ content, compact = false }) {
   const text = String(content || "").trim();

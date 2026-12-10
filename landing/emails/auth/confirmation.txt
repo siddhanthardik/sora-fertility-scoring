@@ -1,0 +1,13 @@
+Welcome to SORA Fertility
+
+Thank you for creating your SORA Fertility account. Please confirm your email address to activate your private workspace and unlock your purchased guides in My Library.
+
+Confirm My Email:
+{{ .ConfirmationURL }}
+
+This confirmation link is time-limited and can only be used once.
+
+If you did not create a SORA Fertility account, you can safely ignore this email.
+
+Need help? Contact support@sorafertility.com
+SORA Fertility | https://www.sorafertility.com

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import styles from "../account.module.css";
@@ -8,12 +8,19 @@ import styles from "../account.module.css";
 export default function ConsumerForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
+  useEffect(() => {
+    if (cooldown <= 0) return undefined;
+    const t = setTimeout(() => setCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [cooldown]);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (loading) return;
+    if (loading || cooldown > 0) return;
     setError("");
     setMessage("");
     setLoading(true);
@@ -28,6 +35,7 @@ export default function ConsumerForgotPasswordPage() {
         throw new Error(data.message || "Unable to send reset email.");
       }
       setMessage(data.message);
+      setCooldown(60);
     } catch (err) {
       setError(err.message || "Request failed.");
     } finally {
@@ -71,8 +79,14 @@ export default function ConsumerForgotPasswordPage() {
           />
         </div>
 
-        <button type="submit" disabled={loading} className={styles.submitBtn}>
-          {loading ? "Sending Link..." : "Send Reset Link"}
+        <button type="submit" disabled={loading || cooldown > 0} className={styles.submitBtn}>
+          {loading
+            ? "Sending Link..."
+            : cooldown > 0
+            ? `Resend Available in ${cooldown}s`
+            : message
+            ? "Resend Reset Link"
+            : "Send Reset Link"}
         </button>
       </form>
 

@@ -1,0 +1,13 @@
+Reset your SORA Fertility password
+
+We received a request to reset the password for your SORA Fertility account.
+
+Reset My Password:
+{{ .ConfirmationURL }}
+
+For your security, this link is time-limited and can only be used once. SORA Fertility will never ask for your current password by email.
+
+If you did not request a password reset, you can safely ignore this email and your password will remain unchanged.
+
+Need help? Contact support@sorafertility.com
+SORA Fertility | https://www.sorafertility.com

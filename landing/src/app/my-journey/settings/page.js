@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Download, HeartHandshake, KeyRound, ShieldCheck, Trash2, User } from "lucide-react";
+import { Download, HeartHandshake, KeyRound, LogOut, Mail, ShieldCheck, Trash2, User } from "lucide-react";
 import {
   AlertBanner,
   JourneyPageHeader,
@@ -33,6 +33,12 @@ export default function SettingsPage() {
   const [tracksSymptoms, setTracksSymptoms] = useState(false);
 
   const [confirmDeleteText, setConfirmDeleteText] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [updatingPassword, setUpdatingPassword] = useState(false);
+  const [newEmail, setNewEmail] = useState("");
+  const [updatingEmail, setUpdatingEmail] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
@@ -153,6 +159,77 @@ export default function SettingsPage() {
     } catch {
       setError("Network error while deleting account.");
       setDeleting(false);
+    }
+  }
+
+  async function handleChangePassword(e) {
+    e.preventDefault();
+    if (updatingPassword) return;
+    setError("");
+    setMessage("");
+    if (newPassword !== confirmNewPassword) {
+      setError("New passwords do not match.");
+      return;
+    }
+    setUpdatingPassword(true);
+    try {
+      const res = await fetch("/api/my-journey/security", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "change_password",
+          newPassword,
+          confirmPassword: confirmNewPassword,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        setError(data.message || "Could not update password.");
+      } else {
+        setMessage(data.message || "Password updated.");
+        setNewPassword("");
+        setConfirmNewPassword("");
+      }
+    } catch {
+      setError("Network error while updating password.");
+    } finally {
+      setUpdatingPassword(false);
+    }
+  }
+
+  async function handleChangeEmail(e) {
+    e.preventDefault();
+    if (updatingEmail) return;
+    setError("");
+    setMessage("");
+    setUpdatingEmail(true);
+    try {
+      const res = await fetch("/api/my-journey/security", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "change_email", newEmail }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        setError(data.message || "Could not initiate email change.");
+      } else {
+        setMessage(data.message || "Confirmation email sent to your new address.");
+        setNewEmail("");
+      }
+    } catch {
+      setError("Network error while updating email.");
+    } finally {
+      setUpdatingEmail(false);
+    }
+  }
+
+  async function handleSignOut() {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await fetch("/api/my-account/logout", { method: "POST" });
+    } finally {
+      window.location.assign("/my-account/login");
     }
   }
 
@@ -323,12 +400,67 @@ export default function SettingsPage() {
           <h2 className={styles.cardTitle} style={{ display: "flex", alignItems: "center", gap: "8px" }}>
             <KeyRound size={18} color="#B85D6F" /> Account Security
           </h2>
-          <p className={styles.muted} style={{ margin: "0 0 16px", lineHeight: 1.55 }}>
-            Your health records are protected by Supabase row-level security and private storage signed URLs. To update your password, request a secure reset link.
+          <p className={styles.muted} style={{ margin: "0 0 14px", lineHeight: 1.55 }}>
+            Your health records are protected by Supabase row-level security and private storage signed URLs.
           </p>
-          <Link href="/my-account/forgot-password" className={styles.btnSecondary}>
-            <ShieldCheck size={15} /> Reset Password
-          </Link>
+
+          <form onSubmit={handleChangePassword} style={{ display: "grid", gap: "10px", marginBottom: "18px" }}>
+            <div>
+              <label htmlFor="sec-new-pw" className={styles.label}>New Password</label>
+              <input
+                id="sec-new-pw"
+                type="password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className={styles.input}
+                placeholder="Min 8 chars, letter & number"
+                autoComplete="new-password"
+                required
+              />
+            </div>
+            <div>
+              <label htmlFor="sec-confirm-pw" className={styles.label}>Confirm New Password</label>
+              <input
+                id="sec-confirm-pw"
+                type="password"
+                value={confirmNewPassword}
+                onChange={(e) => setConfirmNewPassword(e.target.value)}
+                className={styles.input}
+                placeholder="Re-enter new password"
+                autoComplete="new-password"
+                required
+              />
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
+              <button type="submit" disabled={updatingPassword} className={styles.btnPrimary}>
+                <ShieldCheck size={15} /> {updatingPassword ? "Updating..." : "Update Password"}
+              </button>
+              <button type="button" disabled={signingOut} onClick={handleSignOut} className={styles.btnSecondary}>
+                <LogOut size={15} /> {signingOut ? "Signing Out..." : "Sign Out"}
+              </button>
+            </div>
+          </form>
+
+          <form onSubmit={handleChangeEmail} style={{ display: "grid", gap: "10px", paddingTop: "14px", borderTop: "1px solid #F1EAE4" }}>
+            <div>
+              <label htmlFor="sec-new-email" className={styles.label}>Change Email Address</label>
+              <input
+                id="sec-new-email"
+                type="email"
+                value={newEmail}
+                onChange={(e) => setNewEmail(e.target.value)}
+                className={styles.input}
+                placeholder="new-email@example.com"
+                autoComplete="email"
+                required
+              />
+            </div>
+            <div>
+              <button type="submit" disabled={updatingEmail} className={styles.btnSecondary}>
+                <Mail size={15} /> {updatingEmail ? "Sending..." : "Send Email Change Link"}
+              </button>
+            </div>
+          </form>
         </section>
 
         <section className={styles.card}>

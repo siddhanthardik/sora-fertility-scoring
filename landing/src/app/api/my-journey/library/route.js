@@ -3,6 +3,8 @@ import {
   getConsumerSession,
   setConsumerSessionCookies,
 } from "@/lib/consumer-auth";
+import { claimEligiblePurchasesForUser } from "@/lib/commerce/claiming";
+import { resolveProductCover } from "@/lib/commerce/cover";
 import { supabaseAdmin } from "@/app/lib/supabaseClient";
 
 export async function GET() {
@@ -24,6 +26,17 @@ export async function GET() {
   try {
     const userId = session.user.id;
     const userEmail = String(session.user.email || "").trim().toLowerCase();
+    const emailVerified = Boolean(
+      session.user.email_confirmed_at || session.user.confirmed_at
+    );
+
+    if (emailVerified && userEmail) {
+      await claimEligiblePurchasesForUser({
+        userId,
+        email: userEmail,
+        emailVerified: true,
+      }).catch(() => null);
+    }
 
     const [{ data: byUser }, { data: byEmail }, { data: ordersByUser }, { data: ordersByEmail }] =
       await Promise.all([
@@ -32,22 +45,24 @@ export async function GET() {
           .select("*")
           .eq("user_id", userId)
           .not("product_id", "is", null),
-        userEmail
+        emailVerified && userEmail
           ? supabaseAdmin
               .from("consumer_entitlements")
               .select("*")
               .ilike("customer_email", userEmail)
+              .is("user_id", null)
               .not("product_id", "is", null)
           : Promise.resolve({ data: [] }),
         supabaseAdmin
           .from("consumer_orders")
           .select("id, order_ref, status, total_paise, currency, created_at, updated_at")
           .eq("user_id", userId),
-        userEmail
+        emailVerified && userEmail
           ? supabaseAdmin
               .from("consumer_orders")
               .select("id, order_ref, status, total_paise, currency, created_at, updated_at")
               .ilike("customer_email", userEmail)
+              .is("user_id", null)
           : Promise.resolve({ data: [] }),
       ]);
 
@@ -124,9 +139,10 @@ export async function GET() {
           productId: e.product_id,
           productSlug: product?.slug || "",
           productTitle: product?.title || "SORA Digital Guide",
+          productType: product?.product_type || "digital_guide",
           shortDescription: product?.short_description || "",
           category: product?.category || "Digital Guide",
-          coverImageUrl: product?.cover_image_url || "/hero-fertility.jpg",
+          coverImageUrl: resolveProductCover(product?.cover_image_url),
           orderRef: order?.order_ref || null,
           purchasedAt: order?.created_at || e.created_at,
           accessStatus: effectiveStatus,

@@ -382,5 +382,85 @@ export function createSupabaseCommerceStore() {
         .single();
       return data;
     },
+
+    async hasConsumerAccountForEmail(customerEmail) {
+      const normalized = String(customerEmail || "").trim().toLowerCase();
+      if (!normalized) return false;
+      const [{ data: profile }, { data: linkedOrder }] = await Promise.all([
+        supabaseAdmin
+          .from("consumer_profiles")
+          .select("user_id")
+          .ilike("email", normalized)
+          .limit(1)
+          .maybeSingle(),
+        supabaseAdmin
+          .from("consumer_orders")
+          .select("id")
+          .ilike("customer_email", normalized)
+          .not("user_id", "is", null)
+          .limit(1)
+          .maybeSingle(),
+      ]);
+      return Boolean(profile?.user_id || linkedOrder?.id);
+    },
+
+    async claimPaidOrdersAndEntitlements({ userId, customerEmail, orderRef = null }) {
+      const normalized = String(customerEmail || "").trim().toLowerCase();
+      if (!userId || !normalized) {
+        return { claimedOrdersCount: 0, claimedEntitlementsCount: 0 };
+      }
+      const now = new Date().toISOString();
+
+      let orderQuery = supabaseAdmin
+        .from("consumer_orders")
+        .select("id, order_ref, status, user_id")
+        .eq("status", "paid")
+        .ilike("customer_email", normalized);
+
+      if (orderRef) {
+        orderQuery = orderQuery.eq("order_ref", orderRef);
+      }
+
+      const { data: eligibleOrders } = await orderQuery;
+      const claimableOrders = (eligibleOrders || []).filter(
+        (o) => !o.user_id || o.user_id === userId
+      );
+      if (claimableOrders.length === 0) {
+        return { claimedOrdersCount: 0, claimedEntitlementsCount: 0 };
+      }
+
+      const unclaimedOrderIds = claimableOrders
+        .filter((o) => !o.user_id)
+        .map((o) => o.id);
+      const allPaidOrderIds = claimableOrders.map((o) => o.id);
+
+      let claimedOrdersCount = 0;
+      if (unclaimedOrderIds.length > 0) {
+        const { data: updatedOrders } = await supabaseAdmin
+          .from("consumer_orders")
+          .update({ user_id: userId, updated_at: now })
+          .in("id", unclaimedOrderIds)
+          .is("user_id", null)
+          .eq("status", "paid")
+          .select("id");
+        claimedOrdersCount = Array.isArray(updatedOrders) ? updatedOrders.length : 0;
+      }
+
+      let claimedEntitlementsCount = 0;
+      if (allPaidOrderIds.length > 0) {
+        const { data: updatedEntitlements } = await supabaseAdmin
+          .from("consumer_entitlements")
+          .update({ user_id: userId, updated_at: now })
+          .in("order_id", allPaidOrderIds)
+          .ilike("customer_email", normalized)
+          .is("user_id", null)
+          .select("id");
+        claimedEntitlementsCount = Array.isArray(updatedEntitlements)
+          ? updatedEntitlements.length
+          : 0;
+      }
+
+      return { claimedOrdersCount, claimedEntitlementsCount };
+    },
   };
 }

@@ -1,0 +1,9 @@
+Confirm your new SORA Fertility email address
+
+We received a request to update your SORA Fertility account email from {{ .Email }} to {{ .NewEmail }}.
+
+Confirm Email Change:
+{{ .ConfirmationURL }}
+
+This link is time-limited. Your email address will not change until you confirm.
+If you did not request this change, ignore this email and contact support@sorafertility.com immediately.

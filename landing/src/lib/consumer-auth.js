@@ -255,6 +255,19 @@ export async function confirmConsumerAuth(
     ignoreDuplicates: false,
   });
 
+  if (user?.id && user?.email && (user.email_confirmed_at || user.confirmed_at)) {
+    try {
+      const { claimEligiblePurchasesForUser } = await import("./commerce/claiming.js");
+      await claimEligiblePurchasesForUser({
+        userId: user.id,
+        email: user.email,
+        emailVerified: true,
+      });
+    } catch {
+      // Non-fatal during email confirmation; library also syncs on load
+    }
+  }
+
   logAuthTiming("confirm_callback", tStart, { ok: true, profileSynced: syncRes.ok });
 
   return {

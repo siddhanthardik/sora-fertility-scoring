@@ -1,0 +1,8 @@
+Accept your SORA Fertility invitation
+
+You have been invited to activate your SORA Fertility account. Follow the link below to verify your email and set your password:
+
+{{ .ConfirmationURL }}
+
+This invitation link is time-limited. If you were not expecting this invitation, please ignore this email.
+Support: support@sorafertility.com

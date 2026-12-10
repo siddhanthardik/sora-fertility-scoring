@@ -25,3 +25,18 @@ export function formatPriceMinorUnits(amountPaise, currency = "INR") {
     maximumFractionDigits: 2,
   }).format(major);
 }
+
+export function safeMarkdownUrlTransform(url) {
+  const raw = String(url || "").trim();
+  if (!raw) return "";
+  if (raw.startsWith("/") || raw.startsWith("#")) return raw;
+  try {
+    const parsed = new URL(raw);
+    if (["https:", "http:", "mailto:"].includes(parsed.protocol)) {
+      return raw;
+    }
+  } catch {
+    return "";
+  }
+  return "";
+}

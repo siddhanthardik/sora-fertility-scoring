@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { BookOpen, Download, Search, ShoppingBag, CheckCircle2, Clock } from "lucide-react";
-import { formatPriceMinorUnits } from "@/lib/commerce/format";
+import { formatPriceMinorUnits, PRODUCT_TYPE_LABELS } from "@/lib/commerce/format";
 import {
   AlertBanner,
   EmptyState,
@@ -224,7 +224,7 @@ export default function MyLibraryPage() {
               <div style={{ padding: "18px", display: "flex", flexDirection: "column", gap: "10px", flex: 1 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
                   <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "#7C4D5B", textTransform: "uppercase", letterSpacing: "0.04em" }}>
-                    {item.category || "Digital Guide"}
+                    {PRODUCT_TYPE_LABELS[item.productType] || item.category || "Digital Guide"}
                   </span>
                   <span
                     className={styles.pill}
@@ -238,7 +238,7 @@ export default function MyLibraryPage() {
                   </span>
                 </div>
 
-                <h2 style={{ margin: 0, fontFamily: "var(--font-serif, Georgia, serif)", fontSize: "1.14rem", color: "#3C1628" }}>
+                <h2 style={{ margin: 0, fontFamily: "var(--font-display, sans-serif)", fontSize: "1.14rem", color: "#3C1628" }}>
                   {item.productTitle}
                 </h2>
                 <p style={{ margin: 0, fontSize: "0.86rem", color: "#6E5D63", lineHeight: 1.5 }}>
@@ -256,9 +256,16 @@ export default function MyLibraryPage() {
                     gap: "10px",
                   }}
                 >
-                  <span style={{ fontSize: "0.78rem", color: "#7C6D73" }}>
-                    Purchased {new Date(item.purchasedAt).toLocaleDateString("en-IN")}
-                  </span>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+                    <span style={{ fontSize: "0.78rem", color: "#7C6D73" }}>
+                      Purchased {new Date(item.purchasedAt).toLocaleDateString("en-IN")}
+                    </span>
+                    {item.orderRef && (
+                      <span style={{ fontSize: "0.74rem", color: "#5C4D52", fontWeight: 600 }}>
+                        Order {item.orderRef}
+                      </span>
+                    )}
+                  </div>
                   {item.canDownload ? (
                     <button
                       type="button"

@@ -1,0 +1,14 @@
+Your secure sign-in link for SORA Fertility
+
+Use the link or one-time code below to sign in to SORA Fertility:
+
+Sign In:
+{{ .ConfirmationURL }}
+
+One-Time Code: {{ .Token }}
+
+This link and code are time-limited and single-use. Never share this code or link with anyone.
+If you did not request this sign-in link, please ignore this email.
+
+Need help? Contact support@sorafertility.com
+SORA Fertility | https://www.sorafertility.com

@@ -7,6 +7,8 @@ import {
   setConsumerSessionCookies,
   syncConsumerProfileSafe,
 } from "@/lib/consumer-auth";
+import { claimEligiblePurchasesForUser } from "@/lib/commerce/claiming";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 const PROFILE_SYNC_BUDGET_MS = 800;
 
@@ -28,6 +30,22 @@ export async function POST(request) {
       );
     }
 
+    const ip = getClientIp(request);
+    const rl = checkRateLimit(`auth:login:${ip}:${email}`, {
+      maxRequests: 10,
+      windowMs: 15 * 60 * 1000,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "rate_limited",
+          message: "Too many sign-in attempts. Please wait a few minutes and try again.",
+        },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } }
+      );
+    }
+
     const anonClient = getSupabaseAnonClient();
     if (!anonClient) {
       return NextResponse.json(
@@ -44,6 +62,19 @@ export async function POST(request) {
     logAuthTiming("supabase_signin", tAuth, { ok: Boolean(!error && data?.session?.access_token) });
 
     if (error || !data?.session?.access_token) {
+      const errMsg = String(error?.message || "").toLowerCase();
+      if (errMsg.includes("email not confirmed") || errMsg.includes("not confirmed")) {
+        logAuthTiming("login_total", tStart, { ok: false, status: 403, unconfirmed: true });
+        return NextResponse.json(
+          {
+            success: false,
+            code: "email_not_confirmed",
+            message:
+              "Please confirm your email address before signing in. You can resend your confirmation link below.",
+          },
+          { status: 403 }
+        );
+      }
       logAuthTiming("login_total", tStart, { ok: false, status: 401 });
       return NextResponse.json(
         { success: false, message: "Invalid email or password." },
@@ -60,6 +91,17 @@ export async function POST(request) {
       });
       await Promise.race([
         syncPromise,
+        new Promise((resolve) => setTimeout(resolve, PROFILE_SYNC_BUDGET_MS)),
+      ]);
+    }
+
+    if (data.user?.id && data.user?.email && (data.user.email_confirmed_at || data.user.confirmed_at)) {
+      await Promise.race([
+        claimEligiblePurchasesForUser({
+          userId: data.user.id,
+          email: data.user.email,
+          emailVerified: true,
+        }).catch(() => null),
         new Promise((resolve) => setTimeout(resolve, PROFILE_SYNC_BUDGET_MS)),
       ]);
     }
