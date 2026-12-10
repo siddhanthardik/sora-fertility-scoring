@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "../../app/lib/supabaseClient.js";
+import { calculateDiscountPercent } from "./format.js";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -162,6 +163,7 @@ export function toPublicProductDTO(product) {
     priceAmount: pricePaise,
     compare_at_paise: compareAtPaise,
     compareAtAmount: compareAtPaise,
+    discountPercent: calculateDiscountPercent(pricePaise, compareAtPaise),
     currency,
     cover_image_url: coverImageUrl,
     coverImageUrl,

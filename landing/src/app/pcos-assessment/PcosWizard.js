@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { 
   ArrowRight, 
   ChevronLeft, 
@@ -202,6 +202,7 @@ export default function PcosWizard({
   clinicId = CLINIC_ID,
   onComplete,
   inline = false,
+  publicMode = false,
   consumerMode = false,
   onSavedToAccount,
 }) {
@@ -211,6 +212,12 @@ export default function PcosWizard({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [results, setResults] = useState(null);
+  const [retrySubmitData, setRetrySubmitData] = useState(null);
+  const [showAnswerReview, setShowAnswerReview] = useState(false);
+  const startedEventSentRef = useRef(false);
+  const completedEventSentRef = useRef(false);
+  const currentStepRef = useRef(0);
+  const resultsRef = useRef(null);
   
   const [formData, setFormData] = useState({
     age: "",
@@ -228,6 +235,7 @@ export default function PcosWizard({
     acanthosis: "",
     familyPcos: "",
     familyDiabetes: "",
+    tryingDuration: "",
   });
 
   const [leadName, setLeadName] = useState("");
@@ -270,15 +278,36 @@ export default function PcosWizard({
   }, [formData, currentStep, results]);
 
   useEffect(() => {
+    currentStepRef.current = currentStep;
+    resultsRef.current = results;
+  }, [currentStep, results]);
+
+  useEffect(() => {
+    if (!publicMode || consumerMode || typeof window === "undefined") return undefined;
+    const handlePageHide = () => {
+      if (currentStepRef.current > 0 && !resultsRef.current && !completedEventSentRef.current) {
+        trackEvent({
+          event: "pcos_assessment_abandon",
+          tool: "pcos_assessment",
+          metadata: { step: currentStepRef.current },
+        });
+      }
+    };
+    window.addEventListener("pagehide", handlePageHide);
+    return () => window.removeEventListener("pagehide", handlePageHide);
+  }, [publicMode, consumerMode]);
+
+  useEffect(() => {
     const cardElement = document.getElementById("pcosWizardCard");
     if (cardElement) cardElement.scrollTop = 0;
   }, [currentStep]);
 
-  const requestAssessment = async () => {
+  const requestAssessment = async (overrideData = null) => {
+    const payloadToAssess = overrideData || formData;
     const response = await fetch("/api/pcos-assessment", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Sora-Clinic-Id": clinicId },
-      body: JSON.stringify(formData),
+      body: JSON.stringify(payloadToAssess),
     });
     const result = await response.json().catch(() => null);
 
@@ -289,9 +318,71 @@ export default function PcosWizard({
     return result.assessment;
   };
 
+  const completePublicAssessment = async (finalData) => {
+    setError("");
+    setLoading(true);
+    setRetrySubmitData(finalData);
+    try {
+      const assessmentData = await requestAssessment(finalData);
+      setRetrySubmitData(null);
+      setResults(assessmentData);
+      try {
+        localStorage.removeItem("sora_quiz_save_pcos");
+      } catch {}
+
+      if (publicMode && !consumerMode && !completedEventSentRef.current) {
+        completedEventSentRef.current = true;
+        trackEvent({ event: "pcos_assessment_complete", tool: "pcos_assessment" });
+        trackEvent({ event: "pcos_assessment_result_view", tool: "pcos_assessment" });
+      }
+
+      if (consumerMode) {
+        const key = `pcos-${assessmentData.score}-${assessmentData.category}-${finalData.age || ""}`;
+        const saveRes = await fetch("/api/my-journey/assessments", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            assessment_type: "pcos",
+            assessment_version: "1.0",
+            submission_key: key,
+            answers: finalData,
+            result_snapshot: assessmentData,
+            result_summary: summarizeAssessmentResult("pcos", assessmentData),
+          }),
+        }).catch(() => null);
+        const savedJson = saveRes ? await saveRes.json().catch(() => null) : null;
+        if (savedJson?.success && savedJson.result) {
+          onSavedToAccount?.(savedJson.result);
+        }
+      }
+
+      setCurrentStep(resultStepIndex);
+    } catch (err) {
+      setError(err.message || "Unable to generate your PCOS overview. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const trackStepProgress = (step) => {
+    if (!publicMode || consumerMode) return;
+    if (!startedEventSentRef.current) {
+      startedEventSentRef.current = true;
+      trackEvent({ event: "pcos_assessment_start", tool: "pcos_assessment" });
+    }
+    if (step?.id) {
+      trackEvent({
+        event: "pcos_assessment_step_complete",
+        tool: "pcos_assessment",
+        metadata: { step: currentStep + 1, step_id: step.id },
+      });
+    }
+  };
+
   const handleNext = () => {
     const step = pcosSteps[currentStep];
     setError("");
+    let nextData = formData;
 
     if (step.id === "age") {
       const val = Number(formData.age);
@@ -317,13 +408,21 @@ export default function PcosWizard({
         return;
       }
       const bmiVal = Number((w / ((h / 100) ** 2)).toFixed(1));
-      setFormData(prev => ({ ...prev, bmi: bmiVal }));
+      nextData = { ...formData, bmi: bmiVal };
+      setFormData(nextData);
     } else if (step.type === "radio") {
       const val = formData[step.key];
       if (!val) {
         setError("Please select an option.");
         return;
       }
+    }
+
+    trackStepProgress(step);
+
+    if (currentStep + 1 === leadStepIndex && (publicMode || consumerMode)) {
+      completePublicAssessment(nextData);
+      return;
     }
 
     setCurrentStep(prev => prev + 1);
@@ -335,11 +434,28 @@ export default function PcosWizard({
   };
 
   const handleRadioSelect = (step, option, autoAdvance = false) => {
-    setFormData(prev => ({ ...prev, [step.key]: option.val }));
+    const updatedData = { ...formData, [step.key]: option.val };
+    setFormData(updatedData);
     setError("");
+
+    // Enforce eligibility rules even when clicking radio options directly
+    if (step.id === "pregnancy" && option.val === "yes") {
+      setError("This screening is intended for non-pregnant individuals. Please consult your OB/GYN.");
+      return;
+    }
+    if (step.id === "menopause" && option.val === "yes") {
+      setError("This screening is intended for pre-menopausal individuals. Please consult your doctor.");
+      return;
+    }
+
     if (autoAdvance) {
       setTimeout(() => {
-        setCurrentStep(prev => prev + 1);
+        trackStepProgress(step);
+        if (currentStep + 1 === leadStepIndex && (publicMode || consumerMode)) {
+          completePublicAssessment(updatedData);
+        } else {
+          setCurrentStep(prev => prev + 1);
+        }
       }, 220);
     }
   };
@@ -419,9 +535,64 @@ export default function PcosWizard({
       <div>
         <PcosReportTemplate
           assessment={results}
-          patientData={{ name: leadName, age: formData.age, bmi: formData.bmi }}
+          patientData={{ name: leadName || "Personal Screening", age: formData.age, bmi: formData.bmi }}
           onClose={onComplete}
         />
+
+        <div style={{ maxWidth: "820px", margin: "16px auto 0", padding: "0 16px", display: "grid", gap: "14px" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", justifyContent: "center" }}>
+            <button
+              type="button"
+              onClick={() => setShowAnswerReview((prev) => !prev)}
+              className={styles.btnBackText}
+              style={{ border: "1px solid #d6ccc0", borderRadius: "10px", padding: "9px 16px", background: "#fff" }}
+            >
+              {showAnswerReview ? "Hide My Answers" : "Review & Edit My Answers"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setResults(null);
+                setShowAnswerReview(false);
+                setCurrentStep(0);
+              }}
+              className={styles.btnBackText}
+              style={{ border: "1px solid #d6ccc0", borderRadius: "10px", padding: "9px 16px", background: "#fff" }}
+            >
+              <RotateCcw size={15} /> Start New Assessment
+            </button>
+          </div>
+
+          {showAnswerReview && (
+            <div style={{ padding: "16px", borderRadius: "14px", background: "#faf7f2", border: "1px solid #e9e2d9", display: "grid", gap: "8px" }}>
+              {pcosSteps.map((s, idx) => (
+                <div
+                  key={s.id}
+                  style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", fontSize: "0.86rem", paddingBottom: "6px", borderBottom: "1px solid #efe7dd" }}
+                >
+                  <span>
+                    <strong>{s.question}</strong>:{" "}
+                    {s.id === "heightweight"
+                      ? `${formData.height} cm / ${formData.weight} kg (BMI ${formData.bmi})`
+                      : formData[s.key] || "—"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResults(null);
+                      setShowAnswerReview(false);
+                      setCurrentStep(idx);
+                    }}
+                    style={{ background: "transparent", border: "none", color: "#b85d6f", fontWeight: 600, cursor: "pointer", textDecoration: "underline", flexShrink: 0 }}
+                  >
+                    Edit
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
         {!consumerMode && (
           <div style={{ maxWidth: "820px", margin: "0 auto", padding: "0 16px 32px" }}>
             <PublicAssessmentSavePrompt
@@ -455,7 +626,22 @@ export default function PcosWizard({
       </div>
 
       <div className={`${styles.wizardBody} ${inline ? styles.wizardBodyInline : ""}`} style={{ pointerEvents: loading ? 'none' : 'auto', opacity: loading ? 0.8 : 1 }}>
-        {error && <div className={styles.errorMessage}><AlertTriangle size={18}/> {error}</div>}
+        {error && (
+          <div className={styles.errorMessage}>
+            <AlertTriangle size={18} />
+            <span>{error}</span>
+            {retrySubmitData && (
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => completePublicAssessment(retrySubmitData)}
+                style={{ marginLeft: "auto", background: "#fff", border: "1px solid #913443", color: "#913443", borderRadius: "8px", padding: "5px 10px", fontSize: "0.82rem", fontWeight: 600, cursor: "pointer" }}
+              >
+                {loading ? "Retrying..." : "Retry"}
+              </button>
+            )}
+          </div>
+        )}
 
         {currentStep < leadStepIndex && (
           <div className={styles.stepContent}>
@@ -504,12 +690,12 @@ export default function PcosWizard({
             
             <div className={styles.stepActions} style={{ display: 'flex', justifyContent: currentStep > 0 ? 'space-between' : 'flex-end', alignItems: 'center', gap: '12px' }}>
               {currentStep > 0 && (
-                <button type="button" className={styles.btnBackText} onClick={handleBack}>
+                <button type="button" className={styles.btnBackText} onClick={handleBack} disabled={loading}>
                   <ChevronLeft size={16} /> Back
                 </button>
               )}
-              <button className={`${styles.btnPrimary} ${styles.btnNext}`} onClick={handleNext}>
-                Continue <ArrowRight size={18}/>
+              <button className={`${styles.btnPrimary} ${styles.btnNext}`} onClick={handleNext} disabled={loading}>
+                {loading ? "Generating Overview..." : <>Continue <ArrowRight size={18}/></>}
               </button>
             </div>
           </div>

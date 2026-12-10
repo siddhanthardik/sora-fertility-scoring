@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowRight, ShoppingBag, Trash2, X } from "lucide-react";
 import { formatPriceMinorUnits, PRODUCT_TYPE_LABELS } from "@/lib/commerce/format";
 import { resolveUnitPricePaise } from "@/lib/commerce/cart";
-import { resolveProductCover } from "@/lib/commerce/cover";
+import { DEFAULT_PRODUCT_COVER, resolveProductCover } from "@/lib/commerce/cover";
 
 export default function StoreCartDrawer({ open, onClose, cart }) {
   const { items = [], totals = {}, removeItem, clearCart, syncWithCatalog } = cart || {};
@@ -165,15 +165,23 @@ export default function StoreCartDrawer({ open, onClose, cart }) {
                   }}
                 >
                   <img
-                    src={resolveProductCover(item, idx)}
+                    src={resolveProductCover(item)}
                     alt={item.title}
                     style={{
-                      width: "64px",
-                      height: "64px",
+                      width: "56px",
+                      height: "70px",
                       borderRadius: "8px",
-                      objectFit: "cover",
+                      objectFit: "contain",
+                      background: "#FAF7F2",
+                      padding: "3px",
+                      boxSizing: "border-box",
                       border: "1px solid #F4EFE8",
                       flexShrink: 0,
+                    }}
+                    onError={(e) => {
+                      if (e.currentTarget.dataset.fallbackApplied) return;
+                      e.currentTarget.dataset.fallbackApplied = "1";
+                      e.currentTarget.src = DEFAULT_PRODUCT_COVER;
                     }}
                   />
                   <div style={{ flex: 1, minWidth: 0 }}>

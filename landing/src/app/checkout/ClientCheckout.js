@@ -13,7 +13,7 @@ import {
   resolveUnitPricePaise,
   useDigitalCart,
 } from "@/lib/commerce/cart";
-import { resolveProductCover } from "@/lib/commerce/cover";
+import { DEFAULT_PRODUCT_COVER, resolveProductCover } from "@/lib/commerce/cover";
 import {
   CHECKOUT_STATES,
   cleanupRazorpayOverlays,
@@ -748,15 +748,23 @@ export default function ClientCheckout({
               <div key={item.slug} className={styles.summaryRow} style={{ alignItems: "center" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: "12px", flex: 1, minWidth: 0 }}>
                   <img
-                    src={resolveProductCover(item, idx)}
+                    src={resolveProductCover(item)}
                     alt={item.title}
                     style={{
-                      width: "54px",
-                      height: "64px",
+                      width: "56px",
+                      height: "70px",
                       borderRadius: "8px",
-                      objectFit: "cover",
+                      objectFit: "contain",
+                      background: "#FAF7F2",
+                      padding: "3px",
+                      boxSizing: "border-box",
                       border: "1px solid #E9E2D9",
                       flexShrink: 0,
+                    }}
+                    onError={(e) => {
+                      if (e.currentTarget.dataset.fallbackApplied) return;
+                      e.currentTarget.dataset.fallbackApplied = "1";
+                      e.currentTarget.src = DEFAULT_PRODUCT_COVER;
                     }}
                   />
                   <div style={{ minWidth: 0 }}>

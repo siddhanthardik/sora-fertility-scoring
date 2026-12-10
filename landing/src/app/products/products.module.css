@@ -312,17 +312,22 @@
 }
 
 .cardImageWrap {
-  height: 200px;
+  height: 220px;
   width: 100%;
   background: var(--color-ivory-soft, #f4efe8);
   overflow: hidden;
   position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+  box-sizing: border-box;
 }
 
 .cardImage {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   display: block;
 }
 

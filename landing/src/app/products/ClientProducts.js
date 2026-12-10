@@ -18,6 +18,7 @@ import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import StoreCartDrawer from "@/components/StoreCartDrawer";
 import {
+  calculateDiscountPercent,
   formatPriceMinorUnits,
   PRODUCT_CATEGORIES,
   PRODUCT_TYPE_LABELS,
@@ -285,14 +286,11 @@ export default function ClientProducts({ initialProducts = [] }) {
           <div className={styles.grid}>
             {filtered.map((product, index) => {
               const isAvailable = product.isAvailable !== false;
-              const hasCompareAt =
-                product.compareAtAmount && product.compareAtAmount > product.priceAmount;
-              const discountPct = hasCompareAt
-                ? Math.round(
-                    ((product.compareAtAmount - product.priceAmount) / product.compareAtAmount) *
-                      100
-                  )
-                : 0;
+              const discountPct = calculateDiscountPercent(
+                product.priceAmount,
+                product.compareAtAmount
+              );
+              const hasCompareAt = discountPct > 0;
               const inCart = cart.hydrated && cart.hasItem(product.slug);
 
               return (
@@ -339,7 +337,7 @@ export default function ClientProducts({ initialProducts = [] }) {
                           </span>
                         )}
                         {discountPct > 0 && (
-                          <span className={styles.discountTag}>Save {discountPct}%</span>
+                          <span className={styles.discountTag}>{discountPct}% OFF</span>
                         )}
                       </div>
 

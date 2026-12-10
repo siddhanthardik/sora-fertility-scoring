@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Image from "next/image";
+import { DEFAULT_PRODUCT_COVER } from "@/lib/commerce/cover";
 import styles from "../products.module.css";
 
 function normalizeCoverSrc(src, fallbackSrc) {
@@ -21,7 +22,7 @@ function normalizeCoverSrc(src, fallbackSrc) {
 
 export default function ProductCoverImage({
   src,
-  fallbackSrc = "/hero-fertility.jpg",
+  fallbackSrc = DEFAULT_PRODUCT_COVER,
   alt,
   priority = true,
 }) {

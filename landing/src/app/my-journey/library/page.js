@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { BookOpen, Download, Search, ShoppingBag, CheckCircle2, Clock } from "lucide-react";
 import { formatPriceMinorUnits, PRODUCT_TYPE_LABELS } from "@/lib/commerce/format";
+import { DEFAULT_PRODUCT_COVER, resolveProductCover } from "@/lib/commerce/cover";
 import {
   AlertBanner,
   EmptyState,
@@ -217,9 +218,22 @@ export default function MyLibraryPage() {
               style={{ padding: 0, overflow: "hidden", display: "flex", flexDirection: "column" }}
             >
               <img
-                src={item.coverImageUrl || "/hero-fertility.jpg"}
+                src={resolveProductCover(item)}
                 alt={item.productTitle}
-                style={{ width: "100%", height: "164px", objectFit: "cover" }}
+                style={{
+                  width: "100%",
+                  height: "190px",
+                  objectFit: "contain",
+                  background: "#FAF7F2",
+                  padding: "10px",
+                  boxSizing: "border-box",
+                  borderBottom: "1px solid #F1EAE4",
+                }}
+                onError={(e) => {
+                  if (e.currentTarget.dataset.fallbackApplied) return;
+                  e.currentTarget.dataset.fallbackApplied = "1";
+                  e.currentTarget.src = DEFAULT_PRODUCT_COVER;
+                }}
               />
               <div style={{ padding: "18px", display: "flex", flexDirection: "column", gap: "10px", flex: 1 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>

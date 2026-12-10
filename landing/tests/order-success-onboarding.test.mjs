@@ -4,7 +4,8 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { claimEligiblePurchasesForUser } from "../src/lib/commerce/claiming.js";
-import { safeMarkdownUrlTransform } from "../src/lib/commerce/format.js";
+import { DEFAULT_PRODUCT_COVER, resolveProductCover } from "../src/lib/commerce/cover.js";
+import { calculateDiscountPercent, safeMarkdownUrlTransform } from "../src/lib/commerce/format.js";
 import { getProtectedFulfillment, getVerifiedOrderSummary, verifyConsumerPayment } from "../src/lib/commerce/service.js";
 import { generateAccessToken, hashAccessToken } from "../src/lib/commerce/security.js";
 
@@ -191,7 +192,7 @@ test("Order Confirmation & Fulfillment — verifies token, returns cover/type/ac
       short_description: "A practical guide for PCOS.",
       description: "## India Edition\n\n**What You'll Learn**\n\n- Nutrition\n- Cycle tracking",
       product_type: "digital_guide",
-      cover_image_url: "/hero-pcos.png",
+      cover_image_url: "https://ivkxtuoaxbcerrckbwwt.supabase.co/storage/v1/object/public/consumer-products/pcos-cover.png",
       what_you_receive: ["80-page PDF guide"],
       storage_bucket: "consumer-products",
       storage_object_path: "private/pcos-handbook.pdf",
@@ -217,8 +218,23 @@ test("Order Confirmation & Fulfillment — verifies token, returns cover/type/ac
   });
   assert.equal(ful.ok, true);
   assert.equal(ful.fulfillment.productType, "digital_guide");
-  assert.equal(ful.fulfillment.coverImageUrl, "/hero-pcos.png");
+  assert.equal(
+    ful.fulfillment.coverImageUrl,
+    resolveProductCover(productsOverride[0]),
+    "Order confirmation cover must match Product Detail cover"
+  );
+  assert.equal(
+    ful.fulfillment.items[0].coverImageUrl,
+    "https://ivkxtuoaxbcerrckbwwt.supabase.co/storage/v1/object/public/consumer-products/pcos-cover.png"
+  );
   assert.equal(ful.fulfillment.items.length, 1);
+
+  // Missing or invalid cover URLs must resolve to the branded neutral placeholder, never stock photos
+  assert.equal(resolveProductCover(null), DEFAULT_PRODUCT_COVER);
+  assert.equal(resolveProductCover({ cover_image_url: "" }), DEFAULT_PRODUCT_COVER);
+  assert.equal(resolveProductCover({ cover_image_url: "javascript:alert(1)" }), DEFAULT_PRODUCT_COVER);
+  assert.equal(resolveProductCover({ cover_image_url: "/_next/image?url=bad" }), DEFAULT_PRODUCT_COVER);
+  assert.doesNotMatch(DEFAULT_PRODUCT_COVER, /hero-pcos|hero-fertility|hero_mother_baby/);
 
   // Confirm Markdown component blocks unsafe javascript: URLs
   assert.equal(safeMarkdownUrlTransform("javascript:alert(1)"), "");
@@ -395,8 +411,14 @@ test("UI & Route Contracts — Order Success layout, safe Markdown, signed downl
   assert.match(onboardingSrc, /\/api\/my-account\/login/);
   assert.match(onboardingSrc, /\/api\/my-journey\/library\/claim/);
 
-  // My Library shows orderRef on cards and uses signed download endpoint
+  // My Library shows orderRef on cards, resolves cover via resolveProductCover(product), and uses signed download endpoint
+  const libraryRouteSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/app/api/my-journey/library/route.js"),
+    "utf8"
+  );
+  assert.match(libraryRouteSrc, /resolveProductCover\(product\)/);
   assert.match(librarySrc, /item\.orderRef/);
+  assert.match(librarySrc, /resolveProductCover\(item\)/);
   assert.match(librarySrc, /\/api\/my-journey\/library\/\$\{entitlementId\}\/download/);
 
   // Refreshing or re-verifying payment remains idempotent
@@ -437,4 +459,39 @@ test("UI & Route Contracts — Order Success layout, safe Markdown, signed downl
   });
   assert.equal(verifyRes.ok, true);
   assert.equal(store.entitlements.length, 1);
+});
+
+test("Discount Pricing — dynamic calculation for ₹299/₹799 (63% OFF), equal prices, missing compare-at, and invalid prices", () => {
+  assert.equal(calculateDiscountPercent(29900, 79900), 63);
+  assert.equal(calculateDiscountPercent(299, 799), 63);
+
+  // Equal or lower compare-at prices must yield 0 (no badge)
+  assert.equal(calculateDiscountPercent(29900, 29900), 0);
+  assert.equal(calculateDiscountPercent(79900, 29900), 0);
+
+  // Missing compare-at price must yield 0
+  assert.equal(calculateDiscountPercent(29900, null), 0);
+  assert.equal(calculateDiscountPercent(29900, undefined), 0);
+  assert.equal(calculateDiscountPercent(29900, 0), 0);
+  assert.equal(calculateDiscountPercent(29900, ""), 0);
+
+  // Negative or invalid prices must never produce negative or NaN discounts
+  assert.equal(calculateDiscountPercent(-100, 79900), 0);
+  assert.equal(calculateDiscountPercent(29900, -500), 0);
+  assert.equal(calculateDiscountPercent(NaN, 79900), 0);
+  assert.equal(calculateDiscountPercent(29900, Infinity), 0);
+
+  // Verify product detail and store listing both render dynamic "% OFF" badge
+  const detailSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/app/products/[slug]/page.js"),
+    "utf8"
+  );
+  const storeSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/app/products/ClientProducts.js"),
+    "utf8"
+  );
+  assert.match(detailSrc, /calculateDiscountPercent/);
+  assert.match(detailSrc, /\{discountPct\}% OFF/);
+  assert.match(storeSrc, /calculateDiscountPercent/);
+  assert.match(storeSrc, /\{discountPct\}% OFF/);
 });

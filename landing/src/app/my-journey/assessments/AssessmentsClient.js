@@ -168,6 +168,7 @@ export default function AssessmentsClient({
           ) : (
             <PcosWizard
               inline={true}
+              publicMode={true}
               consumerMode={true}
               onSavedToAccount={(saved) => {
                 if (saved) {

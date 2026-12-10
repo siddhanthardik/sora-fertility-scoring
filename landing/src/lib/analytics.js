@@ -8,6 +8,8 @@ const SAFE_CLIENT_METADATA_KEYS = new Set([
   "currency",
   "category",
   "source",
+  "step",
+  "step_id",
 ]);
 
 function sanitizeClientMetadata(metadata) {

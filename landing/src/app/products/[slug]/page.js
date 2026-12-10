@@ -14,10 +14,11 @@ import {
   toPublicProductDTO,
 } from "@/lib/commerce/catalog";
 import {
+  calculateDiscountPercent,
   formatPriceMinorUnits,
   PRODUCT_TYPE_LABELS,
 } from "@/lib/commerce/format";
-import { resolveProductCover } from "@/lib/commerce/cover";
+import { DEFAULT_PRODUCT_COVER, resolveProductCover } from "@/lib/commerce/cover";
 import styles from "../products.module.css";
 
 export const revalidate = 0;
@@ -88,10 +89,10 @@ export default async function ProductDetailPage({ params }) {
     Array.isArray(meta.faqs) && meta.faqs.length > 0 ? meta.faqs : DEFAULT_FAQS;
   const related = await listRelatedPublishedProducts(product, { limit: 3 });
 
-  const hasCompareAt =
-    Number.isInteger(meta.compare_at_paise) && meta.compare_at_paise > product.price_paise;
+  const discountPct = calculateDiscountPercent(dto.priceAmount, dto.compareAtAmount);
+  const hasCompareAt = discountPct > 0 && Number.isInteger(dto.compareAtAmount);
   const coverUrl = resolveProductCover(product);
-  const fallbackCover = resolveProductCover({ category: product.category });
+  const fallbackCover = DEFAULT_PRODUCT_COVER;
   const sampleImages = Array.isArray(meta.sample_pages)
     ? meta.sample_pages.filter((u) => typeof u === "string" && (u.startsWith("/") || /^https:\/\//i.test(u)))
     : Array.isArray(meta.preview_images)
@@ -183,12 +184,15 @@ export default async function ProductDetailPage({ params }) {
 
               <div className={styles.detailPriceRow}>
                 <span className={styles.detailPrice}>
-                  {formatPriceMinorUnits(product.price_paise, product.currency)}
+                  {formatPriceMinorUnits(dto.priceAmount, dto.currency)}
                 </span>
                 {hasCompareAt && (
-                  <span className={styles.comparePrice}>
-                    {formatPriceMinorUnits(meta.compare_at_paise, product.currency)}
-                  </span>
+                  <>
+                    <span className={styles.comparePrice}>
+                      {formatPriceMinorUnits(dto.compareAtAmount, dto.currency)}
+                    </span>
+                    <span className={styles.discountTag}>{discountPct}% OFF</span>
+                  </>
                 )}
               </div>
 

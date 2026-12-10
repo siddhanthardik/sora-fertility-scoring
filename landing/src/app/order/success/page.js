@@ -8,7 +8,7 @@ import Navbar from "../../components/Navbar";
 import Footer from "../../components/Footer";
 import MarkdownContent from "@/components/commerce/MarkdownContent";
 import { formatPriceMinorUnits, PRODUCT_TYPE_LABELS } from "@/lib/commerce/format";
-import { resolveProductCover } from "@/lib/commerce/cover";
+import { DEFAULT_PRODUCT_COVER, resolveProductCover } from "@/lib/commerce/cover";
 import OrderOnboardingCard from "./OrderOnboardingCard";
 import styles from "./order-success.module.css";
 
@@ -134,7 +134,7 @@ function OrderSuccessContent() {
             title: state.fulfillment.productTitle,
             slug: state.fulfillment.items?.[0]?.slug || "guide",
             productType: state.fulfillment.productType || "digital_guide",
-            coverImageUrl: state.fulfillment.coverImageUrl || "/hero-fertility.jpg",
+            coverImageUrl: state.fulfillment.coverImageUrl || DEFAULT_PRODUCT_COVER,
             shortDescription: state.fulfillment.shortDescription || "",
             description: state.fulfillment.description || "",
             whatYouReceive: state.fulfillment.whatYouReceive || [],
@@ -210,9 +210,14 @@ function OrderSuccessContent() {
                 {items.map((item, idx) => (
                   <div key={item.slug || idx} className={styles.productCard}>
                     <img
-                      src={resolveProductCover(item.coverImageUrl)}
+                      src={resolveProductCover(item)}
                       alt={item.title}
                       className={styles.coverThumb}
+                      onError={(e) => {
+                        if (e.currentTarget.dataset.fallbackApplied) return;
+                        e.currentTarget.dataset.fallbackApplied = "1";
+                        e.currentTarget.src = DEFAULT_PRODUCT_COVER;
+                      }}
                     />
                     <div className={styles.productMeta}>
                       <div className={styles.badgeRow}>

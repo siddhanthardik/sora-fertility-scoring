@@ -142,7 +142,7 @@ export async function GET() {
           productType: product?.product_type || "digital_guide",
           shortDescription: product?.short_description || "",
           category: product?.category || "Digital Guide",
-          coverImageUrl: resolveProductCover(product?.cover_image_url),
+          coverImageUrl: resolveProductCover(product),
           orderRef: order?.order_ref || null,
           purchasedAt: order?.created_at || e.created_at,
           accessStatus: effectiveStatus,

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, Lock, ShieldCheck } from "lucide-react";
+import { trackEvent } from "@/lib/analytics";
 
 export const PENDING_ASSESSMENT_STORAGE_KEY = "sora_pending_assessment_v1";
 
@@ -49,8 +50,15 @@ export default function PublicAssessmentSavePrompt({
 
   if (dismissed) return null;
 
-  const handleStageAndNavigate = (targetPath) => {
+  const handleStageAndNavigate = (targetPath, eventName = "") => {
     if (!consentChecked) return;
+    if (eventName) {
+      trackEvent({
+        event: eventName,
+        tool: assessmentType === "pcos" ? "pcos_assessment" : "fertility_assessment",
+        metadata: { source: "assessment_result" },
+      });
+    }
     stagePendingAssessmentForAccount({
       assessment_type: assessmentType,
       assessment_version: assessmentVersion,
@@ -108,7 +116,14 @@ export default function PublicAssessmentSavePrompt({
           type="button"
           disabled={!consentChecked}
           onClick={() =>
-            handleStageAndNavigate("/my-account/register?next=%2Fmy-journey%2Fassessments%3FsavePending%3D1")
+            handleStageAndNavigate(
+              "/my-account/register?next=%2Fmy-journey%2Fassessments%3FsavePending%3D1",
+              assessmentType === "fertility"
+                ? "fertility_assessment_account_signup"
+                : assessmentType === "pcos"
+                ? "pcos_assessment_account_signup"
+                : ""
+            )
           }
           style={{
             padding: "9px 16px",

@@ -1,32 +1,38 @@
-const CATEGORY_COVERS = {
-  "PCOS Education": "/hero-pcos.png",
-  "IVF Preparation": "/egg-freezing-hero.jpg",
-  "Fertility Planning": "/ovulation-hero.jpg",
-  "Pregnancy Preparation": "/due-date-hero.jpg",
-  "Fertility Education": "/hero_mother_baby.png",
-};
+export const DEFAULT_PRODUCT_COVER = "/sora-guide-placeholder.svg";
 
-const FALLBACK_COVERS = [
-  "/hero-pcos.png",
-  "/egg-freezing-hero.jpg",
-  "/ovulation-hero.jpg",
-  "/due-date-hero.jpg",
-  "/hero_mother_baby.png",
-  "/hero-fertility.jpg",
-];
+export function isValidProductCoverUrl(value) {
+  const raw = String(value || "").trim();
+  if (!raw || raw.startsWith("/_next/image")) return false;
+  if (raw.startsWith("/")) return true;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === "https:") return true;
+    if (
+      parsed.protocol === "http:" &&
+      (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1")
+    ) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
 
 /**
- * Picks a real category-matched cover image for a digital product
- * whenever a custom cover image URL has not been uploaded in Superadmin.
+ * Resolves the canonical cover image URL for a digital product.
+ * Accepts either a product/item object ({ coverImageUrl, cover_image_url }) or a raw URL string.
+ * Never falls back to unrelated lifestyle/stock photography.
  */
-export function resolveProductCover(product, index = 0) {
-  const explicit = String(product?.coverImageUrl || product?.cover_image_url || "").trim();
-  if (explicit) return explicit;
+export function resolveProductCover(productOrUrl) {
+  const explicit =
+    typeof productOrUrl === "string"
+      ? productOrUrl.trim()
+      : String(productOrUrl?.coverImageUrl || productOrUrl?.cover_image_url || "").trim();
 
-  const category = String(product?.category || "").trim();
-  if (CATEGORY_COVERS[category]) {
-    return CATEGORY_COVERS[category];
+  if (isValidProductCoverUrl(explicit)) {
+    return explicit;
   }
 
-  return FALLBACK_COVERS[Math.abs(Number(index) || 0) % FALLBACK_COVERS.length];
+  return DEFAULT_PRODUCT_COVER;
 }

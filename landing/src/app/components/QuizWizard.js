@@ -562,6 +562,12 @@ export default function QuizWizard({
     }
   }, [formData, currentStep, results]);
   const [showData, setShowData] = useState(false);
+  const [showAnswerReview, setShowAnswerReview] = useState(false);
+  const [retrySubmitData, setRetrySubmitData] = useState(null);
+  const startedEventSentRef = useRef(false);
+  const completedEventSentRef = useRef(false);
+  const currentStepRef = useRef(0);
+  const resultsRef = useRef(null);
   const [consultOpen, setConsultOpen] = useState(false);
   const [consultSubmitting, setConsultSubmitting] = useState(false);
   const [consultMessage, setConsultMessage] = useState("");
@@ -570,6 +576,27 @@ export default function QuizWizard({
     preferredTime: "",
     notes: ""
   });
+
+  useEffect(() => {
+    currentStepRef.current = currentStep;
+    resultsRef.current = results;
+  }, [currentStep, results]);
+
+  // Privacy-conscious funnel abandon event (never logs answers or PII)
+  useEffect(() => {
+    if (!publicMode || consumerMode || typeof window === "undefined") return undefined;
+    const handlePageHide = () => {
+      if (currentStepRef.current > 0 && !resultsRef.current && !completedEventSentRef.current) {
+        trackEvent({
+          event: "fertility_assessment_abandon",
+          tool: "fertility_assessment",
+          metadata: { step: currentStepRef.current },
+        });
+      }
+    };
+    window.addEventListener("pagehide", handlePageHide);
+    return () => window.removeEventListener("pagehide", handlePageHide);
+  }, [publicMode, consumerMode]);
 
   // Force scrolls to the top of the card whenever we change question
   useEffect(() => {
@@ -580,7 +607,8 @@ export default function QuizWizard({
   }, [currentStep]);
 
   // Assessment is calculated server-side so scoring rules are not shipped to the browser.
-  const requestAssessment = async () => {
+  const requestAssessment = async (overrideData = null) => {
+    const payloadToAssess = overrideData || formData;
     const headers = {
       "Content-Type": "application/json",
       ...(publicMode || !clinicId
@@ -590,7 +618,7 @@ export default function QuizWizard({
     const response = await fetch("/api/assess", {
       method: "POST",
       headers,
-      body: JSON.stringify({ ...formData, reportType, paymentStatus, razorpayOrderId }),
+      body: JSON.stringify({ ...payloadToAssess, reportType, paymentStatus, razorpayOrderId }),
     });
     const result = await response.json().catch(() => null);
 
@@ -641,6 +669,50 @@ export default function QuizWizard({
       .catch(() => {});
   }, [consumerMode, results, currentStep, resultStepIndex, formData, onSavedToAccount]);
 
+  const completePublicOrNext = (updatedData, isCompletingAssessment) => {
+    const step = steps[currentStep];
+    if (publicMode && !consumerMode) {
+      if (!startedEventSentRef.current) {
+        startedEventSentRef.current = true;
+        trackEvent({ event: "fertility_assessment_start", tool: "fertility_assessment" });
+      }
+      if (step?.id) {
+        trackEvent({
+          event: "fertility_assessment_step_complete",
+          tool: "fertility_assessment",
+          metadata: { step: currentStep + 1, step_id: step.id },
+        });
+      }
+    }
+
+    if (isCompletingAssessment) {
+      setLoading(true);
+      setRetrySubmitData(updatedData);
+      requestAssessment(updatedData)
+        .then((res) => {
+          setRetrySubmitData(null);
+          setResults(res);
+          if (publicMode || consumerMode) {
+            try {
+              localStorage.removeItem("sora_quiz_save_fertility");
+            } catch {}
+            if (publicMode && !consumerMode && !completedEventSentRef.current) {
+              completedEventSentRef.current = true;
+              trackEvent({ event: "fertility_assessment_complete", tool: "fertility_assessment" });
+              trackEvent({ event: "fertility_assessment_result_view", tool: "fertility_assessment" });
+            }
+            setCurrentStep(resultStepIndex);
+          } else {
+            setCurrentStep(leadStepIndex);
+          }
+        })
+        .catch((err) => setError(err.message || "Unable to generate your overview. Please try again."))
+        .finally(() => setLoading(false));
+      return true;
+    }
+    return false;
+  };
+
   const handleNext = () => {
     const step = steps[currentStep];
 
@@ -688,15 +760,17 @@ export default function QuizWizard({
       return;
     }
 
-    if (currentStep + 1 === leadStepIndex) {
-      setLoading(true);
-      requestAssessment().then(res => {
-        setResults(res);
-        setCurrentStep(prev => prev + 1);
-      }).catch(err => setError(err.message)).finally(() => setLoading(false));
+    if (step.id === "labToggle" && formData.includeLab === "no") {
+      completePublicOrNext(formData, true);
       return;
     }
 
+    if (currentStep + 1 === leadStepIndex) {
+      completePublicOrNext(formData, true);
+      return;
+    }
+
+    completePublicOrNext(formData, false);
     setCurrentStep(prev => prev + 1);
   };
 
@@ -704,8 +778,8 @@ export default function QuizWizard({
     setError("");
     const prevStepIndex = currentStep - 1;
 
-    // If going back from lead gate (index 29) and includeLab was 'no'
-    if (currentStep === leadStepIndex && formData.includeLab === "no") {
+    // If going back from lead gate or result screen when includeLab was 'no'
+    if ((currentStep === leadStepIndex || currentStep === resultStepIndex) && formData.includeLab === "no") {
       setCurrentStep(labToggleStepIndex);
       return;
     }
@@ -720,20 +794,10 @@ export default function QuizWizard({
 
     if (autoAdvance) {
       setTimeout(() => {
-        // Evaluate lab toggle skip during auto advance
-        if (step.key === "includeLab" && option.val === "no") {
-          setLoading(true);
-          requestAssessment(updatedData).then(res => {
-            setResults(res);
-            setCurrentStep(leadStepIndex);
-          }).catch(err => setError(err.message)).finally(() => setLoading(false));
-        } else if (currentStep + 1 === leadStepIndex) {
-          setLoading(true);
-          requestAssessment(updatedData).then(res => {
-            setResults(res);
-            setCurrentStep(prev => prev + 1);
-          }).catch(err => setError(err.message)).finally(() => setLoading(false));
-        } else {
+        const shouldComplete =
+          (step.key === "includeLab" && option.val === "no") ||
+          currentStep + 1 === leadStepIndex;
+        if (!completePublicOrNext(updatedData, shouldComplete)) {
           setCurrentStep(prev => prev + 1);
         }
       }, 220);
@@ -1316,12 +1380,24 @@ export default function QuizWizard({
                     )}
 
                     {/* STEP BUTTON NAVIGATION */}
+                    {error && retrySubmitData && (
+                      <div style={{ marginTop: "14px" }}>
+                        <button
+                          type="button"
+                          disabled={loading}
+                          onClick={() => completePublicOrNext(retrySubmitData, true)}
+                          className={styles.btnSecondary}
+                        >
+                          {loading ? "Retrying..." : "Retry Result Generation"}
+                        </button>
+                      </div>
+                    )}
                     <div className={styles.buttonGroup} style={{ marginTop: "24px" }}>
-                      <button className={styles.btnPrimary} onClick={handleNext}>
-                        Continue <ArrowRight width={18} height={18} />
+                      <button className={styles.btnPrimary} onClick={handleNext} disabled={loading}>
+                        {loading ? "Generating Overview..." : <>Continue <ArrowRight width={18} height={18} /></>}
                       </button>
                       {currentStep > 0 && (
-                        <button className={styles.btnSecondary} onClick={handleBack}>
+                        <button className={styles.btnSecondary} onClick={handleBack} disabled={loading}>
                           <ChevronLeft width={18} height={18} /> Back
                         </button>
                       )}
@@ -1449,14 +1525,22 @@ export default function QuizWizard({
         </>
       ) : (
         /* RESULTS DASHBOARD SCREEN (STEP 30) */
-        <div className={`${styles.quizCard} ${styles.resultsCard}`} style={{ maxHeight: "560px", overflowY: "auto" }} id="wizardCard">
+        <div
+          className={`${styles.quizCard} ${styles.resultsCard}`}
+          style={inline ? undefined : { maxHeight: "560px", overflowY: "auto" }}
+          id="wizardCard"
+        >
           <div className={styles.summaryHeader}>
-            <span className={styles.summaryBadge}>FertiSTAT™ Calibration Complete</span>
+            <span className={styles.summaryBadge}>Structured Fertility Overview</span>
             <h3 className={styles.summaryFor}>
-              Triage Results for <span>{leadName}</span>
+              {leadName ? (
+                <>Overview for <span>{leadName}</span></>
+              ) : (
+                "Your Fertility Awareness Overview"
+              )}
             </h3>
             <p style={{ color: "var(--color-text-muted)", fontSize: "0.95rem", marginTop: "4px" }}>
-              Age {formData.age} · BMI {formData.bmi} · Secure assessment complete
+              Age {formData.age}{formData.bmi ? ` · BMI ${formData.bmi}` : ""} · Educational awareness summary
             </p>
           </div>
 
@@ -1513,15 +1597,88 @@ export default function QuizWizard({
           }`}>
             <h3 className={styles.bannerTitle}>
               <ShieldCheck width={22} height={22} />
-              {results.category === "high" ? "Specialist Care Strongly Advised" : results.category === "medium" ? "Cautionary Action Suggested" : "Low Risk Profile"}
+              {results.category === "high"
+                ? "Specialist Discussion Advised"
+                : results.category === "medium"
+                ? "Proactive Factors Noted"
+                : "Low Risk Profile"}
             </h3>
             <p className={styles.bannerDesc}>
-              {results.urgency}. {results.category === "high" 
-                ? "Our clinical engine has flagged immediate-referral parameters within your profile. Timely consultation with an IVF clinic specialist can mitigate timing concerns." 
-                : results.category === "medium" 
-                ? "Your history lists caution-triage markers. Proactive timeline checks or lifestyle tracking is recommended before proceeding." 
-                : "Your answers present a stable clinical baseline. Continue preconception health habits and monitor cycle regularity."}
+              {results.urgency ? `${results.urgency}. ` : ""}
+              {results.category === "high"
+                ? "Your responses include one or more factors where speaking with a qualified fertility specialist or gynaecologist soon is worthwhile. This is an educational overview, not a diagnosis."
+                : results.category === "medium"
+                ? "Your responses note a few factors worth monitoring or discussing at a routine appointment. Tracking your cycle and sharing this summary with a clinician can help guide next steps."
+                : "Your responses did not flag urgent medical factors. Continuing healthy cycle tracking and preconception habits is a supportive baseline, and you can still consult a clinician anytime you have questions."}
             </p>
+          </div>
+
+          {/* Review & Edit Answers Toggle */}
+          <div style={{ margin: "14px 0 8px" }}>
+            <button
+              type="button"
+              onClick={() => setShowAnswerReview((prev) => !prev)}
+              className={styles.btnSecondary}
+              style={{ width: "auto", padding: "8px 14px", fontSize: "0.86rem" }}
+            >
+              {showAnswerReview ? "Hide My Answers" : "Review & Edit My Answers"}
+            </button>
+
+            {showAnswerReview && (
+              <div
+                style={{
+                  marginTop: "12px",
+                  padding: "14px 16px",
+                  borderRadius: "12px",
+                  background: "#faf7f2",
+                  border: "1px solid #e9e2d9",
+                  display: "grid",
+                  gap: "8px",
+                }}
+              >
+                {steps.map((s, idx) => {
+                  const val = formData[s.key];
+                  if (!val && s.id !== "age") return null;
+                  return (
+                    <div
+                      key={s.id}
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: "10px",
+                        fontSize: "0.84rem",
+                        paddingBottom: "6px",
+                        borderBottom: "1px solid #efe7dd",
+                      }}
+                    >
+                      <span style={{ color: "#463f42" }}>
+                        <strong>{s.question}</strong>: {getReadableValue(s.key, val)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setResults(null);
+                          setShowAnswerReview(false);
+                          setCurrentStep(idx);
+                        }}
+                        style={{
+                          background: "transparent",
+                          border: "none",
+                          color: "#b85d6f",
+                          fontWeight: 600,
+                          cursor: "pointer",
+                          textDecoration: "underline",
+                          flexShrink: 0,
+                        }}
+                      >
+                        Edit
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {results.category !== "low" && (

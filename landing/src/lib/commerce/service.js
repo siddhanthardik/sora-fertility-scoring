@@ -3,7 +3,7 @@ import {
   getProductByIdOrSlugInternal,
   getPublishedProductByIdOrSlug,
 } from "./catalog.js";
-import { resolveProductCover } from "./cover.js";
+import { DEFAULT_PRODUCT_COVER, resolveProductCover } from "./cover.js";
 import { sendOrderConfirmationEmail } from "./email.js";
 import {
   generateAccessToken,
@@ -680,7 +680,7 @@ export async function getProtectedFulfillment({
       slug: item.slug,
       productId: product?.id || null,
       productType: product?.product_type || "digital_guide",
-      coverImageUrl: resolveProductCover(product?.cover_image_url),
+      coverImageUrl: resolveProductCover(product),
       shortDescription: product?.short_description || "",
       whatYouReceive: product?.what_you_receive || [],
       description: product?.description || "",
@@ -710,7 +710,7 @@ export async function getProtectedFulfillment({
           : primary.title || "SORA Digital Guide",
       productId: primary.productId || null,
       productType: primary.productType || "digital_guide",
-      coverImageUrl: primary.coverImageUrl || "/hero-fertility.jpg",
+      coverImageUrl: primary.coverImageUrl || DEFAULT_PRODUCT_COVER,
       shortDescription: primary.shortDescription || "",
       whatYouReceive: primary.whatYouReceive || [],
       description: primary.description || "",

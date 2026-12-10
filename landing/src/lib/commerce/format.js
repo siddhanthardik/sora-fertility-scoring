@@ -40,3 +40,27 @@ export function safeMarkdownUrlTransform(url) {
   }
   return "";
 }
+
+/**
+ * Dynamically calculates rounded discount percentage when compareAtPrice > sellingPrice.
+ * Returns 0 for missing, equal, negative, or invalid prices.
+ */
+export function calculateDiscountPercent(sellingPrice, compareAtPrice) {
+  if (
+    sellingPrice === null ||
+    sellingPrice === undefined ||
+    sellingPrice === "" ||
+    compareAtPrice === null ||
+    compareAtPrice === undefined ||
+    compareAtPrice === ""
+  ) {
+    return 0;
+  }
+  const sell = Number(sellingPrice);
+  const compare = Number(compareAtPrice);
+  if (!Number.isFinite(sell) || !Number.isFinite(compare)) return 0;
+  if (sell < 0 || compare <= 0 || compare <= sell) return 0;
+  const pct = Math.round(((compare - sell) / compare) * 100);
+  if (!Number.isFinite(pct) || pct <= 0) return 0;
+  return Math.min(100, pct);
+}
