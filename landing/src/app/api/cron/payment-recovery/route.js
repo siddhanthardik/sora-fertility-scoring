@@ -21,8 +21,10 @@ export async function GET(request) {
       );
     }
 
-    const siteOrigin = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
-    const summary = await processScheduledRecoveries({ siteOrigin });
+    const requestUrl = new URL(request.url);
+    const targetOrderId = requestUrl.searchParams.get("orderId")?.trim() || null;
+    const siteOrigin = process.env.NEXT_PUBLIC_SITE_URL || requestUrl.origin;
+    const summary = await processScheduledRecoveries({ siteOrigin, targetOrderId });
 
     return NextResponse.json(
       {

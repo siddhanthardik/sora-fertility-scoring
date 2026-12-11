@@ -18,6 +18,15 @@ export const RECOVERY_FAILED_DELAY_MINUTES = 2;
 export const ABANDONED_CHECKOUT_MINUTES = 15;
 export const RECOVERY_TOKEN_TTL_HOURS = 24;
 export const DEFAULT_SUPPORT_EMAIL = "support@sorafertility.com";
+export const OFFICIAL_LOGO_URL = "https://www.sorafertility.com/sora-logo.png";
+
+export function resolveOfficialLogoUrl(siteOrigin) {
+  const raw = String(siteOrigin || "").trim();
+  if (/^https:\/\/(?!localhost\b|127\.0\.0\.1\b)/i.test(raw)) {
+    return `${raw.replace(/\/+$/, "")}/sora-logo.png`;
+  }
+  return OFFICIAL_LOGO_URL;
+}
 
 function escapeHtml(value) {
   return String(value || "")
@@ -68,6 +77,7 @@ export function formatRecoveryEmailContent({
   items = [],
   recoveryUrl,
   supportEmail = DEFAULT_SUPPORT_EMAIL,
+  logoUrl = OFFICIAL_LOGO_URL,
 }) {
   const customerName = (order?.customer_name || "").trim() || "there";
   const orderRef = order?.order_ref || "";
@@ -137,7 +147,7 @@ export function formatRecoveryEmailContent({
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:580px;background-color:#FFFFFF;border:1px solid #EAE0D8;border-radius:16px;overflow:hidden;">
             <tr>
               <td style="padding:28px 32px 20px;border-bottom:1px solid #F3ECE6;">
-                <div style="font-size:12px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#B85D6F;">SORA Fertility</div>
+                <img src="${escapeHtml(logoUrl)}" alt="SORA Fertility" width="132" style="display:block;width:132px;max-width:100%;height:auto;border:0;outline:none;text-decoration:none;margin:0 0 12px 0;" />
                 <h1 style="margin:8px 0 0;font-size:22px;line-height:1.3;color:#3C1628;font-weight:700;">Your SORA purchase is almost complete</h1>
               </td>
             </tr>
@@ -401,12 +411,14 @@ export async function sendPaymentRecoveryEmail(
 
   const cleanOrigin = String(siteOrigin || "https://www.sorafertility.com").replace(/\/+$/, "");
   const recoveryUrl = `${cleanOrigin}/checkout?recover=${encodeURIComponent(rawToken)}`;
+  const logoUrl = resolveOfficialLogoUrl(cleanOrigin);
 
   const { subject, html, text } = formatRecoveryEmailContent({
     order,
     items,
     recoveryUrl,
     supportEmail,
+    logoUrl,
   });
 
   const emailRes = await sendTransactionalEmail({
@@ -471,6 +483,7 @@ export async function processScheduledRecoveries({
   siteOrigin = process.env.NEXT_PUBLIC_SITE_URL || "https://www.sorafertility.com",
   env = process.env,
   now = new Date(),
+  targetOrderId = null,
 } = {}) {
   const store = storeArg ?? createSupabaseCommerceStore();
   const nowIso = new Date(now).toISOString();
@@ -478,16 +491,75 @@ export async function processScheduledRecoveries({
     new Date(now).getTime() - ABANDONED_CHECKOUT_MINUTES * 60_000
   ).toISOString();
 
-  const dueRecoveries = await store.listDueRecoveries({ nowIso });
-  const abandonedOrders = await store.listAbandonedPendingOrders({ cutoffIso: abandonedCutoffIso });
-
+  const cleanTargetOrderId = String(targetOrderId || "").trim() || null;
   const candidates = new Map();
-  for (const rec of dueRecoveries) {
-    candidates.set(rec.order_id, { orderId: rec.order_id, triggerType: rec.trigger_type });
-  }
-  for (const order of abandonedOrders) {
-    if (!candidates.has(order.id)) {
-      candidates.set(order.id, { orderId: order.id, triggerType: "abandoned_checkout" });
+
+  if (cleanTargetOrderId) {
+    const targetOrder = await store.getOrderById(cleanTargetOrderId);
+    if (!targetOrder) {
+      return {
+        ok: true,
+        targetedOrderId: cleanTargetOrderId,
+        checked: 0,
+        sent: 0,
+        skippedPaid: 0,
+        failed: 0,
+        details: [{ orderId: cleanTargetOrderId, ok: false, reason: "order_not_found" }],
+      };
+    }
+
+    if (targetOrder.status === "paid") {
+      await markOrderRecovered({ orderId: targetOrder.id, store, now });
+      return {
+        ok: true,
+        targetedOrderId: cleanTargetOrderId,
+        checked: 1,
+        sent: 0,
+        skippedPaid: 1,
+        failed: 0,
+        details: [{ orderId: targetOrder.id, ok: false, reason: "already_paid" }],
+      };
+    }
+
+    const existingRec = await store.getRecoveryByOrderId(targetOrder.id);
+    if (!existingRec) {
+      const createdAtMs = new Date(targetOrder.created_at || 0).getTime();
+      const cutoffMs = new Date(abandonedCutoffIso).getTime();
+      if (!Number.isFinite(createdAtMs) || createdAtMs > cutoffMs) {
+        return {
+          ok: true,
+          targetedOrderId: cleanTargetOrderId,
+          checked: 1,
+          sent: 0,
+          skippedPaid: 0,
+          failed: 0,
+          details: [
+            {
+              orderId: targetOrder.id,
+              triggerType: "abandoned_checkout",
+              ok: false,
+              reason: "retry_window_active",
+            },
+          ],
+        };
+      }
+    }
+
+    candidates.set(targetOrder.id, {
+      orderId: targetOrder.id,
+      triggerType: existingRec?.trigger_type || "abandoned_checkout",
+    });
+  } else {
+    const dueRecoveries = await store.listDueRecoveries({ nowIso });
+    const abandonedOrders = await store.listAbandonedPendingOrders({ cutoffIso: abandonedCutoffIso });
+
+    for (const rec of dueRecoveries) {
+      candidates.set(rec.order_id, { orderId: rec.order_id, triggerType: rec.trigger_type });
+    }
+    for (const order of abandonedOrders) {
+      if (!candidates.has(order.id)) {
+        candidates.set(order.id, { orderId: order.id, triggerType: "abandoned_checkout" });
+      }
     }
   }
 
@@ -527,7 +599,11 @@ export async function processScheduledRecoveries({
     });
   }
 
-  return { ok: true, ...results };
+  return {
+    ok: true,
+    ...(cleanTargetOrderId ? { targetedOrderId: cleanTargetOrderId } : {}),
+    ...results,
+  };
 }
 
 /**

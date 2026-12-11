@@ -13,14 +13,17 @@ import {
 } from "../src/lib/commerce/service.js";
 import {
   ABANDONED_CHECKOUT_MINUTES,
+  OFFICIAL_LOGO_URL,
   RECOVERY_FAILED_DELAY_MINUTES,
   formatRecoveryEmailContent,
   initiateRecoveryCheckout,
   processScheduledRecoveries,
+  resolveOfficialLogoUrl,
   sendPaymentRecoveryEmail,
   validateRecoveryToken,
 } from "../src/lib/commerce/recovery.js";
 import { computeRecoveryAnalytics } from "../src/lib/commerce/admin.js";
+import { verifyCronAuthorization } from "../src/lib/cron-auth.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const landingRoot = path.resolve(__dirname, "..");
@@ -483,4 +486,158 @@ test("12 & 14 & 15: Resend failure tracking, manual admin recovery, analytics, a
   // Verify no hardcoded product names in recovery.js
   const recoverySrc = fs.readFileSync(path.join(landingRoot, "src/lib/commerce/recovery.js"), "utf8");
   assert.equal(/Practical PCOS Reversal Handbook|Digital Fertility Journal/i.test(recoverySrc), false);
+});
+
+test("16. Official HTTPS logo branding, CRON_SECRET auth, and safe single-order targetOrderId testing", async () => {
+  // Official logo asset exists locally and resolves to absolute HTTPS URL even from localhost
+  assert.equal(fs.existsSync(path.join(landingRoot, "public/sora-logo.png")), true);
+  assert.equal(OFFICIAL_LOGO_URL, "https://www.sorafertility.com/sora-logo.png");
+  assert.equal(resolveOfficialLogoUrl("http://localhost:3000"), OFFICIAL_LOGO_URL);
+  assert.equal(resolveOfficialLogoUrl("https://www.sorafertility.com/"), OFFICIAL_LOGO_URL);
+
+  const emailContent = formatRecoveryEmailContent({
+    order: { order_ref: "SORA-20261211-LOGO1", customer_name: "Ananya", currency: "INR", total_paise: 29900 },
+    items: [{ product_title: "PCOS Guide", quantity: 1, unit_price_paise: 29900 }],
+    recoveryUrl: "https://www.sorafertility.com/checkout?recover=tok_1",
+  });
+  assert.match(emailContent.html, /<img[^>]+src="https:\/\/www\.sorafertility\.com\/sora-logo\.png"/);
+  assert.match(emailContent.html, /alt="SORA Fertility"/);
+  assert.match(emailContent.html, /width="132"/);
+  assert.match(emailContent.html, /display:block/);
+  assert.match(emailContent.html, /height:auto/);
+  assert.equal(/text-transform:uppercase;color:#B85D6F;">SORA Fertility</i.test(emailContent.html), false);
+
+  // CRON_SECRET verification
+  assert.equal(verifyCronAuthorization("Bearer secret123", "").status, 503);
+  assert.equal(verifyCronAuthorization("Bearer wrong", "secret123").status, 401);
+  assert.equal(verifyCronAuthorization("Bearer secret123", "secret123").ok, true);
+
+  // Safe single-order targeting via targetOrderId
+  const store = createMemoryCommerceStore();
+  const prod = makeProduct({ price_paise: 29900 });
+  const t0 = new Date("2026-12-11T10:00:00Z");
+
+  const unpaidTestOrd = await store.createPendingOrder({
+    order: {
+      order_ref: "SORA-20261211-TARG1",
+      customer_email: "test-target@example.com",
+      customer_name: "Test Target",
+      status: "pending",
+      currency: "INR",
+      subtotal_paise: 29900,
+      total_paise: 29900,
+      provider: "razorpay",
+      razorpay_order_id: "order_targ_1",
+      created_at: t0.toISOString(),
+    },
+    items: [
+      { product_id: prod.id, product_slug: prod.slug, product_title: prod.title, unit_price_paise: 29900, quantity: 1, currency: "INR" },
+    ],
+  });
+
+  const otherUnpaidOrd = await store.createPendingOrder({
+    order: {
+      order_ref: "SORA-20261211-OTHER1",
+      customer_email: "other-customer@example.com",
+      customer_name: "Other Customer",
+      status: "pending",
+      currency: "INR",
+      subtotal_paise: 29900,
+      total_paise: 29900,
+      provider: "razorpay",
+      razorpay_order_id: "order_other_1",
+      created_at: t0.toISOString(),
+    },
+    items: [
+      { product_id: prod.id, product_slug: prod.slug, product_title: prod.title, unit_price_paise: 29900, quantity: 1, currency: "INR" },
+    ],
+  });
+
+  const paidOrd = await store.createPendingOrder({
+    order: {
+      order_ref: "SORA-20261211-PAID1",
+      customer_email: "paid@example.com",
+      customer_name: "Paid Customer",
+      status: "paid",
+      currency: "INR",
+      subtotal_paise: 29900,
+      total_paise: 29900,
+      provider: "razorpay",
+      razorpay_order_id: "order_paid_1",
+      created_at: t0.toISOString(),
+    },
+    items: [
+      { product_id: prod.id, product_slug: prod.slug, product_title: prod.title, unit_price_paise: 29900, quantity: 1, currency: "INR" },
+    ],
+  });
+
+  const { client: resendClient, sent } = makeMockResend("ok");
+  const rzp = makeMockRzp({
+    ordersById: {
+      order_targ_1: { id: "order_targ_1", status: "created", amount: 29900, currency: "INR" },
+      order_other_1: { id: "order_other_1", status: "created", amount: 29900, currency: "INR" },
+    },
+    paymentsByOrder: { order_targ_1: [], order_other_1: [] },
+  });
+  const env = { RESEND_API_KEY: "re_live_mock", RESEND_FROM_EMAIL: "SORA <hello@sorafertility.com>" };
+
+  // Before 15-minute delay: targeted order is not sent yet
+  const beforeDelay = await processScheduledRecoveries({
+    store,
+    resendClient,
+    razorpayClient: rzp,
+    siteOrigin: "http://localhost:3000",
+    env,
+    now: new Date(t0.getTime() + (ABANDONED_CHECKOUT_MINUTES - 1) * 60_000),
+    targetOrderId: unpaidTestOrd.order.id,
+  });
+  assert.equal(beforeDelay.sent, 0);
+  assert.equal(beforeDelay.details[0].reason, "retry_window_active");
+  assert.equal(sent.length, 0);
+
+  // After 15-minute delay: ONLY targeted unpaid order receives 1 email; otherUnpaidOrd is untouched
+  const afterDelay = await processScheduledRecoveries({
+    store,
+    resendClient,
+    razorpayClient: rzp,
+    siteOrigin: "http://localhost:3000",
+    env,
+    now: new Date(t0.getTime() + (ABANDONED_CHECKOUT_MINUTES + 1) * 60_000),
+    targetOrderId: unpaidTestOrd.order.id,
+  });
+  assert.equal(afterDelay.targetedOrderId, unpaidTestOrd.order.id);
+  assert.equal(afterDelay.checked, 1);
+  assert.equal(afterDelay.sent, 1);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].payload.to, "test-target@example.com");
+  assert.match(sent[0].payload.html, /https:\/\/www\.sorafertility\.com\/sora-logo\.png/);
+  assert.equal(await store.getRecoveryByOrderId(otherUnpaidOrd.order.id), null);
+
+  // Re-running for same targetOrderId never sends a duplicate
+  const repeatRun = await processScheduledRecoveries({
+    store,
+    resendClient,
+    razorpayClient: rzp,
+    siteOrigin: "http://localhost:3000",
+    env,
+    now: new Date(t0.getTime() + (ABANDONED_CHECKOUT_MINUTES + 5) * 60_000),
+    targetOrderId: unpaidTestOrd.order.id,
+  });
+  assert.equal(repeatRun.sent, 0);
+  assert.equal(sent.length, 1);
+
+  // Paid order never receives recovery email
+  const paidRun = await processScheduledRecoveries({
+    store,
+    resendClient,
+    razorpayClient: rzp,
+    siteOrigin: "http://localhost:3000",
+    env,
+    now: new Date(t0.getTime() + (ABANDONED_CHECKOUT_MINUTES + 5) * 60_000),
+    targetOrderId: paidOrd.order.id,
+  });
+  assert.equal(paidRun.sent, 0);
+  assert.equal(paidRun.skippedPaid, 1);
+  assert.equal(paidRun.details[0].reason, "already_paid");
+  assert.equal(sent.length, 1);
 });
