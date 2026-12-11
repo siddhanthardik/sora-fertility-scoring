@@ -4,6 +4,12 @@ import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
 import SuperadminShell from "@/components/SuperadminShell";
 import { formatPriceMinorUnits } from "@/lib/commerce/format";
+import {
+  NO_PAYMENT_ATTEMPT_EXPLANATION,
+  UNAVAILABLE_FAILURE_REASON,
+  buildOrderDiagnosticsSummary,
+  formatPaymentFailureReason,
+} from "@/lib/commerce/diagnostics";
 
 const ORDER_BADGES = {
   paid: { bg: "#E7F4EC", color: "#1B6E3D" },
@@ -16,6 +22,7 @@ const ORDER_BADGES = {
 export default function SuperadminOrdersPage() {
   const [metrics, setMetrics] = useState(null);
   const [recoveryMetrics, setRecoveryMetrics] = useState(null);
+  const [funnelMetrics, setFunnelMetrics] = useState(null);
   const [orders, setOrders] = useState([]);
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -66,6 +73,7 @@ export default function SuperadminOrdersPage() {
       if (analyticsRes.ok && analyticsData.success) {
         setMetrics(analyticsData.metrics);
         setRecoveryMetrics(analyticsData.recoveryAnalytics || null);
+        setFunnelMetrics(analyticsData.funnelMetrics || null);
       }
       if (productsRes.ok && productsData.success) setProducts(productsData.products || []);
     } catch {
@@ -266,6 +274,47 @@ export default function SuperadminOrdersPage() {
         </section>
       )}
 
+      {funnelMetrics && (
+        <section style={{ marginBottom: "22px", background: "#fff", border: "1px solid #EAE0D8", borderRadius: "14px", padding: "14px 16px" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: "8px", alignItems: "center", marginBottom: "10px" }}>
+            <div style={{ fontSize: "0.78rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "#7C6D73" }}>
+              Checkout Conversion Funnel
+            </div>
+            <div style={{ fontSize: "0.76rem", color: "#6E5D63" }}>
+              GTM/GA4: <strong>{funnelMetrics.integrations?.gtmConfigured ? "Configured" : "Not configured"}</strong>
+              {" • "}Meta Pixel: <strong>{funnelMetrics.integrations?.metaPixelConfigured ? "Configured" : "Not configured"}</strong>
+            </div>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "10px", marginBottom: "10px" }}>
+            {[
+              { label: "Product Visits", value: String(funnelMetrics.counts?.product_page_viewed ?? 0) },
+              { label: "Checkout Starts", value: `${funnelMetrics.counts?.checkout_started ?? 0} (${funnelMetrics.conversionRates?.visitToCheckoutPct ?? 0}%)` },
+              { label: "RZP Orders Created", value: `${funnelMetrics.counts?.razorpay_order_created ?? 0} (${funnelMetrics.conversionRates?.checkoutToOrderPct ?? 0}%)` },
+              { label: "Payment Attempts", value: `${funnelMetrics.counts?.payment_attempted ?? 0} (${funnelMetrics.conversionRates?.orderToAttemptPct ?? 0}%)` },
+              { label: "Failed Payments", value: String(funnelMetrics.counts?.payment_failed ?? 0) },
+              { label: "Verified Purchases", value: `${funnelMetrics.counts?.purchase_completed ?? 0} (${funnelMetrics.conversionRates?.checkoutToPurchasePct ?? 0}% of checkouts)` },
+            ].map((item) => (
+              <div key={item.label} style={{ background: "#FAF6F2", borderRadius: "10px", padding: "10px 12px" }}>
+                <div style={{ fontSize: "0.75rem", color: "#6E5D63" }}>{item.label}</div>
+                <div style={{ fontSize: "1.02rem", fontWeight: 700, color: "#3C1628" }}>{item.value}</div>
+              </div>
+            ))}
+          </div>
+          <div style={{ fontSize: "0.8rem", color: "#5C4D52", display: "flex", flexWrap: "wrap", gap: "16px" }}>
+            <span>
+              <strong>In-App Browsers (IG/FB):</strong> {funnelMetrics.inAppPerformance?.inApp?.checkout_started ?? 0} checkouts,{" "}
+              {funnelMetrics.inAppPerformance?.inApp?.payment_failed ?? 0} failed,{" "}
+              {funnelMetrics.inAppPerformance?.inApp?.purchase_completed ?? 0} purchased ({funnelMetrics.inAppPerformance?.inApp?.completionRatePct ?? 0}%)
+            </span>
+            <span>
+              <strong>Standard Browsers:</strong> {funnelMetrics.inAppPerformance?.standardBrowser?.checkout_started ?? 0} checkouts,{" "}
+              {funnelMetrics.inAppPerformance?.standardBrowser?.payment_failed ?? 0} failed,{" "}
+              {funnelMetrics.inAppPerformance?.standardBrowser?.purchase_completed ?? 0} purchased ({funnelMetrics.inAppPerformance?.standardBrowser?.completionRatePct ?? 0}%)
+            </span>
+          </div>
+        </section>
+      )}
+
       {error && (
         <div style={{ background: "#FCE8E6", color: "#9E2A2B", padding: "12px 16px", borderRadius: "10px", marginBottom: "16px" }}>{error}</div>
       )}
@@ -388,28 +437,70 @@ export default function SuperadminOrdersPage() {
             {detailLoading ? (
               <p>Loading order details...</p>
             ) : (
+              (() => {
+                const diag =
+                  selectedOrder.diagnostics ||
+                  buildOrderDiagnosticsSummary({
+                    order: selectedOrder.order,
+                    payments: selectedOrder.payments || [],
+                    webhookEvents: selectedOrder.webhookEvents || [],
+                    recovery: selectedOrder.recovery || null,
+                  });
+                const classStyle =
+                  diag.classification === "successful"
+                    ? { bg: "#E7F4EC", color: "#1B6E3D" }
+                    : diag.classification === "failed_payment"
+                    ? { bg: "#FCE8E6", color: "#9E2A2B" }
+                    : diag.classification === "abandoned_checkout"
+                    ? { bg: "#FEF3C7", color: "#92400E" }
+                    : { bg: "#F3EFEA", color: "#5C4D52" };
+
+                return (
               <div style={{ display: "grid", gap: "16px", fontSize: "0.88rem" }}>
-                <div style={{ background: "#FAF6F2", padding: "14px", borderRadius: "10px" }}>
+                <div style={{ background: "#FAF6F2", padding: "14px", borderRadius: "10px", display: "grid", gap: "5px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
+                    <span style={{ padding: "3px 10px", borderRadius: "999px", fontSize: "0.78rem", fontWeight: 700, background: classStyle.bg, color: classStyle.color }}>
+                      {diag.classificationLabel}
+                    </span>
+                    <span style={{ fontSize: "0.78rem", color: "#6E5D63" }}>
+                      Attempts: <strong>{diag.attemptCount}</strong>
+                    </span>
+                  </div>
                   <div><strong>Internal Order ID:</strong> <code>{selectedOrder.order.id}</code></div>
                   <div><strong>Order Ref:</strong> {selectedOrder.order.order_ref}</div>
-                  <div><strong>Customer:</strong> {selectedOrder.order.customer_name || "-"} ({selectedOrder.order.customer_email})</div>
+                  <div><strong>Customer:</strong> {selectedOrder.order.customer_name || "Not provided"} ({selectedOrder.order.customer_email})</div>
+                  <div><strong>Customer Phone:</strong> {diag.customerPhone || "Not provided (pre-phone checkout)"}</div>
                   <div><strong>Amount:</strong> {formatPriceMinorUnits(selectedOrder.order.total_paise, selectedOrder.order.currency)}</div>
-                  <div><strong>Status:</strong> {selectedOrder.order.status}</div>
-                  <div><strong>Razorpay Order:</strong> {selectedOrder.order.razorpay_order_id || "-"}</div>
-                  {selectedOrder.order.status === "pending" && (
+                  <div><strong>Payment Status:</strong> {diag.paymentStatus}</div>
+                  <div><strong>Payment Method:</strong> {diag.paymentMethod || "Unavailable (no payment attempt recorded)"}</div>
+                  <div><strong>Razorpay Order:</strong> {selectedOrder.order.razorpay_order_id || "Not created"}</div>
+                  <div><strong>Razorpay Payment ID:</strong> {diag.razorpayPaymentId || "None recorded"}</div>
+                  <div><strong>Last Reconciled:</strong> {diag.lastReconciledAt ? new Date(diag.lastReconciledAt).toLocaleString("en-IN") : "Not reconciled yet"}</div>
+                  {(selectedOrder.order.status === "pending" || selectedOrder.order.status === "failed") && (
                     <button
                       type="button"
                       onClick={() => handleReconcileOrder(selectedOrder.order.id)}
-                      style={{ marginTop: "10px", padding: "7px 12px", borderRadius: "8px", border: "1px solid #3C1628", background: "#fff", color: "#3C1628", fontWeight: 600, cursor: "pointer" }}
+                      style={{ marginTop: "8px", justifySelf: "start", padding: "7px 12px", borderRadius: "8px", border: "1px solid #3C1628", background: "#fff", color: "#3C1628", fontWeight: 600, cursor: "pointer" }}
                     >
                       Reconcile with Razorpay
                     </button>
                   )}
                   {reconcileMsg && (
-                    <div style={{ marginTop: "8px", fontSize: "0.82rem", color: "#3C1628", fontWeight: 600 }}>
+                    <div style={{ marginTop: "6px", fontSize: "0.82rem", color: "#3C1628", fontWeight: 600 }}>
                       {reconcileMsg}
                     </div>
                   )}
+                </div>
+
+                <div style={{ background: "#FFF9F7", padding: "14px", borderRadius: "10px", border: "1px solid #F0DFD8", display: "grid", gap: "5px" }}>
+                  <h3 style={{ margin: "0 0 4px", fontSize: "0.95rem", color: "#3C1628" }}>Payment Failure Diagnostics</h3>
+                  <div><strong>Latest Failure Reason:</strong> {diag.latestFailureReason}</div>
+                  {diag.failureReasonExplanation && (
+                    <div style={{ fontSize: "0.8rem", color: "#6E5D63" }}>{diag.failureReasonExplanation}</div>
+                  )}
+                  <div><strong>Error Code:</strong> <code>{diag.errorCode || "None provided by Razorpay"}</code></div>
+                  <div><strong>Error Source:</strong> {diag.errorSource || "None provided by Razorpay"}</div>
+                  <div><strong>Error Step:</strong> {diag.errorStep || "None provided by Razorpay"}</div>
                 </div>
 
                 <div>
@@ -421,19 +512,54 @@ export default function SuperadminOrdersPage() {
                   ))}
                 </div>
 
-                <div>
-                  <h3 style={{ margin: "0 0 8px", fontSize: "0.95rem", color: "#3C1628" }}>Payments ({selectedOrder.payments.length})</h3>
-                  {selectedOrder.payments.length === 0 ? <p style={{ color: "#7C6D73" }}>No payments recorded.</p> : selectedOrder.payments.map((p) => (
-                    <div key={p.id} style={{ padding: "8px", background: "#FAF6F2", borderRadius: "8px", marginBottom: "6px" }}>
-                      <div><strong>{p.razorpay_payment_id}</strong> — {p.status} ({p.verified_via})</div>
-                      <div style={{ fontSize: "0.78rem", color: "#6E5D63" }}>{new Date(p.created_at).toLocaleString("en-IN")}</div>
-                    </div>
-                  ))}
-                </div>
+                <details open={(selectedOrder.payments || []).length > 0}>
+                  <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: "0.95rem", color: "#3C1628", marginBottom: "8px" }}>
+                    Payment Attempts ({selectedOrder.payments.length})
+                  </summary>
+                  {selectedOrder.payments.length === 0 ? (
+                    <p style={{ color: "#7C6D73", margin: "6px 0 0" }}>
+                      {NO_PAYMENT_ATTEMPT_EXPLANATION}
+                    </p>
+                  ) : (
+                    [...selectedOrder.payments]
+                      .sort((a, b) => (a.attempt_number || 1) - (b.attempt_number || 1))
+                      .map((p, idx) => (
+                      <div key={p.id} style={{ padding: "10px", background: "#FAF6F2", borderRadius: "8px", marginBottom: "8px", border: "1px solid #EFE7DF", display: "grid", gap: "4px", fontSize: "0.82rem" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", gap: "8px" }}>
+                          <strong>Attempt #{p.attempt_number || idx + 1} • {p.razorpay_payment_id}</strong>
+                          <span style={{ fontWeight: 700 }}>{p.status}</span>
+                        </div>
+                        <div><strong>Date & Time:</strong> {new Date(p.attempt_timestamp || p.failed_at || p.created_at).toLocaleString("en-IN")}</div>
+                        <div><strong>Payment Method:</strong> {p.payment_method || p.raw_summary?.method || UNAVAILABLE_FAILURE_REASON}</div>
+                        <div><strong>Event Source:</strong> {p.event_source || p.verified_via || "unknown"}</div>
+                        {p.bank_reference_id && (
+                          <div><strong>Bank / RRN Reference:</strong> <code>{p.bank_reference_id}</code></div>
+                        )}
+                        {p.status === "failed" && (
+                          <>
+                            <div><strong>Error Code:</strong> <code>{p.error_code || p.raw_summary?.error_code || UNAVAILABLE_FAILURE_REASON}</code></div>
+                            <div><strong>Error Description:</strong> {formatPaymentFailureReason(p)}</div>
+                            <div><strong>Error Source:</strong> {p.error_source || p.raw_summary?.error_source || UNAVAILABLE_FAILURE_REASON}</div>
+                            <div><strong>Error Step:</strong> {p.error_step || p.raw_summary?.error_step || UNAVAILABLE_FAILURE_REASON}</div>
+                            <div><strong>Error Reason:</strong> {p.error_reason || p.raw_summary?.error_reason || UNAVAILABLE_FAILURE_REASON}</div>
+                          </>
+                        )}
+                        <details style={{ marginTop: "4px" }}>
+                          <summary style={{ cursor: "pointer", fontSize: "0.76rem", color: "#6E5D63" }}>
+                            Technical Diagnostic Details
+                          </summary>
+                          <pre style={{ margin: "6px 0 0", padding: "8px", background: "#fff", borderRadius: "6px", fontSize: "0.72rem", overflowX: "auto", border: "1px solid #EAE0D8" }}>
+                            {JSON.stringify(p.raw_summary || {}, null, 2)}
+                          </pre>
+                        </details>
+                      </div>
+                    ))
+                  )}
+                </details>
 
                 <div>
                   <h3 style={{ margin: "0 0 8px", fontSize: "0.95rem", color: "#3C1628" }}>Webhook Events ({selectedOrder.webhookEvents.length})</h3>
-                  {selectedOrder.webhookEvents.length === 0 ? <p style={{ color: "#7C6D73" }}>No webhook events recorded.</p> : selectedOrder.webhookEvents.map((w) => (
+                  {selectedOrder.webhookEvents.length === 0 ? <p style={{ color: "#7C6D73" }}>No webhook events recorded yet for this Razorpay order.</p> : selectedOrder.webhookEvents.map((w) => (
                     <div key={w.id} style={{ padding: "6px 0", borderBottom: "1px solid #EFE7DF" }}>
                       {w.event_type} — {w.processing_status} ({new Date(w.processed_at).toLocaleString("en-IN")})
                     </div>
@@ -459,21 +585,15 @@ export default function SuperadminOrdersPage() {
                     const rec = selectedOrder.recovery;
                     const isPaid = ord.status === "paid";
                     const isEligible = !isPaid && ord.status !== "refunded" && ord.status !== "cancelled";
-                    const latestFailed = (selectedOrder.payments || []).find((p) => p.status === "failed");
-                    const failureReason =
-                      rec?.failure_reason ||
-                      latestFailed?.raw_summary?.error_description ||
-                      latestFailed?.raw_summary?.error_reason ||
-                      "-";
                     return (
                       <div style={{ display: "grid", gap: "5px", fontSize: "0.84rem" }}>
                         <div><strong>Payment Status:</strong> {ord.status}</div>
-                        <div><strong>Failure Reason:</strong> {failureReason}</div>
+                        <div><strong>Failure Reason:</strong> {diag.latestFailureReason}</div>
                         <div><strong>Recovery Eligibility:</strong> {isPaid ? "Completed (Paid)" : rec?.email_sent_at ? "Already Sent" : isEligible ? "Eligible" : "Not Eligible"}</div>
                         <div><strong>Recovery Email Status:</strong> {rec?.recovery_status || "Not initiated"}</div>
-                        <div><strong>Email Sent At:</strong> {rec?.email_sent_at ? new Date(rec.email_sent_at).toLocaleString("en-IN") : "-"}</div>
-                        <div><strong>Resend Message ID:</strong> <code>{rec?.resend_message_id || "-"}</code></div>
-                        <div><strong>Recovery Link Expiry:</strong> {rec?.token_expires_at ? new Date(rec.token_expires_at).toLocaleString("en-IN") : "-"}</div>
+                        <div><strong>Email Sent At:</strong> {rec?.email_sent_at ? new Date(rec.email_sent_at).toLocaleString("en-IN") : "Not sent"}</div>
+                        <div><strong>Resend Message ID:</strong> <code>{rec?.resend_message_id || "None"}</code></div>
+                        <div><strong>Recovery Link Expiry:</strong> {rec?.token_expires_at ? new Date(rec.token_expires_at).toLocaleString("en-IN") : "Not generated"}</div>
                         <div><strong>Recovery Attempts / Retries:</strong> {rec?.retry_count ?? 0}</div>
                         <div><strong>Completed After Recovery:</strong> {rec?.recovered_at ? `Yes (${new Date(rec.recovered_at).toLocaleString("en-IN")})` : isPaid && rec?.email_sent_at ? "Yes" : "No"}</div>
                         {rec?.last_error && (
@@ -501,6 +621,8 @@ export default function SuperadminOrdersPage() {
                   })()}
                 </div>
               </div>
+                );
+              })()
             )}
           </div>
         </div>

@@ -4,6 +4,12 @@ import {
   getPublishedProductByIdOrSlug,
 } from "./catalog.js";
 import { DEFAULT_PRODUCT_COVER, resolveProductCover } from "./cover.js";
+import { sanitizeCheckoutAnalyticsPayload } from "./analytics.js";
+import {
+  extractPaymentFailureDiagnostics,
+  isPaymentAttemptActiveInProgress,
+  normalizeAndValidatePhone,
+} from "./diagnostics.js";
 import { sendOrderConfirmationEmail } from "./email.js";
 import {
   markOrderRecovered,
@@ -72,11 +78,50 @@ export function getRazorpayServerClient() {
   });
 }
 
+async function recordServerVerifiedPurchaseEvents({ store, order, productSlug = null }) {
+  if (!order || typeof store?.recordCheckoutFunnelEvent !== "function") return;
+  const attr = sanitizeCheckoutAnalyticsPayload(
+    order.attribution && typeof order.attribution === "object" ? order.attribution : {}
+  );
+  const base = {
+    order_ref: order.order_ref,
+    product_slug: productSlug || null,
+    utm_source: attr.utm_source || null,
+    utm_medium: attr.utm_medium || null,
+    utm_campaign: attr.utm_campaign || null,
+    utm_content: attr.utm_content || null,
+    landing_page: attr.landing_page || null,
+    referrer_category: attr.referrer_category || null,
+    device_category: attr.device_category || null,
+    browser_category: attr.browser_category || null,
+    is_in_app_browser: Boolean(attr.is_in_app_browser),
+    in_app_browser_name: attr.in_app_browser_name || null,
+    amount_paise: order.total_paise,
+    currency: order.currency || "INR",
+    event_timestamp: new Date().toISOString(),
+  };
+
+  await store.recordCheckoutFunnelEvent({
+    ...base,
+    event_name: "payment_captured",
+    dedupe_key: `payment_captured:${order.order_ref}`,
+  });
+  await store.recordCheckoutFunnelEvent({
+    ...base,
+    event_name: "purchase_completed",
+    dedupe_key: `purchase_completed:${order.order_ref}`,
+  });
+}
+
 export async function createConsumerCheckout({
   productIdentifier,
   productIdentifiers,
   customerEmail,
   customerName = "",
+  customerPhone = "",
+  customerPhoneCountryCode = "+91",
+  phoneConsent = false,
+  attribution = {},
   userId = null,
   store: storeArg,
   razorpayClient: rzpArg,
@@ -108,6 +153,22 @@ export async function createConsumerCheckout({
 
   const normalizedEmail = customerEmail.trim().toLowerCase();
   const cleanName = typeof customerName === "string" ? customerName.trim().slice(0, 120) : "";
+
+  let normalizedPhone = null;
+  let normalizedPhoneCountryCode = null;
+  let phoneConsentAt = null;
+  if (typeof customerPhone === "string" && customerPhone.trim().length > 0) {
+    const phoneCheck = normalizeAndValidatePhone({
+      phone: customerPhone,
+      countryCode: customerPhoneCountryCode || "+91",
+    });
+    if (!phoneCheck.ok) {
+      return { ok: false, status: 400, message: phoneCheck.message };
+    }
+    normalizedPhone = phoneCheck.e164;
+    normalizedPhoneCountryCode = phoneCheck.countryCode;
+    phoneConsentAt = phoneConsent ? new Date().toISOString() : null;
+  }
 
   const products = [];
   for (const identifier of uniqueIdentifiers) {
@@ -172,6 +233,17 @@ export async function createConsumerCheckout({
     ) {
       const existingItems = await store.getOrderItems(existingPending.order.id);
       if (existingItems.length <= 1) {
+        if (
+          normalizedPhone &&
+          existingPending.order.customer_phone !== normalizedPhone &&
+          typeof store.updateOrderCustomerPhone === "function"
+        ) {
+          await store.updateOrderCustomerPhone(existingPending.order.id, {
+            customer_phone: normalizedPhone,
+            customer_phone_country_code: normalizedPhoneCountryCode,
+            phone_consent_at: phoneConsentAt,
+          });
+        }
         logCheckoutEvent("pending_order_reused", {
           orderRef: existingPending.order.order_ref,
           razorpayOrderId: existingPending.order.razorpay_order_id,
@@ -190,6 +262,7 @@ export async function createConsumerCheckout({
             productTitle: primaryProduct.title,
             productSlug: primaryProduct.slug,
             itemCount: 1,
+            customerPhone: normalizedPhone || existingPending.order.customer_phone || null,
           },
         };
       }
@@ -270,12 +343,20 @@ export async function createConsumerCheckout({
     };
   }
 
+  const cleanAttribution = sanitizeCheckoutAnalyticsPayload(
+    attribution && typeof attribution === "object" ? attribution : {}
+  );
+
   const { order } = await store.createPendingOrder({
     order: {
       order_ref: orderRef,
       user_id: userId || null,
       customer_email: normalizedEmail,
       customer_name: cleanName || null,
+      customer_phone: normalizedPhone,
+      customer_phone_country_code: normalizedPhoneCountryCode,
+      phone_consent_at: phoneConsentAt,
+      attribution: cleanAttribution,
       status: "pending",
       currency: "INR",
       subtotal_paise: totalPaise,
@@ -306,6 +387,7 @@ export async function createConsumerCheckout({
       productTitle: combinedTitle,
       productSlug: primaryProduct.slug,
       itemCount: products.length,
+      customerPhone: order.customer_phone || null,
     },
   };
 }
@@ -358,6 +440,7 @@ export async function verifyConsumerPayment({
   // Verify authoritative payment state/amount/currency from Razorpay when fetch is available
   const razorpayClient = rzpArg ?? getRazorpayServerClient();
   let paymentStatus = "captured";
+  let paymentMethod = null;
   if (razorpayClient?.payments?.fetch) {
     let rzpPayment;
     try {
@@ -391,6 +474,7 @@ export async function verifyConsumerPayment({
     if (rzpPayment.currency !== order.currency) {
       return { ok: false, status: 400, message: "Payment currency mismatch." };
     }
+    const rzpDiag = extractPaymentFailureDiagnostics(rzpPayment, order.razorpay_order_id);
     if (rzpPayment.status === "authorized") {
       await store.recordPayment({
         order_id: order.id,
@@ -401,7 +485,11 @@ export async function verifyConsumerPayment({
         currency: order.currency,
         status: "authorized",
         verified_via: "signature",
-        raw_summary: { status: "authorized" },
+        payment_method: rzpPayment.method || null,
+        bank_reference_id: rzpDiag.bankReferenceId,
+        event_source: "server_api",
+        attempt_timestamp: new Date().toISOString(),
+        raw_summary: { status: "authorized", method: rzpPayment.method || null, bank_reference_id: rzpDiag.bankReferenceId },
       });
       return {
         ok: false,
@@ -416,6 +504,7 @@ export async function verifyConsumerPayment({
       return { ok: false, status: 400, message: "Payment was not captured." };
     }
     paymentStatus = rzpPayment.status;
+    paymentMethod = rzpPayment.method || null;
   }
 
   await store.recordPayment({
@@ -427,7 +516,10 @@ export async function verifyConsumerPayment({
     currency: order.currency,
     status: paymentStatus,
     verified_via: "signature",
-    raw_summary: { status: paymentStatus },
+    payment_method: paymentMethod,
+    event_source: "server_api",
+    attempt_timestamp: new Date().toISOString(),
+    raw_summary: { status: paymentStatus, method: paymentMethod },
   });
 
   if (order.status !== "paid") {
@@ -448,6 +540,11 @@ export async function verifyConsumerPayment({
       accessType: "one_time",
     });
   }
+  await recordServerVerifiedPurchaseEvents({
+    store,
+    order,
+    productSlug: items[0]?.product_slug || null,
+  });
   logCheckoutEvent("payment_verified_and_entitled", {
     orderRef: order.order_ref,
     amountPaise: order.total_paise,
@@ -548,6 +645,7 @@ export async function processConsumerWebhookEvent({
       return { ok: false, status: 400, message: "Webhook amount or currency mismatch." };
     }
 
+    const capDiag = extractPaymentFailureDiagnostics(paymentEntity, rzpOrderId);
     if (rzpPaymentId) {
       await store.recordPayment({
         order_id: order.id,
@@ -558,7 +656,11 @@ export async function processConsumerWebhookEvent({
         currency: currencyVal,
         status: "captured",
         verified_via: "webhook",
-        raw_summary: { event: eventType },
+        payment_method: paymentEntity?.method || null,
+        bank_reference_id: capDiag.bankReferenceId,
+        event_source: "webhook",
+        attempt_timestamp: capDiag.failedAt || new Date().toISOString(),
+        raw_summary: { event: eventType, method: paymentEntity?.method || null, bank_reference_id: capDiag.bankReferenceId },
       });
     }
 
@@ -577,35 +679,57 @@ export async function processConsumerWebhookEvent({
           accessType: "one_time",
         });
       }
+      await recordServerVerifiedPurchaseEvents({
+        store,
+        order,
+        productSlug: items[0]?.product_slug || null,
+      });
     }
   } else if (eventType === "payment.failed") {
-    if (rzpPaymentId) {
+    const diag = extractPaymentFailureDiagnostics(paymentEntity, rzpOrderId);
+    const attemptPaymentId = diag.razorpayPaymentId || `wh_fail_${rzpOrderId}_${eventId}`;
+    // Out-of-order guard: never overwrite a paid/refunded order or captured payment
+    if (order.status !== "paid" && order.status !== "refunded") {
       await store.recordPayment({
         order_id: order.id,
         provider: "razorpay",
         razorpay_order_id: rzpOrderId,
-        razorpay_payment_id: rzpPaymentId,
+        razorpay_payment_id: attemptPaymentId,
         amount_paise: Number(paymentEntity?.amount || order.total_paise),
         currency: paymentEntity?.currency || order.currency,
         status: "failed",
         verified_via: "webhook",
+        payment_method: diag.paymentMethod,
+        error_code: diag.errorCode,
+        error_description: diag.errorDescription,
+        error_source: diag.errorSource,
+        error_step: diag.errorStep,
+        error_reason: diag.errorReason,
+        bank_reference_id: diag.bankReferenceId,
+        event_source: "webhook",
+        attempt_timestamp: diag.failedAt,
+        failed_at: diag.failedAt,
         raw_summary: {
           event: eventType,
-          error_code: paymentEntity?.error_code || null,
-          error_description: paymentEntity?.error_description || null,
-          error_reason: paymentEntity?.error_reason || null,
-          method: paymentEntity?.method || null,
+          error_code: diag.errorCode,
+          error_description: diag.errorDescription,
+          error_source: diag.errorSource,
+          error_step: diag.errorStep,
+          error_reason: diag.errorReason,
+          bank_reference_id: diag.bankReferenceId,
+          method: diag.paymentMethod,
+          failed_at: diag.failedAt,
         },
       });
-    }
-    // Do not permanently mark the order failed when one attempt fails;
-    // record recovery eligibility with a ~2 minute retry grace window.
-    if (typeof store.upsertRecoveryRecord === "function") {
-      await recordFailedPaymentAttemptForRecovery({
-        order,
-        paymentEntity,
-        store,
-      });
+      // Do not permanently mark the order failed when one attempt fails;
+      // record recovery eligibility with a ~2 minute retry grace window.
+      if (typeof store.upsertRecoveryRecord === "function") {
+        await recordFailedPaymentAttemptForRecovery({
+          order,
+          paymentEntity,
+          store,
+        });
+      }
     }
   } else if (eventType === "refund.created" || eventType === "payment.refunded") {
     await store.updateOrderStatus(order.id, "refunded");
@@ -749,6 +873,7 @@ export async function reconcileConsumerOrder({
   orderRef,
   store: storeArg,
   razorpayClient: rzpArg,
+  now = new Date(),
 }) {
   if (!orderRef) {
     return { ok: false, status: 400, message: "Order reference is required." };
@@ -772,6 +897,73 @@ export async function reconcileConsumerOrder({
 
   const res = await razorpayClient.orders.fetchPayments(order.razorpay_order_id);
   const payments = Array.isArray(res?.items) ? res.items : [];
+  const nowIso = new Date().toISOString();
+  if (typeof store.updateOrderLastReconciledAt === "function") {
+    await store.updateOrderLastReconciledAt(order.id, nowIso);
+  }
+
+  // Persist every failed attempt returned by Razorpay with full diagnostics
+  const failedPayments = payments.filter((p) => p.status === "failed");
+  for (const failedPay of failedPayments) {
+    const diag = extractPaymentFailureDiagnostics(failedPay, order.razorpay_order_id);
+    if (diag.razorpayPaymentId) {
+      await store.recordPayment({
+        order_id: order.id,
+        provider: "razorpay",
+        razorpay_order_id: order.razorpay_order_id,
+        razorpay_payment_id: diag.razorpayPaymentId,
+        amount_paise: Number(failedPay.amount || order.total_paise),
+        currency: failedPay.currency || order.currency,
+        status: "failed",
+        verified_via: "api",
+        payment_method: diag.paymentMethod,
+        error_code: diag.errorCode,
+        error_description: diag.errorDescription,
+        error_source: diag.errorSource,
+        error_step: diag.errorStep,
+        error_reason: diag.errorReason,
+        bank_reference_id: diag.bankReferenceId,
+        event_source: "reconciliation",
+        attempt_timestamp: diag.failedAt,
+        failed_at: diag.failedAt,
+        raw_summary: {
+          event: "reconcile.failed",
+          error_code: diag.errorCode,
+          error_description: diag.errorDescription,
+          error_source: diag.errorSource,
+          error_step: diag.errorStep,
+          error_reason: diag.errorReason,
+          bank_reference_id: diag.bankReferenceId,
+          method: diag.paymentMethod,
+          failed_at: diag.failedAt,
+        },
+      });
+    }
+  }
+
+  // Also record any authorized / processing payments so recovery safety & Superadmin see them
+  const inProgressPayments = payments.filter((p) => p.status === "authorized" || p.status === "created");
+  for (const progPay of inProgressPayments) {
+    const progDiag = extractPaymentFailureDiagnostics(progPay, order.razorpay_order_id);
+    if (progPay.id) {
+      await store.recordPayment({
+        order_id: order.id,
+        provider: "razorpay",
+        razorpay_order_id: order.razorpay_order_id,
+        razorpay_payment_id: progPay.id,
+        amount_paise: Number(progPay.amount || order.total_paise),
+        currency: progPay.currency || order.currency,
+        status: progPay.status,
+        verified_via: "api",
+        payment_method: progDiag.paymentMethod,
+        bank_reference_id: progDiag.bankReferenceId,
+        event_source: "reconciliation",
+        attempt_timestamp: progDiag.failedAt || nowIso,
+        raw_summary: { status: progPay.status, method: progDiag.paymentMethod, bank_reference_id: progDiag.bankReferenceId },
+      });
+    }
+  }
+
   const captured = payments.find(
     (p) =>
       p.status === "captured" &&
@@ -780,6 +972,7 @@ export async function reconcileConsumerOrder({
   );
 
   if (captured) {
+    const capDiag = extractPaymentFailureDiagnostics(captured, order.razorpay_order_id);
     await store.recordPayment({
       order_id: order.id,
       provider: "razorpay",
@@ -789,7 +982,11 @@ export async function reconcileConsumerOrder({
       currency: captured.currency,
       status: "captured",
       verified_via: "api",
-      raw_summary: { status: "captured", reconciled: true },
+      payment_method: captured.method || null,
+      bank_reference_id: capDiag.bankReferenceId,
+      event_source: "reconciliation",
+      attempt_timestamp: capDiag.failedAt || nowIso,
+      raw_summary: { status: "captured", method: captured.method || null, bank_reference_id: capDiag.bankReferenceId, reconciled: true },
     });
     await store.updateOrderStatus(order.id, "paid");
     if (typeof store.getRecoveryByOrderId === "function") {
@@ -805,14 +1002,180 @@ export async function reconcileConsumerOrder({
         accessType: "one_time",
       });
     }
-    return { ok: true, status: 200, orderStatus: "paid", reconciled: true };
+    await recordServerVerifiedPurchaseEvents({
+      store,
+      order,
+      productSlug: items[0]?.product_slug || null,
+    });
+    return {
+      ok: true,
+      status: 200,
+      orderStatus: "paid",
+      reconciled: true,
+      hasInProgressPayment: false,
+      lastReconciledAt: nowIso,
+    };
   }
 
-  const hasFailed = payments.some((p) => p.status === "failed");
-  if (hasFailed && order.status === "pending") {
-    await store.updateOrderStatus(order.id, "failed");
-    return { ok: true, status: 200, orderStatus: "failed", reconciled: true };
+  const activeInProgressPayments = inProgressPayments.filter((p) =>
+    isPaymentAttemptActiveInProgress(p, now)
+  );
+  if (activeInProgressPayments.length > 0) {
+    return {
+      ok: true,
+      status: 200,
+      orderStatus: order.status,
+      reconciled: true,
+      hasInProgressPayment: true,
+      inProgressStatus: activeInProgressPayments[0].status,
+      lastReconciledAt: nowIso,
+    };
   }
 
-  return { ok: true, status: 200, orderStatus: order.status, reconciled: false };
+  if (failedPayments.length > 0) {
+    if (typeof store.upsertRecoveryRecord === "function") {
+      await recordFailedPaymentAttemptForRecovery({
+        order,
+        paymentEntity: failedPayments[failedPayments.length - 1],
+        store,
+      });
+    }
+    if (order.status === "pending") {
+      await store.updateOrderStatus(order.id, "failed");
+      return { ok: true, status: 200, orderStatus: "failed", reconciled: true, hasInProgressPayment: false, lastReconciledAt: nowIso };
+    }
+    return { ok: true, status: 200, orderStatus: order.status, reconciled: true, hasInProgressPayment: false, lastReconciledAt: nowIso };
+  }
+
+  return { ok: true, status: 200, orderStatus: order.status, reconciled: false, hasInProgressPayment: false, lastReconciledAt: nowIso };
+}
+
+/**
+ * Record a failed Razorpay Checkout JS callback attempt (`rzp.on("payment.failed", ...)`)
+ * safely on the server so diagnostics are never lost when webhooks are delayed or missed.
+ */
+export async function recordConsumerPaymentFailure({
+  orderRef,
+  razorpayOrderId,
+  razorpayPaymentId,
+  method = null,
+  error = null,
+  store: storeArg,
+  razorpayClient: rzpArg,
+}) {
+  if (!orderRef && !razorpayOrderId) {
+    return { ok: false, status: 400, message: "Order reference or Razorpay order ID is required." };
+  }
+
+  const store = storeArg ?? createSupabaseCommerceStore();
+  const order = orderRef
+    ? await store.getOrderByRef(orderRef)
+    : await store.getOrderByRazorpayOrderId(razorpayOrderId);
+
+  if (!order) {
+    return { ok: false, status: 404, message: "Order not found." };
+  }
+
+  if (razorpayOrderId && order.razorpay_order_id && order.razorpay_order_id !== razorpayOrderId) {
+    return { ok: false, status: 400, message: "Order reference does not match Razorpay order ID." };
+  }
+
+  if (order.status === "paid" || order.status === "refunded") {
+    return { ok: true, status: 200, ignored: true, reason: "already_paid" };
+  }
+
+  let diag = extractPaymentFailureDiagnostics(
+    {
+      razorpay_payment_id: razorpayPaymentId,
+      razorpay_order_id: razorpayOrderId || order.razorpay_order_id,
+      method,
+      error,
+    },
+    order.razorpay_order_id
+  );
+
+  // Enrich from Razorpay server API if payment ID or method is missing
+  const razorpayClient = rzpArg ?? getRazorpayServerClient();
+  if ((!diag.razorpayPaymentId || !diag.paymentMethod) && order.razorpay_order_id && razorpayClient?.orders?.fetchPayments) {
+    try {
+      const rzpRes = await razorpayClient.orders.fetchPayments(order.razorpay_order_id);
+      const items = Array.isArray(rzpRes?.items) ? rzpRes.items : [];
+      const matched =
+        (diag.razorpayPaymentId && items.find((p) => p.id === diag.razorpayPaymentId)) ||
+        items.filter((p) => p.status === "failed").slice(-1)[0] ||
+        null;
+      if (matched) {
+        const apiDiag = extractPaymentFailureDiagnostics(matched, order.razorpay_order_id);
+        diag = {
+          razorpayPaymentId: diag.razorpayPaymentId || apiDiag.razorpayPaymentId,
+          razorpayOrderId: diag.razorpayOrderId || apiDiag.razorpayOrderId,
+          paymentMethod: diag.paymentMethod || apiDiag.paymentMethod,
+          errorCode: diag.errorCode || apiDiag.errorCode,
+          errorDescription: diag.errorDescription || apiDiag.errorDescription,
+          errorSource: diag.errorSource || apiDiag.errorSource,
+          errorStep: diag.errorStep || apiDiag.errorStep,
+          errorReason: diag.errorReason || apiDiag.errorReason,
+          failedAt: apiDiag.failedAt || diag.failedAt,
+        };
+      }
+    } catch {
+      // Proceed with callback diagnostics if Razorpay API enrichment fails
+    }
+  }
+
+  const existingPayments =
+    typeof store.getPaymentsByOrderId === "function"
+      ? await store.getPaymentsByOrderId(order.id)
+      : [];
+
+  const attemptPaymentId =
+    diag.razorpayPaymentId ||
+    `cb_fail_${order.razorpay_order_id || order.order_ref}_${existingPayments.length + 1}_${Date.now()}`;
+
+  const payment = await store.recordPayment({
+    order_id: order.id,
+    provider: "razorpay",
+    razorpay_order_id: order.razorpay_order_id || razorpayOrderId || "unknown",
+    razorpay_payment_id: attemptPaymentId,
+    amount_paise: order.total_paise,
+    currency: order.currency,
+    status: "failed",
+    verified_via: "checkout_callback",
+    payment_method: diag.paymentMethod,
+    error_code: diag.errorCode,
+    error_description: diag.errorDescription,
+    error_source: diag.errorSource,
+    error_step: diag.errorStep,
+    error_reason: diag.errorReason,
+    bank_reference_id: diag.bankReferenceId,
+    event_source: "checkout_callback",
+    attempt_timestamp: diag.failedAt,
+    failed_at: diag.failedAt,
+    raw_summary: {
+      event: "checkout.payment.failed",
+      error_code: diag.errorCode,
+      error_description: diag.errorDescription,
+      error_source: diag.errorSource,
+      error_step: diag.errorStep,
+      error_reason: diag.errorReason,
+      bank_reference_id: diag.bankReferenceId,
+      method: diag.paymentMethod,
+      failed_at: diag.failedAt,
+    },
+  });
+
+  if (typeof store.upsertRecoveryRecord === "function") {
+    await recordFailedPaymentAttemptForRecovery({
+      order,
+      paymentEntity: {
+        id: attemptPaymentId,
+        error_code: diag.errorCode,
+        error_description: diag.errorDescription,
+        error_reason: diag.errorReason,
+      },
+      store,
+    });
+  }
+
+  return { ok: true, status: 200, payment };
 }

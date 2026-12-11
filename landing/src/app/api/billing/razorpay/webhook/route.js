@@ -116,10 +116,11 @@ export async function POST(request) {
       );
     }
 
-    // 2. Consumer Digital Product Commerce (Phase 2 + Phase 17)
+    // 2. Consumer Digital Product Commerce (Phase 2 + Phase 17 + Phase 18)
     if (
       notes?.type === "consumer_digital_product" ||
       eventType === "order.paid" ||
+      eventType === "payment.failed" ||
       eventType === "refund.created" ||
       eventType === "payment.refunded"
     ) {

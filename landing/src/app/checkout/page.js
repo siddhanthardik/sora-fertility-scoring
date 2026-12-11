@@ -5,6 +5,7 @@ import {
   toPublicProductDTO,
 } from "@/lib/commerce/catalog";
 import { getConsumerSession } from "@/lib/consumer-auth";
+import { supabaseAdmin } from "@/app/lib/supabaseClient";
 
 export const revalidate = 0;
 
@@ -23,9 +24,21 @@ export default async function CheckoutPage({ searchParams }) {
   const published = cartMode ? await listPublishedProducts() : [];
 
   let consumerEmail = "";
+  let consumerPhone = "";
   try {
     const session = await getConsumerSession();
     consumerEmail = session?.user?.email || "";
+    if (session?.user?.id && supabaseAdmin) {
+      const { data: priorOrder } = await supabaseAdmin
+        .from("consumer_orders")
+        .select("customer_phone")
+        .eq("user_id", session.user.id)
+        .not("customer_phone", "is", null)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      consumerPhone = priorOrder?.customer_phone || "";
+    }
   } catch {
     consumerEmail = "";
   }
@@ -37,6 +50,7 @@ export default async function CheckoutPage({ searchParams }) {
       recoverToken={recoverToken}
       catalogProducts={published.map(toPublicProductDTO)}
       initialEmail={consumerEmail}
+      initialPhone={consumerPhone}
     />
   );
 }

@@ -13,6 +13,8 @@ export function createMemoryCommerceStore(initial = {}) {
   const accessTokens = new Map();
   const webhookEvents = new Map();
   const recoveries = new Map();
+  const checkoutEvents = [];
+  const checkoutDedupeKeys = new Set();
 
   for (const o of initial.orders || []) orders.set(o.id, { ...o });
   for (const i of initial.orderItems || []) orderItems.set(i.id, { ...i });
@@ -80,6 +82,28 @@ export function createMemoryCommerceStore(initial = {}) {
       return updated;
     },
 
+    async updateOrderLastReconciledAt(orderId, timestamp = new Date().toISOString()) {
+      const existing = orders.get(orderId);
+      if (!existing) return null;
+      const updated = { ...existing, last_reconciled_at: timestamp, updated_at: timestamp };
+      orders.set(orderId, updated);
+      return updated;
+    },
+
+    async updateOrderCustomerPhone(orderId, { customer_phone, customer_phone_country_code, phone_consent_at }) {
+      const existing = orders.get(orderId);
+      if (!existing) return null;
+      const updated = {
+        ...existing,
+        customer_phone: customer_phone ?? existing.customer_phone ?? null,
+        customer_phone_country_code: customer_phone_country_code ?? existing.customer_phone_country_code ?? null,
+        phone_consent_at: phone_consent_at ?? existing.phone_consent_at ?? null,
+        updated_at: new Date().toISOString(),
+      };
+      orders.set(orderId, updated);
+      return updated;
+    },
+
     async getPaymentByRazorpayPaymentId(razorpayPaymentId) {
       for (const p of payments.values()) {
         if (p.razorpay_payment_id === razorpayPaymentId) return { ...p };
@@ -90,12 +114,42 @@ export function createMemoryCommerceStore(initial = {}) {
     async recordPayment(payment) {
       const existing = await this.getPaymentByRazorpayPaymentId(payment.razorpay_payment_id);
       if (existing) {
-        const updated = { ...existing, ...payment, updated_at: new Date().toISOString() };
+        if (
+          (existing.status === "captured" || existing.status === "refunded") &&
+          payment.status !== "captured" &&
+          payment.status !== "refunded"
+        ) {
+          return existing;
+        }
+        const updated = {
+          ...existing,
+          ...payment,
+          payment_method: payment.payment_method ?? existing.payment_method ?? null,
+          error_code: payment.error_code ?? existing.error_code ?? null,
+          error_description: payment.error_description ?? existing.error_description ?? null,
+          error_source: payment.error_source ?? existing.error_source ?? null,
+          error_step: payment.error_step ?? existing.error_step ?? null,
+          error_reason: payment.error_reason ?? existing.error_reason ?? null,
+          bank_reference_id: payment.bank_reference_id ?? existing.bank_reference_id ?? null,
+          event_source: existing.event_source || payment.event_source || null,
+          attempt_timestamp: existing.attempt_timestamp || payment.attempt_timestamp || existing.created_at,
+          failed_at: payment.failed_at ?? existing.failed_at ?? null,
+          attempt_number: existing.attempt_number || payment.attempt_number || 1,
+          raw_summary: { ...(existing.raw_summary || {}), ...(payment.raw_summary || {}) },
+          updated_at: new Date().toISOString(),
+        };
         payments.set(existing.id, updated);
         return updated;
       }
       const now = new Date().toISOString();
-      const created = { id: crypto.randomUUID(), created_at: now, updated_at: now, ...payment };
+      const existingOrderPayments = await this.getPaymentsByOrderId(payment.order_id);
+      const created = {
+        id: crypto.randomUUID(),
+        created_at: now,
+        updated_at: now,
+        attempt_number: payment.attempt_number || existingOrderPayments.length + 1,
+        ...payment,
+      };
       payments.set(created.id, created);
       return created;
     },
@@ -188,7 +242,11 @@ export function createMemoryCommerceStore(initial = {}) {
     async getPaymentsByOrderId(orderId) {
       return Array.from(payments.values())
         .filter((p) => p.order_id === orderId)
-        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+        .sort((a, b) => {
+          const diff = (a.attempt_number || 1) - (b.attempt_number || 1);
+          if (diff !== 0) return diff;
+          return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+        });
     },
 
     async getRecoveryByOrderId(orderId) {
@@ -266,6 +324,27 @@ export function createMemoryCommerceStore(initial = {}) {
           return true;
         })
         .map((o) => ({ ...o }));
+    },
+
+    async recordCheckoutFunnelEvent(evt) {
+      if (evt?.dedupe_key) {
+        if (checkoutDedupeKeys.has(evt.dedupe_key)) {
+          return { duplicate: true };
+        }
+        checkoutDedupeKeys.add(evt.dedupe_key);
+      }
+      const created = {
+        id: crypto.randomUUID(),
+        event_timestamp: evt.event_timestamp || new Date().toISOString(),
+        created_at: new Date().toISOString(),
+        ...evt,
+      };
+      checkoutEvents.push(created);
+      return created;
+    },
+
+    async listCheckoutFunnelEvents() {
+      return [...checkoutEvents];
     },
   };
 }
@@ -362,6 +441,31 @@ export function createSupabaseCommerceStore() {
       return data || null;
     },
 
+    async updateOrderLastReconciledAt(orderId, timestamp = new Date().toISOString()) {
+      const { data } = await supabaseAdmin
+        .from("consumer_orders")
+        .update({ last_reconciled_at: timestamp, updated_at: timestamp })
+        .eq("id", orderId)
+        .select()
+        .single();
+      return data || null;
+    },
+
+    async updateOrderCustomerPhone(orderId, { customer_phone, customer_phone_country_code, phone_consent_at }) {
+      const { data } = await supabaseAdmin
+        .from("consumer_orders")
+        .update({
+          customer_phone: customer_phone ?? null,
+          customer_phone_country_code: customer_phone_country_code ?? null,
+          phone_consent_at: phone_consent_at ?? null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", orderId)
+        .select()
+        .single();
+      return data || null;
+    },
+
     async getPaymentByRazorpayPaymentId(razorpayPaymentId) {
       const { data } = await supabaseAdmin
         .from("consumer_payments")
@@ -372,9 +476,52 @@ export function createSupabaseCommerceStore() {
     },
 
     async recordPayment(payment) {
+      const existing = await this.getPaymentByRazorpayPaymentId(payment.razorpay_payment_id);
+      if (existing) {
+        if (
+          (existing.status === "captured" || existing.status === "refunded") &&
+          payment.status !== "captured" &&
+          payment.status !== "refunded"
+        ) {
+          return existing;
+        }
+        const merged = {
+          ...payment,
+          payment_method: payment.payment_method ?? existing.payment_method ?? null,
+          error_code: payment.error_code ?? existing.error_code ?? null,
+          error_description: payment.error_description ?? existing.error_description ?? null,
+          error_source: payment.error_source ?? existing.error_source ?? null,
+          error_step: payment.error_step ?? existing.error_step ?? null,
+          error_reason: payment.error_reason ?? existing.error_reason ?? null,
+          bank_reference_id: payment.bank_reference_id ?? existing.bank_reference_id ?? null,
+          event_source: existing.event_source || payment.event_source || null,
+          attempt_timestamp: existing.attempt_timestamp || payment.attempt_timestamp || existing.created_at,
+          failed_at: payment.failed_at ?? existing.failed_at ?? null,
+          attempt_number: existing.attempt_number || payment.attempt_number || 1,
+          raw_summary: { ...(existing.raw_summary || {}), ...(payment.raw_summary || {}) },
+          updated_at: new Date().toISOString(),
+        };
+        const { data } = await supabaseAdmin
+          .from("consumer_payments")
+          .update(merged)
+          .eq("id", existing.id)
+          .select()
+          .single();
+        return data || existing;
+      }
+
+      const existingOrderPayments = await this.getPaymentsByOrderId(payment.order_id);
       const { data } = await supabaseAdmin
         .from("consumer_payments")
-        .upsert([payment], { onConflict: "razorpay_payment_id" })
+        .upsert(
+          [
+            {
+              ...payment,
+              attempt_number: payment.attempt_number || existingOrderPayments.length + 1,
+            },
+          ],
+          { onConflict: "razorpay_payment_id" }
+        )
         .select()
         .single();
       return data;
@@ -567,7 +714,8 @@ export function createSupabaseCommerceStore() {
         .from("consumer_payments")
         .select("*")
         .eq("order_id", orderId)
-        .order("created_at", { ascending: false });
+        .order("attempt_number", { ascending: true })
+        .order("created_at", { ascending: true });
       return data || [];
     },
 
@@ -694,6 +842,38 @@ export function createSupabaseCommerceStore() {
         if (rec.email_sent_at) return false;
         return !["sending", "sent", "delivered", "recovered", "cancelled"].includes(rec.recovery_status);
       });
+    },
+
+    async recordCheckoutFunnelEvent(evt) {
+      if (!supabaseAdmin) return null;
+      const row = {
+        event_timestamp: evt.event_timestamp || new Date().toISOString(),
+        ...evt,
+      };
+      if (row.dedupe_key) {
+        const { data } = await supabaseAdmin
+          .from("consumer_checkout_events")
+          .upsert([row], { onConflict: "dedupe_key", ignoreDuplicates: true })
+          .select()
+          .maybeSingle();
+        return data || { duplicate: true };
+      }
+      const { data } = await supabaseAdmin
+        .from("consumer_checkout_events")
+        .insert([row])
+        .select()
+        .maybeSingle();
+      return data || null;
+    },
+
+    async listCheckoutFunnelEvents() {
+      if (!supabaseAdmin) return [];
+      const { data } = await supabaseAdmin
+        .from("consumer_checkout_events")
+        .select("*")
+        .order("event_timestamp", { ascending: false })
+        .limit(5000);
+      return data || [];
     },
   };
 }

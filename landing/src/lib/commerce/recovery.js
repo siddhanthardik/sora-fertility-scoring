@@ -1,5 +1,6 @@
 import { getProductByIdOrSlugInternal } from "./catalog.js";
 import { resolveProductCover } from "./cover.js";
+import { isPaymentAttemptActiveInProgress } from "./diagnostics.js";
 import { formatPriceMinorUnits } from "./format.js";
 import {
   generateAccessToken,
@@ -333,16 +334,45 @@ export async function sendPaymentRecoveryEmail(
     return { ok: false, status: 400, reason: "invalid_customer_email", message: "Order has an invalid customer email." };
   }
 
-  // Reconcile latest Razorpay status before sending recovery email
+  // Check local captured payments immediately before contacting Razorpay
+  if (typeof store.getPaymentsByOrderId === "function") {
+    const localPayments = await store.getPaymentsByOrderId(order.id);
+    if (localPayments.some((p) => p.status === "captured")) {
+      await markOrderRecovered({ orderId: order.id, store, now });
+      return { ok: false, status: 409, reason: "already_paid", message: "Order has a captured payment." };
+    }
+  }
+
+  // Reconcile latest Razorpay order & payment status before sending recovery email (applies to both cron & manual)
+  let reconciledLive = false;
   if (order.razorpay_order_id) {
     const rzpClient = rzpArg ?? getRazorpayServerClient();
+    if (rzpClient?.orders?.fetch) {
+      try {
+        const rzpOrder = await rzpClient.orders.fetch(order.razorpay_order_id);
+        if (rzpOrder?.status === "paid") {
+          await store.updateOrderStatus(order.id, "paid");
+          await markOrderRecovered({ orderId: order.id, store, now });
+          return {
+            ok: false,
+            status: 409,
+            reason: "reconciled_as_paid",
+            message: "Razorpay order is marked paid; recovery email skipped.",
+          };
+        }
+      } catch {
+        // Continue to fetchPayments reconciliation
+      }
+    }
     if (rzpClient?.orders?.fetchPayments) {
       try {
         const recRes = await reconcileConsumerOrder({
           orderRef: order.order_ref,
           store,
           razorpayClient: rzpClient,
+          now,
         });
+        reconciledLive = Boolean(recRes?.ok);
         if (recRes?.orderStatus === "paid") {
           await markOrderRecovered({ orderId: order.id, store, now });
           return {
@@ -352,9 +382,31 @@ export async function sendPaymentRecoveryEmail(
             message: "Payment was captured on Razorpay; order marked paid and recovery email skipped.",
           };
         }
+        if (recRes?.hasInProgressPayment) {
+          return {
+            ok: false,
+            status: 409,
+            reason: "payment_in_progress",
+            message: `Payment is currently ${recRes.inProgressStatus || "processing"} on Razorpay; recovery email skipped.`,
+          };
+        }
       } catch {
         // Proceed conservatively if Razorpay API check temporarily fails
       }
+    }
+  }
+
+  // Fallback check against local DB if Razorpay API was unavailable or order had no razorpay_order_id
+  if (!reconciledLive && typeof store.getPaymentsByOrderId === "function") {
+    const localPayments = await store.getPaymentsByOrderId(order.id);
+    const localInProgress = localPayments.find((p) => isPaymentAttemptActiveInProgress(p, now));
+    if (localInProgress) {
+      return {
+        ok: false,
+        status: 409,
+        reason: "payment_in_progress",
+        message: `An active (${localInProgress.status}) payment attempt exists; recovery email skipped.`,
+      };
     }
   }
 
@@ -585,7 +637,11 @@ export async function processScheduledRecoveries({
 
     if (res.ok) {
       results.sent += 1;
-    } else if (res.reason === "already_paid" || res.reason === "reconciled_as_paid") {
+    } else if (
+      res.reason === "already_paid" ||
+      res.reason === "reconciled_as_paid" ||
+      res.reason === "payment_in_progress"
+    ) {
       results.skippedPaid += 1;
     } else if (res.reason !== "already_sent" && res.reason !== "already_claimed_or_sent" && res.reason !== "retry_window_active") {
       results.failed += 1;

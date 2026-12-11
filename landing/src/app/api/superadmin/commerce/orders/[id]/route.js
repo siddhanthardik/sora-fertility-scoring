@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { authorizeSuperadminRequest } from "@/app/lib/superadminAuth";
 import { supabaseAdmin } from "@/app/lib/supabaseClient";
+import { buildOrderDiagnosticsSummary } from "@/lib/commerce/diagnostics";
 
 export async function GET(request, { params }) {
   const auth = await authorizeSuperadminRequest(request);
@@ -41,6 +42,7 @@ export async function GET(request, { params }) {
         .from("consumer_payments")
         .select("*")
         .eq("order_id", id)
+        .order("attempt_number", { ascending: false })
         .order("created_at", { ascending: false }),
       supabaseAdmin.from("consumer_entitlements").select("*").eq("order_id", id),
       supabaseAdmin
@@ -64,6 +66,13 @@ export async function GET(request, { params }) {
         .maybeSingle(),
     ]);
 
+    const diagnostics = buildOrderDiagnosticsSummary({
+      order,
+      payments: payments || [],
+      webhookEvents: webhookEvents || [],
+      recovery: recovery || null,
+    });
+
     return NextResponse.json(
       {
         success: true,
@@ -74,6 +83,7 @@ export async function GET(request, { params }) {
         accessTokens: accessTokens || [],
         webhookEvents: webhookEvents || [],
         recovery: recovery || null,
+        diagnostics,
       },
       { status: 200 }
     );

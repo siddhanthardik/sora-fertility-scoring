@@ -15,6 +15,20 @@ import {
 } from "@/lib/commerce/cart";
 import { DEFAULT_PRODUCT_COVER, resolveProductCover } from "@/lib/commerce/cover";
 import {
+  COUNTRY_CALLING_CODES,
+  normalizeAndValidatePhone,
+} from "@/lib/commerce/diagnostics";
+import {
+  buildExternalBrowserOpenUrl,
+  detectInAppBrowser,
+  getExternalBrowserInstructions,
+} from "@/lib/commerce/browser";
+import {
+  captureAndPersistAttribution,
+  readPersistedAttribution,
+  trackClientFunnelEvent,
+} from "@/lib/commerce/analytics";
+import {
   CHECKOUT_STATES,
   cleanupRazorpayOverlays,
   isCheckoutBusy,
@@ -154,12 +168,22 @@ export default function ClientCheckout({
   recoverToken = "",
   catalogProducts = [],
   initialEmail = "",
+  initialPhone = "",
 }) {
   const router = useRouter();
   const cart = useDigitalCart();
   const isRecoveryMode = Boolean(recoverToken);
+  const parsedInitialPhone = String(initialPhone || "").trim();
+  const initialPhoneNational = parsedInitialPhone.startsWith("+91")
+    ? parsedInitialPhone.slice(3)
+    : parsedInitialPhone;
   const [customerEmail, setCustomerEmail] = useState(initialEmail);
   const [customerName, setCustomerName] = useState("");
+  const [countryCode, setCountryCode] = useState("+91");
+  const [customerPhone, setCustomerPhone] = useState(initialPhoneNational);
+  const [inAppBrowser, setInAppBrowser] = useState(null);
+  const [linkCopied, setLinkCopied] = useState(false);
+  const [externalOpenHint, setExternalOpenHint] = useState("");
   const [recoveryState, setRecoveryState] = useState({
     loading: Boolean(recoverToken),
     error: "",
@@ -190,7 +214,23 @@ export default function ClientCheckout({
           if (typeof saved.name === "string" && saved.name) {
             setCustomerName(saved.name);
           }
+          if (typeof saved.countryCode === "string" && saved.countryCode) {
+            setCountryCode(saved.countryCode);
+          }
+          if (typeof saved.phone === "string" && saved.phone && !initialPhoneNational) {
+            setCustomerPhone(saved.phone);
+          }
         }
+        const detected = detectInAppBrowser(window.navigator.userAgent);
+        setInAppBrowser(detected);
+        const attr = captureAndPersistAttribution();
+        trackClientFunnelEvent({
+          eventName: "checkout_started",
+          productSlug: product?.slug || null,
+          amountPaise: product?.price_paise || null,
+          currency: product?.currency || "INR",
+          attribution: attr,
+        });
       } catch {
         // Ignore storage errors
       }
@@ -198,19 +238,24 @@ export default function ClientCheckout({
     return () => {
       active = false;
     };
-  }, [initialEmail]);
+  }, [initialEmail, initialPhoneNational, product?.slug, product?.price_paise, product?.currency]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
       window.sessionStorage.setItem(
         CHECKOUT_DRAFT_KEY,
-        JSON.stringify({ email: customerEmail, name: customerName })
+        JSON.stringify({
+          email: customerEmail,
+          name: customerName,
+          countryCode,
+          phone: customerPhone,
+        })
       );
     } catch {
       // Ignore storage errors
     }
-  }, [customerEmail, customerName]);
+  }, [customerEmail, customerName, countryCode, customerPhone]);
 
   useEffect(() => {
     return () => {
@@ -429,6 +474,19 @@ export default function ClientCheckout({
       return;
     }
 
+    let validatedPhone = null;
+    if (!isRecoveryMode || customerPhone.trim().length > 0) {
+      const phoneRes = normalizeAndValidatePhone({
+        phone: customerPhone,
+        countryCode,
+      });
+      if (!phoneRes.ok) {
+        setError(phoneRes.message);
+        return;
+      }
+      validatedPhone = phoneRes;
+    }
+
     busyRef.current = true;
     setPaymentState(CHECKOUT_STATES.PREPARING);
     logClientCheckoutStage("preparing", { slug: primarySlug, itemCount: checkoutItems.length });
@@ -457,6 +515,10 @@ export default function ClientCheckout({
               productIdentifiers: checkoutItems.map((item) => item.slug),
               customerEmail: trimmedEmail,
               customerName: customerName.trim(),
+              customerPhone: validatedPhone?.e164 || "",
+              customerPhoneCountryCode: validatedPhone?.countryCode || countryCode,
+              phoneConsent: true,
+              attribution: readPersistedAttribution(),
             }),
           });
 
@@ -467,8 +529,15 @@ export default function ClientCheckout({
         throw new Error(data.message || "Unable to initiate Razorpay checkout. Please try again.");
       }
 
-      const { orderRef, razorpayOrderId, amountPaise, currency, publicKeyId, productTitle } =
-        data.checkout;
+      const {
+        orderRef,
+        razorpayOrderId,
+        amountPaise,
+        currency,
+        publicKeyId,
+        productTitle,
+        customerPhone: serverCustomerPhone,
+      } = data.checkout;
 
       if (!Number.isInteger(amountPaise) || amountPaise <= 0 || !razorpayOrderId || !publicKeyId) {
         setGatewayUnavailable(true);
@@ -481,6 +550,13 @@ export default function ClientCheckout({
       }
 
       setPaymentState(CHECKOUT_STATES.OPENING);
+      trackClientFunnelEvent({
+        eventName: "razorpay_order_created",
+        productSlug: primarySlug,
+        orderRef,
+        amountPaise,
+        currency,
+      });
       logClientCheckoutStage("api_order_created", {
         orderRef,
         amountPaise,
@@ -503,6 +579,7 @@ export default function ClientCheckout({
         prefill: {
           name: customerName.trim() || undefined,
           email: trimmedEmail,
+          contact: serverCustomerPhone || validatedPhone?.e164 || undefined,
         },
         theme: {
           color: "#b85d6f",
@@ -511,6 +588,13 @@ export default function ClientCheckout({
           clearModalMonitors();
           activeRzpRef.current = null;
           setPaymentState(CHECKOUT_STATES.VERIFYING);
+          trackClientFunnelEvent({
+            eventName: "payment_attempted",
+            productSlug: primarySlug,
+            orderRef,
+            amountPaise,
+            currency,
+          });
           logClientCheckoutStage("verifying_payment", { orderRef });
 
           try {
@@ -584,10 +668,37 @@ export default function ClientCheckout({
         cleanupRazorpayOverlays({ rzpInstance: rzp });
         busyRef.current = false;
         setPaymentState(CHECKOUT_STATES.FAILED);
+        trackClientFunnelEvent({
+          eventName: "payment_attempted",
+          productSlug: primarySlug,
+          orderRef,
+          amountPaise,
+          currency,
+        });
+        trackClientFunnelEvent({
+          eventName: "payment_failed",
+          productSlug: primarySlug,
+          orderRef,
+          amountPaise,
+          currency,
+        });
         logClientCheckoutStage("payment_failed", {
           orderRef,
           code: failResp?.error?.code || null,
+          source: failResp?.error?.source || null,
+          step: failResp?.error?.step || null,
         });
+        fetch("/api/commerce/payment-failed", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            orderRef,
+            razorpay_order_id: failResp?.error?.metadata?.order_id || razorpayOrderId,
+            razorpay_payment_id: failResp?.error?.metadata?.payment_id || null,
+            error: failResp?.error || null,
+          }),
+        }).catch(() => {});
         const reason = failResp?.error?.description || "Payment was declined or failed.";
         setError(`${reason} Your cart is preserved — please click Retry Secure Payment to try again.`);
       });
@@ -600,6 +711,13 @@ export default function ClientCheckout({
         if (!isRazorpayModalOrigin(event?.origin)) return;
         clearModalMonitors();
         setPaymentState(CHECKOUT_STATES.PAYMENT_PENDING);
+        trackClientFunnelEvent({
+          eventName: "razorpay_checkout_opened",
+          productSlug: primarySlug,
+          orderRef,
+          amountPaise,
+          currency,
+        });
         logClientCheckoutStage("modal_ready_payment_pending", { orderRef, origin: event.origin });
       };
       messageListenerRef.current = onRazorpayMessage;
@@ -686,6 +804,111 @@ export default function ClientCheckout({
             <p className={styles.subtitle}>
               Enter your email address to receive your order confirmation and private digital access link.
             </p>
+
+            {inAppBrowser?.isInAppBrowser && (
+              <div
+                role="region"
+                aria-label="In-app browser checkout notice"
+                style={{
+                  background: "#FAF5F8",
+                  border: "1px solid #E5CED9",
+                  borderRadius: "12px",
+                  padding: "14px 16px",
+                  marginBottom: "16px",
+                  display: "grid",
+                  gap: "8px",
+                }}
+              >
+                <div style={{ fontSize: "0.9rem", fontWeight: 700, color: "#3C1628" }}>
+                  Having trouble completing your payment? Open SORA in your browser for a smoother checkout experience.
+                </div>
+                <p style={{ margin: 0, fontSize: "0.82rem", color: "#5C4D52", lineHeight: 1.5 }}>
+                  You are viewing this page inside {inAppBrowser.inAppName || "an in-app browser"}. Some UPI apps or bank popups work more reliably in Chrome or Safari.{" "}
+                  {getExternalBrowserInstructions(inAppBrowser.platform)}
+                </p>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "2px" }}>
+                  {typeof window !== "undefined" &&
+                    buildExternalBrowserOpenUrl(window.location.href, inAppBrowser.platform) && (
+                      <a
+                        href={buildExternalBrowserOpenUrl(window.location.href, inAppBrowser.platform)}
+                        onClick={() => {
+                          setExternalOpenHint(
+                            "If your external browser did not open automatically, tap Copy Link and open it in Chrome or Safari."
+                          );
+                        }}
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          padding: "7px 12px",
+                          borderRadius: "8px",
+                          background: "#B85D6F",
+                          color: "#FFFFFF",
+                          fontSize: "0.82rem",
+                          fontWeight: 600,
+                          textDecoration: "none",
+                        }}
+                      >
+                        Open in Browser
+                      </a>
+                    )}
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const currentUrl = window.location.href;
+                      let copied = false;
+                      try {
+                        if (navigator.clipboard?.writeText) {
+                          await navigator.clipboard.writeText(currentUrl);
+                          copied = true;
+                        }
+                      } catch {
+                        copied = false;
+                      }
+                      if (!copied && typeof document !== "undefined") {
+                        try {
+                          const ta = document.createElement("textarea");
+                          ta.value = currentUrl;
+                          ta.setAttribute("readonly", "");
+                          ta.style.position = "fixed";
+                          ta.style.opacity = "0";
+                          document.body.appendChild(ta);
+                          ta.select();
+                          copied = document.execCommand("copy");
+                          document.body.removeChild(ta);
+                        } catch {
+                          copied = false;
+                        }
+                      }
+                      setLinkCopied(copied);
+                      if (copied) {
+                        setTimeout(() => setLinkCopied(false), 3000);
+                      } else {
+                        setExternalOpenHint("Please copy the page URL from your browser menu and open it in Chrome or Safari.");
+                      }
+                    }}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      padding: "7px 12px",
+                      borderRadius: "8px",
+                      border: "1px solid #D6C3CC",
+                      background: "#FFFFFF",
+                      color: "#3C1628",
+                      fontSize: "0.82rem",
+                      fontWeight: 600,
+                      cursor: "pointer",
+                    }}
+                  >
+                    {linkCopied ? "Link Copied!" : "Copy Link"}
+                  </button>
+                </div>
+                {externalOpenHint && (
+                  <p style={{ margin: "2px 0 0", fontSize: "0.78rem", color: "#6E5D63" }}>
+                    {externalOpenHint}
+                  </p>
+                )}
+              </div>
+            )}
 
             {unavailableItems.length > 0 && (
               <div className={styles.errorBanner} role="status">
@@ -815,6 +1038,45 @@ export default function ClientCheckout({
                   onChange={(e) => setCustomerName(e.target.value)}
                   className={styles.input}
                 />
+              </div>
+
+              <div className={styles.formGroup}>
+                <label htmlFor="customerPhone" className={styles.label}>
+                  Mobile Number *
+                </label>
+                <div style={{ display: "flex", gap: "8px", alignItems: "stretch" }}>
+                  <select
+                    id="countryCode"
+                    name="countryCode"
+                    aria-label="Country calling code"
+                    value={countryCode}
+                    onChange={(e) => setCountryCode(e.target.value)}
+                    className={styles.input}
+                    style={{ width: "auto", minWidth: "138px", flexShrink: 0 }}
+                  >
+                    {COUNTRY_CALLING_CODES.map((c) => (
+                      <option key={c.code} value={c.dialCode}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    id="customerPhone"
+                    name="customerPhone"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel-national"
+                    required={!isRecoveryMode}
+                    placeholder={countryCode === "+91" ? "98765 43210" : "Phone number"}
+                    value={customerPhone}
+                    onChange={(e) => setCustomerPhone(e.target.value)}
+                    className={styles.input}
+                    style={{ flex: 1 }}
+                  />
+                </div>
+                <p style={{ margin: "6px 0 0", fontSize: "0.78rem", lineHeight: 1.45, color: "#6E5D63" }}>
+                  Used for Razorpay payment verification, order confirmation, and support if a payment does not complete. Your number is kept private and never shared.
+                </p>
               </div>
 
               <button type="submit" disabled={submitting} className={styles.submitBtn}>

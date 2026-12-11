@@ -8,6 +8,7 @@ import ProductPurchaseActions from "./ProductPurchaseActions";
 import ProductCoverImage from "./ProductCoverImage";
 import ProductDescriptionMarkdown from "./ProductDescriptionMarkdown";
 import ProductFaqAccordion from "./ProductFaqAccordion";
+import ProductViewTracker from "./ProductViewTracker";
 import {
   getPublishedProductBySlug,
   listRelatedPublishedProducts,
@@ -110,6 +111,11 @@ export default async function ProductDetailPage({ params }) {
 
   return (
     <div className={styles.container}>
+      <ProductViewTracker
+        productSlug={publicProduct.slug}
+        amountPaise={publicProduct.price_paise}
+        currency={publicProduct.currency}
+      />
       <Navbar />
 
       <main className={styles.main}>

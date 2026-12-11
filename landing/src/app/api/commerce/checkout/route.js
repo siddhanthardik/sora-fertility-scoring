@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { sanitizeCheckoutAnalyticsPayload } from "@/lib/commerce/analytics";
 import { createConsumerCheckout } from "@/lib/commerce/service";
 import { getConsumerSession } from "@/lib/consumer-auth";
 
@@ -29,6 +30,10 @@ export async function POST(request) {
         : undefined,
       customerEmail: body.customerEmail,
       customerName: body.customerName,
+      customerPhone: body.customerPhone,
+      customerPhoneCountryCode: body.customerPhoneCountryCode,
+      phoneConsent: Boolean(body.phoneConsent),
+      attribution: sanitizeCheckoutAnalyticsPayload(body.attribution || {}),
       userId,
     });
 
