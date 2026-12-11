@@ -112,9 +112,9 @@ export default async function ProductDetailPage({ params }) {
   return (
     <div className={styles.container}>
       <ProductViewTracker
-        productSlug={publicProduct.slug}
-        amountPaise={publicProduct.price_paise}
-        currency={publicProduct.currency}
+        productSlug={product.slug}
+        amountPaise={product.price_paise}
+        currency={product.currency}
       />
       <Navbar />
 
