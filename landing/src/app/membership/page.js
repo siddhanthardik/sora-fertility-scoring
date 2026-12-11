@@ -3,17 +3,16 @@ import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import { createConsumerAuthedClient, getConsumerSession, getSupabaseAnonClient } from "@/lib/consumer-auth";
 import { getActiveMembershipPlans, getConsumerMembershipState } from "@/lib/membership/service";
+import { buildMetadata } from "@/lib/seo";
 import styles from "./membership.module.css";
 
-export const metadata = {
-  title: "SORA Membership | Private Fertility Journey & Member Guides",
-  description:
-    "Explore SORA Free Account and SORA+ Membership benefits, access rules, and private fertility journey tools.",
-  alternates: {
-    canonical: "https://www.sorafertility.com/membership",
-  },
-  robots: { index: true, follow: true },
-};
+export async function generateMetadata() {
+  return buildMetadata(
+    "/membership",
+    "SORA Membership | Private Fertility Journey & Member Guides",
+    "Explore SORA Free Account and SORA+ Membership benefits, access rules, and private fertility journey tools."
+  );
+}
 
 export const dynamic = "force-dynamic";
 

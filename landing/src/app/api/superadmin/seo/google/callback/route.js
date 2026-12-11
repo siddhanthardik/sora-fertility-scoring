@@ -4,9 +4,10 @@ import { authorizeSuperadminRequest } from "../../../../../lib/superadminAuth";
 import {
   exchangeOAuthCodeForTokens,
   sanitizeGoogleError,
+  saveGoogleRefreshToken,
   verifyOAuthStateToken,
 } from "../../../../../../lib/seo-command/google-auth";
-import { logSeoAction } from "../../../../../../lib/seo-command/logger";
+import { getSeoSupabaseClient, logSeoAction } from "../../../../../../lib/seo-command/logger";
 
 const OAUTH_STATE_COOKIE = "sora_google_oauth_state";
 
@@ -50,21 +51,37 @@ export async function GET(request) {
 
   try {
     const tokens = await exchangeOAuthCodeForTokens({ code });
+    const supabase = getSeoSupabaseClient();
+    let persisted = false;
+    let persistStatus = "no_refresh_token";
+
+    if (tokens.refreshToken && supabase) {
+      const saved = await saveGoogleRefreshToken({
+        refreshToken: tokens.refreshToken,
+        scope: tokens.scope,
+        supabase,
+      });
+      persisted = saved.ok;
+      persistStatus = saved.ok ? "connected" : "storage_error";
+    } else if (tokens.refreshToken && !supabase) {
+      persistStatus = "storage_unavailable";
+    }
+
     // Never expose tokens in logs, URLs, or response bodies.
     await logSeoAction({
       actionType: "google_oauth_callback",
       module: "google_auth",
-      status: "success",
+      status: persisted ? "success" : "error",
       details: {
         hasRefreshToken: Boolean(tokens.refreshToken),
+        persisted,
+        persistStatus,
         scopeGranted: Boolean(tokens.scope),
       },
     });
+
     const res = NextResponse.redirect(
-      new URL(
-        `/superadmin/seo?tab=settings&oauth=${tokens.refreshToken ? "authorized_needs_env" : "authorized"}`,
-        request.url
-      )
+      new URL(`/superadmin/seo?tab=settings&oauth=${persistStatus}`, request.url)
     );
     res.cookies.delete({ name: OAUTH_STATE_COOKIE, path: "/api/superadmin/seo/google" });
     return res;

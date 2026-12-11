@@ -36,7 +36,7 @@ export async function POST(request) {
     body = {};
   }
 
-  const maxPages = Math.min(Math.max(1, Number(body.maxPages) || 25), 100);
+  const maxPages = Math.min(Math.max(1, Number(body.maxPages) || 100), 150);
   const checkImages = Boolean(body.checkImages);
 
   try {
@@ -55,6 +55,7 @@ export async function POST(request) {
       title: p.title,
       metaDescription: p.metaDescription,
       canonical: p.canonical,
+      canonicalMismatch: Boolean(p.canonicalMismatch),
       indexable: p.indexable,
       inSitemap: p.inSitemap,
       h1Count: p.h1Count,
@@ -64,6 +65,7 @@ export async function POST(request) {
       isOrphan: p.isOrphan,
       jsonLdCount: p.jsonLdCount,
       seoScore: p.seoScore,
+      scoreBreakdown: p.scoreBreakdown || [],
       issues: p.issues,
     }));
 

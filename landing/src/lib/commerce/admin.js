@@ -522,6 +522,54 @@ export function computeDigitalSalesMetrics({
   };
 }
 
+export function computeRecoveryAnalytics({ orders = [], recoveries = [] } = {}) {
+  const orderMap = new Map(orders.map((o) => [o.id, o]));
+  const eligibleUnpaidOrders = orders.filter(
+    (o) => o.status === "pending" || o.status === "failed"
+  ).length;
+
+  const sentRecoveries = recoveries.filter((r) => Boolean(r.email_sent_at));
+  const deliveredCount = sentRecoveries.filter(
+    (r) =>
+      r.recovery_status === "delivered" ||
+      r.resend_delivery_status === "delivered" ||
+      r.recovery_status === "recovered"
+  ).length;
+  const bouncedOrFailedCount = recoveries.filter(
+    (r) =>
+      r.recovery_status === "bounced" ||
+      r.recovery_status === "failed" ||
+      r.resend_delivery_status === "bounced" ||
+      r.resend_delivery_status === "failed"
+  ).length;
+
+  const recoveredList = recoveries.filter((r) => {
+    if (r.recovery_status === "recovered" && r.email_sent_at) return true;
+    const ord = orderMap.get(r.order_id);
+    return Boolean(r.email_sent_at && ord && ord.status === "paid");
+  });
+
+  const recoveredRevenuePaise = recoveredList.reduce((sum, r) => {
+    const ord = orderMap.get(r.order_id);
+    return sum + (Number(ord?.total_paise) || 0);
+  }, 0);
+
+  const recoveryConversionRate =
+    sentRecoveries.length > 0
+      ? Number(((recoveredList.length / sentRecoveries.length) * 100).toFixed(1))
+      : 0;
+
+  return {
+    eligibleUnpaidOrders,
+    recoveryEmailsSent: sentRecoveries.length,
+    emailsDelivered: deliveredCount,
+    emailsBouncedOrFailed: bouncedOrFailedCount,
+    recoveredOrdersCount: recoveredList.length,
+    recoveryConversionRate,
+    recoveredRevenuePaise,
+  };
+}
+
 function escapeCsvCell(value) {
   let str = String(value ?? "").replace(/\r?\n/g, " ");
   if (/^[=+\-@\t\r]/.test(str)) {

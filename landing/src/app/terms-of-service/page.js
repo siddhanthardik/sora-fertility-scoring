@@ -1,7 +1,16 @@
 import { Mail, MapPin, Stethoscope } from "lucide-react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
+import { buildMetadata } from "@/lib/seo";
 import styles from "../components/LegalPage.module.css";
+
+export async function generateMetadata() {
+  return buildMetadata(
+    "/terms-of-service",
+    "Terms of Service | SORA Fertility",
+    "Review SORA Fertility's Terms of Service, educational medical disclaimer, user responsibilities, and service policies."
+  );
+}
 
 export default function TermsOfService() {
   return (

@@ -1,7 +1,16 @@
 import { Cookie, ExternalLink, Mail } from "lucide-react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
+import { buildMetadata } from "@/lib/seo";
 import styles from "../components/LegalPage.module.css";
+
+export async function generateMetadata() {
+  return buildMetadata(
+    "/cookie-policy",
+    "Cookie Policy | SORA Fertility",
+    "Learn how SORA Fertility uses essential, functional, and analytics cookies and how you can manage your cookie preferences."
+  );
+}
 
 export default function CookiePolicy() {
   return (

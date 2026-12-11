@@ -7,7 +7,7 @@
 
 import {
   getGoogleAccessToken,
-  getGoogleConnectionStatus,
+  getGoogleConnectionStatusAsync,
   sanitizeGoogleError,
 } from "./google-auth.js";
 
@@ -52,8 +52,8 @@ export function resolveDateRange({ days = 28, startDate, endDate } = {}) {
   };
 }
 
-async function gscRequest(path, { method = "GET", body, env = process.env, fetchImpl = fetch } = {}) {
-  const { accessToken } = await getGoogleAccessToken({ env, fetchImpl });
+async function gscRequest(path, { method = "GET", body, env = process.env, fetchImpl = fetch, supabase = null } = {}) {
+  const { accessToken } = await getGoogleAccessToken({ env, fetchImpl, supabase });
   const res = await fetchImpl(`${GSC_WEBMASTERS_BASE}${path}`, {
     method,
     headers: {
@@ -74,20 +74,20 @@ async function gscRequest(path, { method = "GET", body, env = process.env, fetch
 /**
  * List verified Search Console properties and detect www vs apex property presence.
  */
-export async function listSearchConsoleSites({ env = process.env, fetchImpl = fetch } = {}) {
-  const status = getGoogleConnectionStatus(env);
+export async function listSearchConsoleSites({ env = process.env, fetchImpl = fetch, supabase = null, globalSettings = null } = {}) {
+  const status = await getGoogleConnectionStatusAsync({ env, supabase, globalSettings });
   if (!status.gscConfigured) {
     return {
       connected: false,
-      status: "disconnected",
-      reason: "Google Search Console credentials are not configured.",
+      status: status.credentialState || "disconnected",
+      reason: status.credentialLastError || "Google Search Console credentials are not configured.",
       missingEnvVars: status.missingEnvVars,
       sites: [],
     };
   }
 
   try {
-    const data = await gscRequest("/sites", { env, fetchImpl });
+    const data = await gscRequest("/sites", { env, fetchImpl, supabase });
     const sites = (data.siteEntry || []).map((entry) => ({
       siteUrl: entry.siteUrl,
       permissionLevel: entry.permissionLevel,
@@ -104,6 +104,7 @@ export async function listSearchConsoleSites({ env = process.env, fetchImpl = fe
       hasWwwProperty: sites.some((s) => s.siteUrl === expectedWww),
       hasApexProperty: sites.some((s) => s.siteUrl === apexUrl || s.siteUrl === domainProp),
       selectedProperty:
+        globalSettings?.gsc_site_url ||
         env.GOOGLE_SEARCH_CONSOLE_SITE_URL ||
         sites.find((s) => s.siteUrl === expectedWww)?.siteUrl ||
         sites[0]?.siteUrl ||
@@ -127,6 +128,7 @@ export async function querySearchConsoleAnalytics({
   rowLimit = 50,
   env = process.env,
   fetchImpl = fetch,
+  supabase = null,
 } = {}) {
   const encodedSite = encodeURIComponent(siteUrl);
   return gscRequest(`/sites/${encodedSite}/searchAnalytics/query`, {
@@ -139,6 +141,7 @@ export async function querySearchConsoleAnalytics({
     },
     env,
     fetchImpl,
+    supabase,
   });
 }
 
@@ -153,13 +156,17 @@ export async function getSearchConsoleDashboardData({
   endDate,
   env = process.env,
   fetchImpl = fetch,
+  supabase = null,
+  globalSettings = null,
 } = {}) {
-  const conn = getGoogleConnectionStatus(env);
+  const conn = await getGoogleConnectionStatusAsync({ env, supabase, globalSettings });
   if (!conn.gscConfigured) {
     return {
       connected: false,
-      status: "disconnected",
-      reason: "Google Search Console is not connected. Configure Google OAuth 2.0 or Service Account credentials.",
+      status: conn.credentialState || "disconnected",
+      reason:
+        conn.credentialLastError ||
+        "Google Search Console is not connected. Configure Google OAuth 2.0 or Service Account credentials.",
       missingEnvVars: conn.missingEnvVars,
       data: null,
     };
@@ -179,6 +186,7 @@ export async function getSearchConsoleDashboardData({
           rowLimit: 1,
           env,
           fetchImpl,
+          supabase,
         }),
         querySearchConsoleAnalytics({
           siteUrl: targetSite,
@@ -188,6 +196,7 @@ export async function getSearchConsoleDashboardData({
           rowLimit: 1,
           env,
           fetchImpl,
+          supabase,
         }),
         querySearchConsoleAnalytics({
           siteUrl: targetSite,
@@ -197,6 +206,7 @@ export async function getSearchConsoleDashboardData({
           rowLimit: 50,
           env,
           fetchImpl,
+          supabase,
         }),
         querySearchConsoleAnalytics({
           siteUrl: targetSite,
@@ -206,6 +216,7 @@ export async function getSearchConsoleDashboardData({
           rowLimit: 50,
           env,
           fetchImpl,
+          supabase,
         }),
         querySearchConsoleAnalytics({
           siteUrl: targetSite,
@@ -215,6 +226,7 @@ export async function getSearchConsoleDashboardData({
           rowLimit: 50,
           env,
           fetchImpl,
+          supabase,
         }),
         querySearchConsoleAnalytics({
           siteUrl: targetSite,
@@ -224,6 +236,7 @@ export async function getSearchConsoleDashboardData({
           rowLimit: 20,
           env,
           fetchImpl,
+          supabase,
         }),
         querySearchConsoleAnalytics({
           siteUrl: targetSite,
@@ -233,6 +246,7 @@ export async function getSearchConsoleDashboardData({
           rowLimit: 10,
           env,
           fetchImpl,
+          supabase,
         }),
         querySearchConsoleAnalytics({
           siteUrl: targetSite,
@@ -242,6 +256,7 @@ export async function getSearchConsoleDashboardData({
           rowLimit: 95,
           env,
           fetchImpl,
+          supabase,
         }),
       ]);
 

@@ -1,27 +1,13 @@
+import { buildMetadata } from "@/lib/seo";
+
 const TITLE = "Free Fertility Tools & Cycle Calculators | SORA Fertility";
 const DESCRIPTION =
   "Explore SORA's free, browser-private fertility tools: Period Calculator, Ovulation Calculator, Due Date Calculator, Egg Freezing Planner, BMI Calculator, and Fertility & PCOS Assessments.";
 const CANONICAL_URL = "https://www.sorafertility.com/tools";
 
-export const metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
-  alternates: {
-    canonical: CANONICAL_URL,
-  },
-  robots: { index: true, follow: true },
-  openGraph: {
-    title: TITLE,
-    description: DESCRIPTION,
-    url: CANONICAL_URL,
-    type: "website",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: TITLE,
-    description: DESCRIPTION,
-  },
-};
+export async function generateMetadata() {
+  return buildMetadata("/tools", TITLE, DESCRIPTION, { defaultCanonical: CANONICAL_URL });
+}
 
 const JSON_LD = JSON.stringify([
   {

@@ -10,7 +10,7 @@
 
 import {
   getGoogleAccessToken,
-  getGoogleConnectionStatus,
+  getGoogleConnectionStatusAsync,
   sanitizeGoogleError,
 } from "./google-auth.js";
 import { resolveDateRange } from "./gsc-client.js";
@@ -75,9 +75,10 @@ async function runGa4Report({
   limit = 25,
   env = process.env,
   fetchImpl = fetch,
+  supabase = null,
 }) {
   assertNonPhiGa4Request(dimensions, metrics, dimensionFilter, metricFilter);
-  const { accessToken } = await getGoogleAccessToken({ env, fetchImpl });
+  const { accessToken } = await getGoogleAccessToken({ env, fetchImpl, supabase });
 
   const cleanProperty = String(propertyId).replace(/^properties\//, "");
   const body = {
@@ -133,16 +134,18 @@ export async function getGa4DashboardData({
   endDate,
   env = process.env,
   fetchImpl = fetch,
+  supabase = null,
+  globalSettings = null,
 } = {}) {
-  const conn = getGoogleConnectionStatus(env);
-  const resolvedPropertyId = propertyId || env.GA4_PROPERTY_ID || "";
+  const conn = await getGoogleConnectionStatusAsync({ env, supabase, globalSettings });
+  const resolvedPropertyId = propertyId || conn.ga4PropertyId || env.GA4_PROPERTY_ID || "";
 
   if (!conn.connected || !resolvedPropertyId) {
     return {
       connected: false,
-      status: "disconnected",
+      status: conn.credentialState || "disconnected",
       reason: !conn.connected
-        ? "Google OAuth 2.0 or Service Account credentials are not configured."
+        ? conn.credentialLastError || "Google OAuth 2.0 or Service Account credentials are not configured."
         : "GA4_PROPERTY_ID is not configured.",
       missingEnvVars: conn.missingEnvVars,
       data: null,
@@ -169,6 +172,7 @@ export async function getGa4DashboardData({
         limit: 1,
         env,
         fetchImpl,
+        supabase,
       }),
       runGa4Report({
         propertyId: resolvedPropertyId,
@@ -180,6 +184,7 @@ export async function getGa4DashboardData({
         limit: 25,
         env,
         fetchImpl,
+        supabase,
       }),
       runGa4Report({
         propertyId: resolvedPropertyId,
@@ -190,6 +195,7 @@ export async function getGa4DashboardData({
         limit: 20,
         env,
         fetchImpl,
+        supabase,
       }),
       runGa4Report({
         propertyId: resolvedPropertyId,
@@ -201,6 +207,7 @@ export async function getGa4DashboardData({
         limit: 10,
         env,
         fetchImpl,
+        supabase,
       }),
       runGa4Report({
         propertyId: resolvedPropertyId,
@@ -212,6 +219,7 @@ export async function getGa4DashboardData({
         limit: 15,
         env,
         fetchImpl,
+        supabase,
       }),
     ]);
 

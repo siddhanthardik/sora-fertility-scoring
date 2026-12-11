@@ -1,31 +1,16 @@
+import { buildMetadata } from "@/lib/seo";
+
 const TITLE = "Ovulation Calculator – Estimate Your Fertile Window | SORA";
 const DESCRIPTION =
   "Estimate your ovulation date and fertile window with SORA's free ovulation calculator. Understand your cycle, fertile days and the limits of calendar predictions.";
 const CANONICAL_URL = "https://www.sorafertility.com/tools/ovulation-calculator";
 
-export const metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
-  alternates: {
-    canonical: CANONICAL_URL,
-  },
-  robots: {
-    index: true,
-    follow: true,
-  },
-  openGraph: {
-    title: TITLE,
-    description: DESCRIPTION,
-    url: CANONICAL_URL,
-    type: "website",
-    images: [
-      {
-        url: "https://www.sorafertility.com/ovulation-hero.jpg",
-        alt: "Woman in natural daylight keeping cycle notes in a quiet morning setting",
-      },
-    ],
-  },
-};
+export async function generateMetadata() {
+  return buildMetadata("/tools/ovulation-calculator", TITLE, DESCRIPTION, {
+    defaultCanonical: CANONICAL_URL,
+    defaultOgImage: "https://www.sorafertility.com/ovulation-hero.jpg",
+  });
+}
 
 const JSON_LD = JSON.stringify([
   {

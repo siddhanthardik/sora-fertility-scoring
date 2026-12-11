@@ -16,6 +16,7 @@ export default function ProductDescriptionMarkdown({ content, compact = false })
         remarkPlugins={[remarkGfm]}
         urlTransform={safeUrlTransform}
         components={{
+          h1: ({ children, ...props }) => <h2 {...props}>{children}</h2>,
           a: ({ href, children, ...props }) => {
             const safeHref = safeUrlTransform(href);
             if (!safeHref) return <span>{children}</span>;

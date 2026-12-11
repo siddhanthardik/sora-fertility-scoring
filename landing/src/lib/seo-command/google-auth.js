@@ -38,6 +38,208 @@ function getStateSecret(env = process.env) {
   );
 }
 
+function getEncryptionKey(env = process.env) {
+  const raw =
+    env.GOOGLE_OAUTH_TOKEN_SECRET ||
+    env.GOOGLE_OAUTH_STATE_SECRET ||
+    env.SORA_SUPERADMIN_SESSION_SECRET ||
+    "";
+  if (!raw) return null;
+  return crypto.createHash("sha256").update(raw).digest();
+}
+
+/**
+ * Encrypt sensitive credential strings at rest using AES-256-GCM.
+ */
+export function encryptGoogleSecret(plaintext, env = process.env) {
+  assertServerSide();
+  const key = getEncryptionKey(env);
+  if (!key) {
+    throw new Error("Missing encryption secret (GOOGLE_OAUTH_TOKEN_SECRET or SORA_SUPERADMIN_SESSION_SECRET).");
+  }
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+  const encrypted = Buffer.concat([cipher.update(String(plaintext), "utf8"), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `v1:${iv.toString("base64url")}:${tag.toString("base64url")}:${encrypted.toString("base64url")}`;
+}
+
+export function decryptGoogleSecret(ciphertext, env = process.env) {
+  assertServerSide();
+  if (!ciphertext || typeof ciphertext !== "string") return null;
+  const key = getEncryptionKey(env);
+  if (!key) return null;
+  const parts = ciphertext.split(":");
+  if (parts.length !== 4 || parts[0] !== "v1") return null;
+  try {
+    const iv = Buffer.from(parts[1], "base64url");
+    const tag = Buffer.from(parts[2], "base64url");
+    const data = Buffer.from(parts[3], "base64url");
+    const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(data), decipher.final()]).toString("utf8");
+  } catch {
+    return null;
+  }
+}
+
+export async function saveGoogleRefreshToken({
+  refreshToken,
+  scope = "",
+  supabase,
+  env = process.env,
+} = {}) {
+  assertServerSide();
+  if (!refreshToken || !supabase) {
+    return { ok: false, message: "Refresh token and server Supabase client are required." };
+  }
+  const encrypted = encryptGoogleSecret(refreshToken, env);
+  const scopes = typeof scope === "string"
+    ? scope.split(/\s+/).filter(Boolean)
+    : Array.isArray(scope)
+      ? scope
+      : GOOGLE_OAUTH_SCOPES;
+
+  const { error } = await supabase.from("seo_google_credentials").upsert(
+    {
+      id: "default",
+      provider: "google",
+      auth_mode: "oauth2",
+      encrypted_refresh_token: encrypted,
+      scopes,
+      status: "connected",
+      last_error: null,
+      connected_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "id" }
+  );
+
+  if (error) {
+    return { ok: false, message: sanitizeGoogleError(error) };
+  }
+  return { ok: true };
+}
+
+export async function loadStoredGoogleCredential({ supabase, env = process.env } = {}) {
+  assertServerSide();
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase
+      .from("seo_google_credentials")
+      .select("id, auth_mode, encrypted_refresh_token, scopes, status, last_error, connected_at, updated_at")
+      .eq("id", "default")
+      .maybeSingle();
+
+    if (error || !data) return null;
+
+    const refreshToken =
+      data.status === "connected"
+        ? decryptGoogleSecret(data.encrypted_refresh_token, env)
+        : null;
+
+    return {
+      status: data.status || "disconnected",
+      authMode: data.auth_mode || "oauth2",
+      hasRefreshToken: Boolean(refreshToken),
+      refreshToken,
+      scopes: Array.isArray(data.scopes) ? data.scopes : [],
+      lastError: data.last_error || null,
+      connectedAt: data.connected_at || null,
+      updatedAt: data.updated_at || null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function markGoogleCredentialStatus({ status, lastError = null, supabase } = {}) {
+  assertServerSide();
+  if (!supabase) return;
+  try {
+    await supabase
+      .from("seo_google_credentials")
+      .update({
+        status,
+        last_error: lastError ? sanitizeGoogleError(lastError).slice(0, 300) : null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", "default");
+  } catch {
+    // Non-blocking status update
+  }
+}
+
+export async function disconnectGoogleCredential({ supabase } = {}) {
+  assertServerSide();
+  if (!supabase) {
+    return { ok: false, message: "Supabase not configured." };
+  }
+  const { error } = await supabase
+    .from("seo_google_credentials")
+    .delete()
+    .eq("id", "default");
+  if (error) {
+    return { ok: false, message: sanitizeGoogleError(error) };
+  }
+  return { ok: true };
+}
+
+export async function getGoogleConnectionStatusAsync({
+  env = process.env,
+  supabase = null,
+  globalSettings = null,
+} = {}) {
+  assertServerSide();
+  const base = getGoogleConnectionStatus(env);
+  const stored = supabase ? await loadStoredGoogleCredential({ supabase, env }) : null;
+
+  const gscSiteUrl =
+    globalSettings?.gsc_site_url ||
+    env.GOOGLE_SEARCH_CONSOLE_SITE_URL ||
+    base.gscExpectedProperty;
+  const ga4PropertyId =
+    globalSettings?.ga4_property_id ||
+    env.GA4_PROPERTY_ID ||
+    "";
+
+  const hasOAuthClient = Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+  const storedConnected = Boolean(hasOAuthClient && stored?.status === "connected" && stored?.hasRefreshToken);
+  const authMode = base.serviceAccountConfigured
+    ? "service_account"
+    : base.oauthAuthorized || storedConnected
+      ? "oauth2"
+      : "disconnected";
+
+  const credentialState =
+    authMode !== "disconnected"
+      ? "connected"
+      : stored?.status === "revoked" || stored?.status === "expired"
+        ? stored.status
+        : "disconnected";
+
+  return {
+    ...base,
+    connected: authMode !== "disconnected",
+    authMode,
+    credentialState,
+    credentialLastError: stored?.lastError || null,
+    connectedAt: stored?.connectedAt || null,
+    storedInDatabase: Boolean(stored?.hasRefreshToken),
+    oauthAuthorized: base.oauthAuthorized || storedConnected,
+    gscConfigured: authMode !== "disconnected",
+    gscExpectedProperty: gscSiteUrl,
+    ga4Configured: authMode !== "disconnected" && Boolean(ga4PropertyId),
+    ga4PropertyConfigured: Boolean(ga4PropertyId),
+    ga4PropertyId,
+    missingEnvVars: [
+      ...(authMode === "disconnected" && !hasOAuthClient ? ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"] : []),
+      ...(authMode === "disconnected" && hasOAuthClient && !env.GOOGLE_REDIRECT_URI ? ["GOOGLE_REDIRECT_URI"] : []),
+      ...(!ga4PropertyId ? ["GA4_PROPERTY_ID"] : []),
+    ],
+  };
+}
+
 /**
  * Inspect Google credential configuration without exposing any secret values.
  */
@@ -266,6 +468,7 @@ export async function getGoogleAccessToken({
   env = process.env,
   fetchImpl = fetch,
   scopes = GOOGLE_OAUTH_SCOPES,
+  supabase = null,
 } = {}) {
   assertServerSide();
 
@@ -313,21 +516,40 @@ export async function getGoogleAccessToken({
     return { accessToken: data.access_token, authMode: "service_account" };
   }
 
-  if (env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.GOOGLE_OAUTH_REFRESH_TOKEN) {
+  let refreshToken = env.GOOGLE_OAUTH_REFRESH_TOKEN || null;
+  let fromDatabase = false;
+  if (!refreshToken && supabase) {
+    const stored = await loadStoredGoogleCredential({ supabase, env });
+    if (stored?.status === "revoked" || stored?.status === "expired") {
+      throw new Error(`Google OAuth credential is ${stored.status}. Please reconnect in SEO Settings.`);
+    }
+    if (stored?.hasRefreshToken) {
+      refreshToken = stored.refreshToken;
+      fromDatabase = true;
+    }
+  }
+
+  if (env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && refreshToken) {
     const res = await fetchImpl(GOOGLE_TOKEN_ENDPOINT, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
         client_id: env.GOOGLE_CLIENT_ID,
         client_secret: env.GOOGLE_CLIENT_SECRET,
-        refresh_token: env.GOOGLE_OAUTH_REFRESH_TOKEN,
+        refresh_token: refreshToken,
         grant_type: "refresh_token",
       }).toString(),
     });
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.access_token) {
-      throw new Error(data.error_description || data.error || `OAuth refresh token request failed (${res.status}).`);
+      const errCode = String(data.error || "").toLowerCase();
+      const errMsg = data.error_description || data.error || `OAuth refresh token request failed (${res.status}).`;
+      if (fromDatabase && supabase && (errCode === "invalid_grant" || res.status === 400 || res.status === 401)) {
+        const nextStatus = errCode === "invalid_grant" ? "revoked" : "expired";
+        await markGoogleCredentialStatus({ status: nextStatus, lastError: errMsg, supabase });
+      }
+      throw new Error(sanitizeGoogleError(errMsg));
     }
     return { accessToken: data.access_token, authMode: "oauth2" };
   }

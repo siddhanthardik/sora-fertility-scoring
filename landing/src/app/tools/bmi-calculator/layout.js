@@ -1,36 +1,16 @@
+import { buildMetadata } from "@/lib/seo";
+
 const TITLE = "BMI Fertility Calculator – Understand BMI & Reproductive Health | SORA";
 const DESCRIPTION =
   "Calculate your Body Mass Index (BMI) in metric or imperial units and understand how BMI relates to ovulation, fertility, and pregnancy planning—along with its limitations.";
 const CANONICAL_URL = "https://www.sorafertility.com/tools/bmi-calculator";
 
-export const metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
-  alternates: {
-    canonical: CANONICAL_URL,
-  },
-  robots: {
-    index: true,
-    follow: true,
-  },
-  openGraph: {
-    title: TITLE,
-    description: DESCRIPTION,
-    url: CANONICAL_URL,
-    type: "website",
-    images: [
-      {
-        url: "https://www.sorafertility.com/bmi-hero.jpg",
-        alt: "Woman sitting calmly in natural daylight preparing fresh fruit and herbal tea",
-      },
-    ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: TITLE,
-    description: DESCRIPTION,
-  },
-};
+export async function generateMetadata() {
+  return buildMetadata("/tools/bmi-calculator", TITLE, DESCRIPTION, {
+    defaultCanonical: CANONICAL_URL,
+    defaultOgImage: "https://www.sorafertility.com/bmi-hero.jpg",
+  });
+}
 
 const JSON_LD = JSON.stringify([
   {

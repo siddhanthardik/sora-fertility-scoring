@@ -33,6 +33,76 @@ export const CRAWLER_PRIVATE_PREFIXES = [
 ];
 
 export const DEFAULT_ALLOWED_HOSTNAMES = ["www.sorafertility.com", "sorafertility.com"];
+export const DEFAULT_CRAWL_MAX_PAGES = 100;
+export const HARD_CRAWL_MAX_PAGES = 150;
+
+const TRACKING_QUERY_PARAMS = new Set([
+  "fbclid",
+  "gclid",
+  "msclkid",
+  "mc_cid",
+  "mc_eid",
+  "ref",
+]);
+
+const NON_INDEXABLE_FILTER_PARAMS_BY_PATH = {
+  "/blog": new Set(["category", "tag", "page", "sort", "q", "search"]),
+  "/products": new Set(["category", "type", "sort", "q", "search"]),
+};
+
+const THIN_CONTENT_EXEMPT_PATHS = new Set([
+  "/",
+  "/contact",
+  "/book-appointment",
+  "/privacy-policy",
+  "/terms-of-service",
+  "/cookie-policy",
+  "/membership",
+  "/membership/plans",
+]);
+
+export function normalizePathname(pathname) {
+  if (!pathname || pathname === "/") return "/";
+  const cleaned = String(pathname).replace(/\/+$/, "");
+  return cleaned.startsWith("/") ? cleaned : `/${cleaned}`;
+}
+
+export function isThinContentExemptPath(pathname) {
+  return THIN_CONTENT_EXEMPT_PATHS.has(normalizePathname(pathname).toLowerCase());
+}
+
+/**
+ * Normalize a crawl URL for consistent deduplication and canonical comparison:
+ * - Lowercase protocol/hostname, strip hash fragment.
+ * - Strip trailing slash on non-root paths; keep "/" for root.
+ * - Strip tracking parameters (utm_*, fbclid, gclid, etc.) and non-indexable filter params
+ *   such as `/blog?category=...` so filtered views are not crawled as separate duplicate pages.
+ */
+export function normalizeCrawlUrl(rawUrl, baseUrl = undefined) {
+  const parsed = baseUrl ? new URL(rawUrl, baseUrl) : new URL(rawUrl);
+  parsed.hash = "";
+  parsed.pathname = normalizePathname(parsed.pathname);
+
+  const filterParams = NON_INDEXABLE_FILTER_PARAMS_BY_PATH[parsed.pathname.toLowerCase()];
+  const keptEntries = [];
+  for (const [key, value] of parsed.searchParams.entries()) {
+    const lowerKey = key.toLowerCase();
+    if (lowerKey.startsWith("utm_") || TRACKING_QUERY_PARAMS.has(lowerKey)) {
+      continue;
+    }
+    if (filterParams && filterParams.has(lowerKey)) {
+      continue;
+    }
+    keptEntries.push([key, value]);
+  }
+  keptEntries.sort(([a], [b]) => a.localeCompare(b));
+  parsed.search = "";
+  for (const [key, value] of keptEntries) {
+    parsed.searchParams.append(key, value);
+  }
+
+  return parsed.toString();
+}
 
 function ipv4ToInt(ip) {
   const parts = ip.split(".").map(Number);
@@ -437,8 +507,7 @@ function analyzePageHtml(url, html, status, redirectChain, xRobotsTag) {
     try {
       const resolved = new URL(href, base);
       if (resolved.hostname.toLowerCase() === base.hostname.toLowerCase()) {
-        resolved.hash = "";
-        internalLinks.push(resolved.toString());
+        internalLinks.push(normalizeCrawlUrl(resolved.toString()));
       }
     } catch {
       // ignore malformed href
@@ -468,46 +537,85 @@ function analyzePageHtml(url, html, status, redirectChain, xRobotsTag) {
   const isNoindex = combinedRobots.includes("noindex");
   const indexable = status === 200 && !isNoindex;
 
+  const normalizedUrl = normalizeCrawlUrl(url);
+  const normalizedPath = normalizePathname(base.pathname);
+  let canonicalMismatch = false;
+  if (canonical) {
+    try {
+      canonicalMismatch = normalizeCrawlUrl(canonical, normalizedUrl) !== normalizedUrl;
+    } catch {
+      canonicalMismatch = true;
+    }
+  }
+
+  const thinExempt = isThinContentExemptPath(normalizedPath);
   const issues = [];
-  if (status >= 400) issues.push(`HTTP ${status}`);
+  const scoreBreakdown = [];
+  const addDeduction = (reason, deduction) => {
+    scoreBreakdown.push({ reason, deduction });
+  };
+
+  if (status >= 400 || status === 0) {
+    issues.push(`HTTP ${status}`);
+    addDeduction(`HTTP ${status}`, 50);
+  }
   if (redirectChain.length > 0) issues.push(`Redirected (${redirectChain.length} hop)`);
-  if (!title) issues.push("Missing title");
-  else if (title.length > 65) issues.push("Title exceeds 65 chars");
-  if (!metaDescription) issues.push("Missing meta description");
-  if (!canonical) issues.push("Missing canonical tag");
-  if (h1s.length === 0) issues.push("Missing H1");
-  if (h1s.length > 1) issues.push(`Multiple H1 tags (${h1s.length})`);
-  if (headingHierarchyIssues.length > 0) issues.push("Skipped heading hierarchy");
+  if (!title) {
+    issues.push("Missing title");
+    addDeduction("Missing title", 15);
+  } else if (title.length > 65) {
+    issues.push("Title exceeds 65 chars");
+    addDeduction("Title exceeds 65 chars", 5);
+  }
+  if (!metaDescription) {
+    issues.push("Missing meta description");
+    addDeduction("Missing meta description", 10);
+  }
+  if (!canonical) {
+    issues.push("Missing canonical tag");
+    addDeduction("Missing canonical tag", 12);
+  } else if (canonicalMismatch) {
+    issues.push("Canonical URL mismatch");
+    addDeduction("Canonical URL mismatch", 6);
+  }
+  if (h1s.length === 0) {
+    issues.push("Missing H1");
+    addDeduction("Missing H1", 12);
+  } else if (h1s.length > 1) {
+    issues.push(`Multiple H1 tags (${h1s.length})`);
+    addDeduction(`Multiple H1 tags (${h1s.length})`, 6);
+  }
+  if (headingHierarchyIssues.length > 0) {
+    issues.push("Skipped heading hierarchy");
+    addDeduction("Skipped heading hierarchy", 5);
+  }
   if (images.some((img) => img.missingAlt)) {
     const missingCount = images.filter((img) => img.missingAlt).length;
     issues.push(`${missingCount} image(s) missing alt text`);
+    addDeduction(`${missingCount} image(s) missing alt text`, 5);
   }
-  if (wordCount < 300 && status === 200) issues.push(`Thin content (${wordCount} words)`);
-  if (invalidJsonLd.length > 0) issues.push("Invalid JSON-LD structured data");
+  if (wordCount < 300 && status === 200 && !thinExempt) {
+    issues.push(`Thin content (${wordCount} words)`);
+    addDeduction(`Thin content (${wordCount} words)`, 8);
+  }
+  if (invalidJsonLd.length > 0) {
+    issues.push("Invalid JSON-LD structured data");
+    addDeduction("Invalid JSON-LD structured data", 10);
+  }
 
-  let seoScore = 100;
-  if (status >= 400 || status === 0) seoScore -= 50;
-  if (!title) seoScore -= 15;
-  else if (title.length > 65) seoScore -= 5;
-  if (!metaDescription) seoScore -= 10;
-  if (!canonical) seoScore -= 12;
-  if (h1s.length === 0) seoScore -= 12;
-  else if (h1s.length > 1) seoScore -= 6;
-  if (headingHierarchyIssues.length > 0) seoScore -= 5;
-  if (images.some((img) => img.missingAlt)) seoScore -= 5;
-  if (wordCount < 300 && status === 200) seoScore -= 8;
-  if (invalidJsonLd.length > 0) seoScore -= 10;
-  seoScore = Math.max(0, seoScore);
+  const totalDeductions = scoreBreakdown.reduce((sum, item) => sum + item.deduction, 0);
+  const seoScore = Math.max(0, 100 - totalDeductions);
 
   return {
-    url,
-    pathname: base.pathname,
+    url: normalizedUrl,
+    pathname: normalizedPath,
     status,
     redirectCount: redirectChain.length,
     redirectChain,
     title,
     metaDescription,
     canonical,
+    canonicalMismatch,
     metaRobots,
     xRobotsTag: xRobotsTag || "",
     indexable,
@@ -515,6 +623,7 @@ function analyzePageHtml(url, html, status, redirectChain, xRobotsTag) {
     h1Text: h1s[0] || "",
     headingHierarchyIssues,
     wordCount,
+    thinContentExempt: thinExempt,
     contentHash,
     missingAltCount: images.filter((i) => i.missingAlt).length,
     imageCount: images.length,
@@ -523,6 +632,7 @@ function analyzePageHtml(url, html, status, redirectChain, xRobotsTag) {
     jsonLdCount: jsonLdScripts.length,
     invalidJsonLdCount: invalidJsonLd.length,
     seoScore,
+    scoreBreakdown,
     issues,
   };
 }
@@ -533,14 +643,14 @@ function analyzePageHtml(url, html, status, redirectChain, xRobotsTag) {
 export async function runTechnicalCrawl({
   baseUrl = "https://www.sorafertility.com",
   allowedHostnames = DEFAULT_ALLOWED_HOSTNAMES,
-  maxPages = 40,
+  maxPages = DEFAULT_CRAWL_MAX_PAGES,
   delayMs = 350,
   checkImages = false,
   lookupFn = (host) => dns.promises.lookup(host, { all: true }),
   fetchImpl = fetch,
   allowHttp = false,
 } = {}) {
-  const safeCap = Math.min(Math.max(1, Number(maxPages) || 40), 150);
+  const safeCap = Math.min(Math.max(1, Number(maxPages) || DEFAULT_CRAWL_MAX_PAGES), HARD_CRAWL_MAX_PAGES);
   const safeDelay = Math.max(0, Number(delayMs) ?? 350);
   const { url: originUrl } = await assertSafePublicUrl(baseUrl, {
     allowedHostnames,
@@ -582,23 +692,32 @@ export async function runTechnicalCrawl({
     });
     if (sitemapRes.response.ok) {
       sitemapFound = true;
-      sitemapUrls = extractSitemapUrls(
-        await readResponseTextWithLimit(sitemapRes.response, DEFAULT_MAX_SITEMAP_BYTES)
-      ).filter((u) => {
-        try {
-          const p = new URL(u);
-          return !isCrawlerExcludedPath(p.pathname) && allowedHostnames.includes(p.hostname.toLowerCase());
-        } catch {
-          return false;
-        }
-      });
+      sitemapUrls = Array.from(
+        new Set(
+          extractSitemapUrls(
+            await readResponseTextWithLimit(sitemapRes.response, DEFAULT_MAX_SITEMAP_BYTES)
+          )
+            .map((u) => {
+              try {
+                const p = new URL(u);
+                if (isCrawlerExcludedPath(p.pathname) || !allowedHostnames.includes(p.hostname.toLowerCase())) {
+                  return null;
+                }
+                return normalizeCrawlUrl(u);
+              } catch {
+                return null;
+              }
+            })
+            .filter(Boolean)
+        )
+      );
     }
   } catch {
     sitemapFound = false;
   }
 
-  const sitemapSet = new Set(sitemapUrls.map((u) => new URL(u).pathname));
-  const queue = sitemapUrls.length > 0 ? [...sitemapUrls] : [`${origin}/`];
+  const sitemapSet = new Set(sitemapUrls.map((u) => normalizePathname(new URL(u).pathname)));
+  const queue = sitemapUrls.length > 0 ? [...sitemapUrls] : [normalizeCrawlUrl(`${origin}/`)];
   const queuedSet = new Set(queue);
   const visited = new Set();
   const pages = [];
@@ -606,7 +725,13 @@ export async function runTechnicalCrawl({
   const brokenInternalLinks = [];
 
   while (queue.length > 0 && pages.length < safeCap) {
-    const targetUrl = queue.shift();
+    const rawTargetUrl = queue.shift();
+    let targetUrl;
+    try {
+      targetUrl = normalizeCrawlUrl(rawTargetUrl);
+    } catch {
+      continue;
+    }
     if (visited.has(targetUrl)) continue;
     visited.add(targetUrl);
 
@@ -636,6 +761,12 @@ export async function runTechnicalCrawl({
         allowHttp,
       });
 
+      const normalizedFinalUrl = normalizeCrawlUrl(finalUrl);
+      if (normalizedFinalUrl !== targetUrl && visited.has(normalizedFinalUrl)) {
+        continue;
+      }
+      visited.add(normalizedFinalUrl);
+
       const contentType = response.headers.get("content-type") || "";
       const xRobotsTag = response.headers.get("x-robots-tag") || "";
       const isNonHtmlAsset =
@@ -648,7 +779,7 @@ export async function runTechnicalCrawl({
 
       const html = await readResponseTextWithLimit(response, DEFAULT_MAX_HTML_BYTES);
 
-      const pageReport = analyzePageHtml(finalUrl, html, response.status, redirectChain, xRobotsTag);
+      const pageReport = analyzePageHtml(normalizedFinalUrl, html, response.status, redirectChain, xRobotsTag);
       pageReport.inSitemap = sitemapSet.has(pageReport.pathname);
 
       if (response.status >= 400) {
@@ -682,12 +813,16 @@ export async function runTechnicalCrawl({
         }
       }
 
-      for (const link of pageReport.internalLinks) {
+      for (const rawLink of pageReport.internalLinks) {
         try {
+          const link = normalizeCrawlUrl(rawLink);
           const linkUrl = new URL(link);
-          if (isCrawlerExcludedPath(linkUrl.pathname)) continue;
-          if (!isAllowedByRobots(linkUrl.pathname, robotsRules)) continue;
-          inlinkCounts.set(linkUrl.pathname, (inlinkCounts.get(linkUrl.pathname) || 0) + 1);
+          const linkPath = normalizePathname(linkUrl.pathname);
+          if (isCrawlerExcludedPath(linkPath)) continue;
+          if (!isAllowedByRobots(linkPath, robotsRules)) continue;
+          if (linkPath !== pageReport.pathname) {
+            inlinkCounts.set(linkPath, (inlinkCounts.get(linkPath) || 0) + 1);
+          }
           if (!visited.has(link) && !queuedSet.has(link) && queue.length + visited.size < safeCap * 2) {
             queuedSet.add(link);
             queue.push(link);
@@ -701,10 +836,12 @@ export async function runTechnicalCrawl({
     } catch (error) {
       pages.push({
         url: targetUrl,
-        pathname: parsedTarget.pathname,
+        pathname: normalizePathname(parsedTarget.pathname),
         status: 0,
         indexable: false,
-        inSitemap: sitemapSet.has(parsedTarget.pathname),
+        inSitemap: sitemapSet.has(normalizePathname(parsedTarget.pathname)),
+        seoScore: 0,
+        scoreBreakdown: [{ reason: `Crawl error: ${error.message}`, deduction: 100 }],
         issues: [`Crawl error: ${error.message}`],
         internalLinks: [],
       });
@@ -726,20 +863,52 @@ export async function runTechnicalCrawl({
 
   for (const p of pages) {
     p.inlinks = inlinkCounts.get(p.pathname) || 0;
-    if (p.title && titleCounts.get(p.title) > 1) p.issues.push("Duplicate title");
-    if (p.metaDescription && descCounts.get(p.metaDescription) > 1) p.issues.push("Duplicate meta description");
-    if (p.contentHash && hashCounts.get(p.contentHash) > 1) p.issues.push("Duplicate content indicator");
+    p.scoreBreakdown = Array.isArray(p.scoreBreakdown) ? p.scoreBreakdown : [];
+
+    if (p.title && titleCounts.get(p.title) > 1) {
+      p.issues.push("Duplicate title");
+      p.scoreBreakdown.push({ reason: "Duplicate title", deduction: 8 });
+    }
+    if (p.metaDescription && descCounts.get(p.metaDescription) > 1) {
+      p.issues.push("Duplicate meta description");
+      p.scoreBreakdown.push({ reason: "Duplicate meta description", deduction: 5 });
+    }
+    if (p.contentHash && p.status === 200 && hashCounts.get(p.contentHash) > 1) {
+      p.issues.push("Duplicate content indicator");
+      p.scoreBreakdown.push({ reason: "Duplicate content indicator", deduction: 10 });
+    }
     if (p.inSitemap && p.inlinks === 0 && p.pathname !== "/") {
       p.isOrphan = true;
       p.issues.push("Orphan page (no discovered internal inlinks)");
+      p.scoreBreakdown.push({ reason: "Orphan page (no internal inlinks)", deduction: 6 });
     } else {
       p.isOrphan = false;
     }
+
+    const totalDeductions = p.scoreBreakdown.reduce((sum, item) => sum + item.deduction, 0);
+    p.seoScore = Math.max(0, 100 - totalDeductions);
   }
+
+  const remainingQueueCount = queue.filter((u) => {
+    try {
+      return !visited.has(normalizeCrawlUrl(u));
+    } catch {
+      return false;
+    }
+  }).length;
+  const reachedLimit = remainingQueueCount > 0 && pages.length >= safeCap;
+  const averageSeoScore = pages.length
+    ? Math.round(pages.reduce((sum, p) => sum + (p.seoScore ?? 0), 0) / pages.length)
+    : 0;
 
   const summary = {
     pagesCrawled: pages.length,
     indexablePages: pages.filter((p) => p.indexable).length,
+    maxPagesLimit: safeCap,
+    reachedLimit,
+    crawlStatus: reachedLimit ? "stopped_at_limit" : "completed",
+    remainingQueueCount,
+    averageSeoScore,
     sitemapFound,
     sitemapUrlCount: sitemapUrls.length,
     robotsFound,
@@ -747,7 +916,9 @@ export async function runTechnicalCrawl({
     duplicateTitlesCount: pages.filter((p) => p.issues.includes("Duplicate title")).length,
     missingDescriptionsCount: pages.filter((p) => p.issues.includes("Missing meta description")).length,
     duplicateDescriptionsCount: pages.filter((p) => p.issues.includes("Duplicate meta description")).length,
+    duplicateContentCount: pages.filter((p) => p.issues.includes("Duplicate content indicator")).length,
     missingCanonicalsCount: pages.filter((p) => p.issues.includes("Missing canonical tag")).length,
+    canonicalMismatchCount: pages.filter((p) => p.canonicalMismatch).length,
     missingH1Count: pages.filter((p) => p.issues.includes("Missing H1")).length,
     missingAltPagesCount: pages.filter((p) => (p.missingAltCount || 0) > 0).length,
     orphanPagesCount: pages.filter((p) => p.isOrphan).length,
@@ -758,7 +929,7 @@ export async function runTechnicalCrawl({
   return {
     targetDomain: origin,
     crawledAt: new Date().toISOString(),
-    scoreMethodology: "Transparent technical heuristic (starts at 100; deducts for HTTP errors, missing canonical, missing/long title, missing description, missing/multiple H1, skipped headings, missing alt text, thin content, invalid JSON-LD). Not a Google ranking factor.",
+    scoreMethodology: "Transparent technical heuristic (starts at 100; deducts for HTTP errors [-50], missing/long title [-15/-5], duplicate title [-8], missing/duplicate description [-10/-5], missing/mismatched canonical [-12/-6], missing/multiple H1 [-12/-6], skipped headings [-5], missing alt [-5], thin non-utility content [-8], duplicate content [-10], orphan pages [-6], invalid JSON-LD [-10]). Not a Google ranking factor.",
     summary,
     brokenInternalLinks,
     pages,

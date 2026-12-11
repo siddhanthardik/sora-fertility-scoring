@@ -34,6 +34,7 @@ export async function GET(request, { params }) {
       { data: entitlements },
       { data: accessTokens },
       { data: webhookEvents },
+      { data: recovery },
     ] = await Promise.all([
       supabaseAdmin.from("consumer_order_items").select("*").eq("order_id", id),
       supabaseAdmin
@@ -54,6 +55,13 @@ export async function GET(request, { params }) {
             .eq("razorpay_order_id", order.razorpay_order_id)
             .order("processed_at", { ascending: false })
         : Promise.resolve({ data: [] }),
+      supabaseAdmin
+        .from("consumer_payment_recoveries")
+        .select(
+          "id, order_id, customer_email, trigger_type, recovery_status, failed_payment_ids, failure_reason, eligible_after, token_expires_at, email_sent_at, resend_message_id, resend_delivery_status, recovered_at, retry_count, last_error, created_at, updated_at"
+        )
+        .eq("order_id", id)
+        .maybeSingle(),
     ]);
 
     return NextResponse.json(
@@ -65,6 +73,7 @@ export async function GET(request, { params }) {
         entitlements: entitlements || [],
         accessTokens: accessTokens || [],
         webhookEvents: webhookEvents || [],
+        recovery: recovery || null,
       },
       { status: 200 }
     );

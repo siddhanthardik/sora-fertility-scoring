@@ -53,6 +53,16 @@ const nextConfig = {
       },
     ],
   },
+  async redirects() {
+    return [
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: "sorafertility.com" }],
+        destination: "https://www.sorafertility.com/:path*",
+        permanent: true,
+      },
+    ];
+  },
   async headers() {
     return [
       {

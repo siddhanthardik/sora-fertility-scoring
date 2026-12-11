@@ -2,24 +2,16 @@ import Link from "next/link";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import { BookOpen, Lock, Sprout } from "lucide-react";
+import { buildMetadata } from "@/lib/seo";
 import styles from "./page.module.css";
 
-export const metadata = {
-  title: "About SORA | Consumer Reproductive-Health Companion",
-  description:
-    "Learn about SORA Fertility's mission to provide clear, private reproductive-health education, fertility planning tools, and structured awareness assessments.",
-  alternates: {
-    canonical: "https://www.sorafertility.com/about",
-  },
-  robots: { index: true, follow: true },
-  openGraph: {
-    title: "About SORA | Consumer Reproductive-Health Companion",
-    description:
-      "Learn about SORA Fertility's mission to provide clear, private reproductive-health education, fertility planning tools, and structured awareness assessments.",
-    url: "https://www.sorafertility.com/about",
-    type: "website",
-  },
-};
+export async function generateMetadata() {
+  return buildMetadata(
+    "/about",
+    "About SORA | Consumer Reproductive-Health Companion",
+    "Learn about SORA Fertility's mission to provide clear, private reproductive-health education, fertility planning tools, and structured awareness assessments."
+  );
+}
 
 const PRINCIPLES = [
   {

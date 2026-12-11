@@ -19,6 +19,7 @@ import {
   PRODUCT_TYPE_LABELS,
 } from "@/lib/commerce/format";
 import { DEFAULT_PRODUCT_COVER, resolveProductCover } from "@/lib/commerce/cover";
+import { buildMetadata } from "@/lib/seo";
 import styles from "../products.module.css";
 
 export const revalidate = 0;
@@ -53,22 +54,15 @@ export async function generateMetadata({ params }) {
   const meta = product.metadata && typeof product.metadata === "object" ? product.metadata : {};
   const title = meta.seo_title || `${product.title} | SORA Digital Store`;
   const description = meta.seo_description || product.short_description;
-  const canonicalUrl = `https://www.sorafertility.com/products/${product.slug}`;
+  const routePath = `/products/${product.slug}`;
+  const canonicalUrl = `https://www.sorafertility.com${routePath}`;
   const coverUrl = resolveProductCover(product);
 
-  return {
-    title,
-    description,
-    alternates: { canonical: canonicalUrl },
-    openGraph: {
-      title,
-      description,
-      url: canonicalUrl,
-      type: "website",
-      images: coverUrl ? [{ url: coverUrl, alt: product.title }] : undefined,
-    },
-    robots: { index: true, follow: true },
-  };
+  return buildMetadata(routePath, title, description, {
+    defaultCanonical: canonicalUrl,
+    defaultOgImage: coverUrl,
+    ogType: "website",
+  });
 }
 
 export default async function ProductDetailPage({ params }) {

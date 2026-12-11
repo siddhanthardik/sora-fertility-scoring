@@ -4,12 +4,16 @@ import Navbar from "../../components/Navbar";
 import Footer from "../../components/Footer";
 import { getSupabaseAnonClient } from "@/lib/consumer-auth";
 import { getActiveMembershipPlans } from "@/lib/membership/service";
+import { buildMetadata } from "@/lib/seo";
 import styles from "../membership.module.css";
 
-export const metadata = {
-  title: "Membership Plans | SORA Fertility",
-  description: "Compare SORA Free Account and SORA+ Membership plans and server-enforced access rules.",
-};
+export async function generateMetadata() {
+  return buildMetadata(
+    "/membership/plans",
+    "Membership Plans | SORA Fertility",
+    "Compare SORA Free Account and SORA+ Membership plans, including cycle insights, appointment prep briefs, and member-only guides."
+  );
+}
 
 export const dynamic = "force-dynamic";
 

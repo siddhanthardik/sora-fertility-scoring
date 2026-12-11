@@ -151,13 +151,21 @@ async function fetchJsonWithTimeout(url, options = {}, timeoutMs = CHECKOUT_FETC
 export default function ClientCheckout({
   product = null,
   cartMode = false,
+  recoverToken = "",
   catalogProducts = [],
   initialEmail = "",
 }) {
   const router = useRouter();
   const cart = useDigitalCart();
+  const isRecoveryMode = Boolean(recoverToken);
   const [customerEmail, setCustomerEmail] = useState(initialEmail);
   const [customerName, setCustomerName] = useState("");
+  const [recoveryState, setRecoveryState] = useState({
+    loading: Boolean(recoverToken),
+    error: "",
+    order: null,
+    notice: "",
+  });
   const [paymentState, setPaymentState] = useState(CHECKOUT_STATES.IDLE);
   const [gatewayUnavailable, setGatewayUnavailable] = useState(false);
   const [error, setError] = useState("");
@@ -217,14 +225,74 @@ export default function ClientCheckout({
     };
   }, []);
 
+  useEffect(() => {
+    if (!recoverToken) return undefined;
+    let active = true;
+    fetch(`/api/commerce/recover?token=${encodeURIComponent(recoverToken)}`, {
+      cache: "no-store",
+      credentials: "include",
+    })
+      .then((res) => res.json().catch(() => ({})).then((data) => ({ ok: res.ok, data })))
+      .then(({ ok, data }) => {
+        if (!active) return;
+        if (!ok || !data?.success || !data?.order) {
+          setRecoveryState({
+            loading: false,
+            error: data?.message || "This recovery link is invalid or expired.",
+            order: null,
+            notice: "",
+          });
+          return;
+        }
+        setRecoveryState({
+          loading: false,
+          error: "",
+          order: data.order,
+          notice: "",
+        });
+        if (data.order.customerEmail) setCustomerEmail(data.order.customerEmail);
+        if (data.order.customerName) setCustomerName(data.order.customerName);
+      })
+      .catch(() => {
+        if (!active) return;
+        setRecoveryState({
+          loading: false,
+          error: "Unable to load your saved order right now. Please try again.",
+          order: null,
+          notice: "",
+        });
+      });
+    return () => {
+      active = false;
+    };
+  }, [recoverToken]);
+
   // Heal stale localStorage cart items (e.g. legacy ₹0 entries) against authoritative published catalog
   const { syncWithCatalog } = cart;
   useEffect(() => {
-    if (!cartMode || !cart.hydrated || catalogProducts.length === 0) return;
+    if (!cartMode || isRecoveryMode || !cart.hydrated || catalogProducts.length === 0) return;
     syncWithCatalog(catalogProducts);
-  }, [cartMode, cart.hydrated, catalogProducts, syncWithCatalog]);
+  }, [cartMode, isRecoveryMode, cart.hydrated, catalogProducts, syncWithCatalog]);
 
   const { checkoutItems, unavailableItems } = useMemo(() => {
+    if (isRecoveryMode && recoveryState.order) {
+      return {
+        checkoutItems: (recoveryState.order.items || []).map((item) => ({
+          id: item.productId,
+          slug: item.slug,
+          title: item.title,
+          quantity: item.quantity || 1,
+          priceAmount: item.unitPricePaise,
+          price_paise: item.unitPricePaise,
+          currency: String(item.currency || recoveryState.order.currency || "INR").toUpperCase(),
+          productType: item.productType || "digital_guide",
+          coverImageUrl: item.coverImageUrl || "",
+          category: "",
+        })),
+        unavailableItems: [],
+      };
+    }
+
     if (product) {
       const unitPrice = resolveUnitPricePaise(product);
       if (unitPrice === null) {
@@ -261,7 +329,7 @@ export default function ClientCheckout({
       checkoutItems: valid,
       unavailableItems: [...removed, ...invalidPrice],
     };
-  }, [product, cartMode, catalogProducts, cart.items]);
+  }, [isRecoveryMode, recoveryState.order, product, cartMode, catalogProducts, cart.items]);
 
   const totalPaise = checkoutItems.reduce(
     (sum, item) => sum + (resolveUnitPricePaise(item) || 0) * Math.max(1, Number(item.quantity) || 1),
@@ -269,15 +337,37 @@ export default function ClientCheckout({
   );
   const primaryCurrency = checkoutItems[0]?.currency || "INR";
 
-  if (cartMode && !cart.hydrated) {
+  if ((cartMode && !cart.hydrated) || (isRecoveryMode && recoveryState.loading)) {
     return (
       <div className={styles.container}>
         <Navbar />
         <main className={styles.main}>
           <div className={styles.card}>
             <p className={styles.subtitle} style={{ marginBottom: 0 }}>
-              Loading your cart items...
+              {isRecoveryMode ? "Restoring your order..." : "Loading your cart items..."}
             </p>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (isRecoveryMode && recoveryState.error) {
+    return (
+      <div className={styles.container}>
+        <Navbar />
+        <main className={styles.main}>
+          <div className={styles.card}>
+            <h1 className={styles.title}>Unable to resume this order</h1>
+            <p className={styles.subtitle}>{recoveryState.error}</p>
+            <Link
+              href="/products"
+              className={styles.submitBtn}
+              style={{ textDecoration: "none", width: "auto" }}
+            >
+              Browse Digital Store
+            </Link>
           </div>
         </main>
         <Footer />
@@ -353,16 +443,22 @@ export default function ClientCheckout({
         await ensureRazorpayScriptLoaded();
       }
 
-      const { res, data } = await fetchJsonWithTimeout("/api/commerce/checkout", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          productSlug: primarySlug,
-          productIdentifiers: checkoutItems.map((item) => item.slug),
-          customerEmail: trimmedEmail,
-          customerName: customerName.trim(),
-        }),
-      });
+      const { res, data } = isRecoveryMode
+        ? await fetchJsonWithTimeout("/api/commerce/recover", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ token: recoverToken }),
+          })
+        : await fetchJsonWithTimeout("/api/commerce/checkout", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              productSlug: primarySlug,
+              productIdentifiers: checkoutItems.map((item) => item.slug),
+              customerEmail: trimmedEmail,
+              customerName: customerName.trim(),
+            }),
+          });
 
       if (!res.ok || !data.success || !data.checkout) {
         if (res.status === 503 || res.status === 504) {

@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { authorizeSuperadminRequest } from "../../../../lib/superadminAuth";
+import { getGlobalSeoSettings } from "../../../../../lib/seo-command/global-settings";
 import {
   getSearchConsoleDashboardData,
   listSearchConsoleSites,
 } from "../../../../../lib/seo-command/gsc-client";
+import { getSeoSupabaseClient } from "../../../../../lib/seo-command/logger";
 
 export async function GET(request) {
   const auth = await authorizeSuperadminRequest(request);
@@ -15,9 +17,12 @@ export async function GET(request) {
   const startDate = searchParams.get("startDate") || undefined;
   const endDate = searchParams.get("endDate") || undefined;
 
+  const supabase = getSeoSupabaseClient();
+  const globalSettings = await getGlobalSeoSettings({ supabase });
+
   const [sites, performance] = await Promise.all([
-    listSearchConsoleSites(),
-    getSearchConsoleDashboardData({ siteUrl, days, startDate, endDate }),
+    listSearchConsoleSites({ supabase, globalSettings }),
+    getSearchConsoleDashboardData({ siteUrl, days, startDate, endDate, supabase, globalSettings }),
   ]);
 
   return NextResponse.json({

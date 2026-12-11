@@ -6,6 +6,8 @@ import {
   fetchGoogleTrendsRss,
   inferPriority,
   inferTopicClusterAndTarget,
+  normalizeKeywordValue,
+  upsertKeywordRecord,
 } from "../../../../../lib/seo-command/keywords";
 import { getSearchConsoleDashboardData } from "../../../../../lib/seo-command/gsc-client";
 import { getGoogleConnectionStatus } from "../../../../../lib/seo-command/google-auth";
@@ -86,23 +88,25 @@ export async function POST(request) {
       };
     });
 
-    if (rows.length > 0) {
-      const { error } = await supabase.from("seo_keyword_projects").upsert(rows, { onConflict: "keyword" });
+    let importedCount = 0;
+    for (const row of rows) {
+      const { error } = await upsertKeywordRecord(supabase, row);
       if (error) {
         return NextResponse.json({ success: false, message: error.message }, { status: 500 });
       }
+      importedCount += 1;
     }
 
     await logSeoAction({
       actionType: "sync_gsc_keywords",
       module: "keywords",
-      details: { importedCount: rows.length },
+      details: { importedCount },
     });
 
-    return NextResponse.json({ success: true, importedCount: rows.length });
+    return NextResponse.json({ success: true, importedCount });
   }
 
-  const keyword = String(body.keyword || "").trim();
+  const keyword = normalizeKeywordValue(body.keyword);
   if (!keyword) {
     return NextResponse.json({ success: false, message: "Keyword is required." }, { status: 400 });
   }
@@ -121,11 +125,7 @@ export async function POST(request) {
     priority: body.priority || inferPriority({ intent }),
   };
 
-  const { data, error } = await supabase
-    .from("seo_keyword_projects")
-    .upsert(payload, { onConflict: "keyword" })
-    .select()
-    .single();
+  const { data, error } = await upsertKeywordRecord(supabase, payload);
 
   if (error) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });

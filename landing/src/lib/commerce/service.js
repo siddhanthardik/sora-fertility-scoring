@@ -6,6 +6,10 @@ import {
 import { DEFAULT_PRODUCT_COVER, resolveProductCover } from "./cover.js";
 import { sendOrderConfirmationEmail } from "./email.js";
 import {
+  markOrderRecovered,
+  recordFailedPaymentAttemptForRecovery,
+} from "./recovery.js";
+import {
   generateAccessToken,
   generateOrderRef,
   hashAccessToken,
@@ -430,6 +434,10 @@ export async function verifyConsumerPayment({
     await store.updateOrderStatus(order.id, "paid");
   }
 
+  if (typeof store.getRecoveryByOrderId === "function") {
+    await markOrderRecovered({ orderId: order.id, store });
+  }
+
   const items = await store.getOrderItems(order.id);
   for (const item of items) {
     await store.grantEntitlement({
@@ -556,6 +564,9 @@ export async function processConsumerWebhookEvent({
 
     if (order.status !== "refunded") {
       await store.updateOrderStatus(order.id, "paid");
+      if (typeof store.getRecoveryByOrderId === "function") {
+        await markOrderRecovered({ orderId: order.id, store });
+      }
       const items = await store.getOrderItems(order.id);
       for (const item of items) {
         await store.grantEntitlement({
@@ -578,11 +589,23 @@ export async function processConsumerWebhookEvent({
         currency: paymentEntity?.currency || order.currency,
         status: "failed",
         verified_via: "webhook",
-        raw_summary: { event: eventType },
+        raw_summary: {
+          event: eventType,
+          error_code: paymentEntity?.error_code || null,
+          error_description: paymentEntity?.error_description || null,
+          error_reason: paymentEntity?.error_reason || null,
+          method: paymentEntity?.method || null,
+        },
       });
     }
-    if (order.status === "pending") {
-      await store.updateOrderStatus(order.id, "failed");
+    // Do not permanently mark the order failed when one attempt fails;
+    // record recovery eligibility with a ~2 minute retry grace window.
+    if (typeof store.upsertRecoveryRecord === "function") {
+      await recordFailedPaymentAttemptForRecovery({
+        order,
+        paymentEntity,
+        store,
+      });
     }
   } else if (eventType === "refund.created" || eventType === "payment.refunded") {
     await store.updateOrderStatus(order.id, "refunded");
@@ -769,6 +792,9 @@ export async function reconcileConsumerOrder({
       raw_summary: { status: "captured", reconciled: true },
     });
     await store.updateOrderStatus(order.id, "paid");
+    if (typeof store.getRecoveryByOrderId === "function") {
+      await markOrderRecovered({ orderId: order.id, store });
+    }
     const items = await store.getOrderItems(order.id);
     for (const item of items) {
       await store.grantEntitlement({

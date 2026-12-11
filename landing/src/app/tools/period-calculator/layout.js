@@ -1,31 +1,16 @@
+import { buildMetadata } from "@/lib/seo";
+
 const TITLE = "Period Calculator – Estimate Your Next Period Date | SORA";
 const DESCRIPTION =
   "Use SORA's free period calculator to estimate your next period date and understand your menstrual cycle. Learn about cycle length, tracking and period changes.";
 const CANONICAL_URL = "https://www.sorafertility.com/tools/period-calculator";
 
-export const metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
-  alternates: {
-    canonical: CANONICAL_URL,
-  },
-  robots: {
-    index: true,
-    follow: true,
-  },
-  openGraph: {
-    title: TITLE,
-    description: DESCRIPTION,
-    url: CANONICAL_URL,
-    type: "website",
-    images: [
-      {
-        url: "https://www.sorafertility.com/hero-fertility.jpg",
-        alt: "Woman in natural daylight tracking her menstrual cycle and personal notes",
-      },
-    ],
-  },
-};
+export async function generateMetadata() {
+  return buildMetadata("/tools/period-calculator", TITLE, DESCRIPTION, {
+    defaultCanonical: CANONICAL_URL,
+    defaultOgImage: "https://www.sorafertility.com/hero-fertility.jpg",
+  });
+}
 
 const JSON_LD = JSON.stringify([
   {

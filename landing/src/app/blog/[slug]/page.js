@@ -7,8 +7,11 @@ import Footer from "../../components/Footer";
 import SubscribeForm from "../../components/SubscribeForm";
 import SocialShare from "../../components/SocialShare";
 import AdsterraAd from "../../components/AdsterraAd";
+import { buildMetadata } from "@/lib/seo";
 import styles from "../page.module.css";
 
+
+export const revalidate = 300;
 
 export async function generateMetadata({ params }) {
   try {
@@ -22,24 +25,41 @@ export async function generateMetadata({ params }) {
       const { data: blog } = await supabase.from("blog_posts").select("*").eq("slug", resolvedParams.slug).single();
 
       if (blog) {
-        const canonicalUrl = `https://www.sorafertility.com/blog/${blog.slug}`;
+        const routePath = `/blog/${blog.slug}`;
+        const canonicalUrl = `https://www.sorafertility.com${routePath}`;
+        const ogTitle = blog.meta_title || blog.title;
+        const ogDescription = blog.meta_description || blog.excerpt || `Read ${blog.title} on the SORA Fertility Blog.`;
+        const shareImage = blog.cover_image || "https://www.sorafertility.com/sora-logo.png";
+
+        const base = await buildMetadata(
+          routePath,
+          blog.meta_title || `${blog.title} | SORA Fertility Blog`,
+          ogDescription,
+          {
+            defaultCanonical: canonicalUrl,
+            defaultOgImage: shareImage,
+            ogType: "article",
+          }
+        );
+
         return {
-          title: blog.meta_title || `${blog.title} | SORA Fertility Blog`,
-          description: blog.meta_description || blog.excerpt || `Read ${blog.title} on the SORA Fertility Blog.`,
-          keywords: blog.meta_keywords || "",
-          alternates: {
-            canonical: canonicalUrl,
-          },
-          robots: { index: true, follow: true },
+          ...base,
+          keywords: base.keywords || blog.meta_keywords || "",
           openGraph: {
-            title: blog.meta_title || blog.title,
-            description: blog.meta_description || blog.excerpt,
-            url: canonicalUrl,
-            images: blog.cover_image ? [{ url: blog.cover_image }] : [],
+            ...base.openGraph,
+            title: base.openGraph?.title || ogTitle,
+            description: base.openGraph?.description || ogDescription,
             type: "article",
             publishedTime: blog.created_at,
-            authors: blog.author_name ? [blog.author_name] : []
-          }
+            authors: blog.author_name ? [blog.author_name] : [],
+          },
+          twitter: {
+            ...base.twitter,
+            card: base.twitter?.card || "summary_large_image",
+            title: base.twitter?.title || ogTitle,
+            description: base.twitter?.description || ogDescription,
+            images: base.twitter?.images?.length ? base.twitter.images : [shareImage],
+          },
         };
       }
     }
@@ -213,7 +233,10 @@ export default async function BlogPost({ params }) {
                   <span>{formattedDate}</span>
                 </div>
                 
-                <SocialShare title={blog.title} />
+                <SocialShare
+                  title={blog.title}
+                  canonicalUrl={`https://www.sorafertility.com/blog/${blog.slug}`}
+                />
               </header>
 
               {blog.cover_image && (

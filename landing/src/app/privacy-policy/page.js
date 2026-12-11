@@ -1,7 +1,16 @@
 import { ExternalLink, Mail, MapPin, ShieldCheck } from "lucide-react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
+import { buildMetadata } from "@/lib/seo";
 import styles from "../components/LegalPage.module.css";
+
+export async function generateMetadata() {
+  return buildMetadata(
+    "/privacy-policy",
+    "Privacy Policy | SORA Fertility",
+    "Read how SORA Fertility collects, protects, and safeguards your personal and reproductive-health data across our assessments, tools, and My Journey."
+  );
+}
 
 export default function PrivacyPolicy() {
   return (

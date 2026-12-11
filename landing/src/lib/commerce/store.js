@@ -12,6 +12,7 @@ export function createMemoryCommerceStore(initial = {}) {
   const entitlements = new Map();
   const accessTokens = new Map();
   const webhookEvents = new Map();
+  const recoveries = new Map();
 
   for (const o of initial.orders || []) orders.set(o.id, { ...o });
   for (const i of initial.orderItems || []) orderItems.set(i.id, { ...i });
@@ -19,6 +20,7 @@ export function createMemoryCommerceStore(initial = {}) {
   for (const e of initial.entitlements || []) entitlements.set(e.id, { ...e });
   for (const t of initial.accessTokens || []) accessTokens.set(t.id, { ...t });
   for (const w of initial.webhookEvents || []) webhookEvents.set(w.provider_event_id, { ...w });
+  for (const r of initial.recoveries || []) recoveries.set(r.order_id, { ...r });
 
   return {
     async findRecentPendingOrder({ customerEmail, productId, withinMinutes = 10 }) {
@@ -176,6 +178,94 @@ export function createMemoryCommerceStore(initial = {}) {
       const created = { processed_at: new Date().toISOString(), ...evt };
       webhookEvents.set(evt.provider_event_id, created);
       return created;
+    },
+
+    async getOrderById(orderId) {
+      const o = orders.get(orderId);
+      return o ? { ...o } : null;
+    },
+
+    async getPaymentsByOrderId(orderId) {
+      return Array.from(payments.values())
+        .filter((p) => p.order_id === orderId)
+        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+    },
+
+    async getRecoveryByOrderId(orderId) {
+      const r = recoveries.get(orderId);
+      return r ? { ...r } : null;
+    },
+
+    async findRecoveryByTokenHash(tokenHash) {
+      for (const r of recoveries.values()) {
+        if (r.recovery_token_hash === tokenHash) return { ...r };
+      }
+      return null;
+    },
+
+    async upsertRecoveryRecord(record) {
+      const now = new Date().toISOString();
+      const existing = recoveries.get(record.order_id);
+      if (existing) {
+        const updated = { ...existing, ...record, updated_at: now };
+        recoveries.set(record.order_id, updated);
+        return { ...updated };
+      }
+      const created = {
+        id: crypto.randomUUID(),
+        failed_payment_ids: [],
+        retry_count: 0,
+        created_at: now,
+        updated_at: now,
+        ...record,
+      };
+      recoveries.set(record.order_id, created);
+      return { ...created };
+    },
+
+    async claimRecoveryForSending(orderId, { customerEmail, triggerType, tokenHash, tokenExpiresAt }) {
+      const existing = recoveries.get(orderId);
+      if (existing && (existing.email_sent_at || existing.recovery_status === "sending" || existing.recovery_status === "recovered" || existing.recovery_status === "cancelled")) {
+        return { claimed: false, recovery: { ...existing } };
+      }
+      const now = new Date().toISOString();
+      const claimed = await this.upsertRecoveryRecord({
+        order_id: orderId,
+        customer_email: existing?.customer_email || customerEmail,
+        trigger_type: existing?.trigger_type || triggerType,
+        recovery_status: "sending",
+        eligible_after: existing?.eligible_after || now,
+        recovery_token_hash: tokenHash,
+        token_expires_at: tokenExpiresAt,
+      });
+      return { claimed: true, recovery: claimed };
+    },
+
+    async listDueRecoveries({ nowIso = new Date().toISOString() } = {}) {
+      const nowMs = new Date(nowIso).getTime();
+      return Array.from(recoveries.values())
+        .filter(
+          (r) =>
+            !r.email_sent_at &&
+            (r.recovery_status === "pending_delay" || r.recovery_status === "eligible") &&
+            new Date(r.eligible_after).getTime() <= nowMs
+        )
+        .map((r) => ({ ...r }));
+    },
+
+    async listAbandonedPendingOrders({ cutoffIso } = {}) {
+      const cutoffMs = new Date(cutoffIso).getTime();
+      return Array.from(orders.values())
+        .filter((o) => {
+          if (o.status !== "pending" && o.status !== "failed") return false;
+          if (new Date(o.created_at).getTime() > cutoffMs) return false;
+          const rec = recoveries.get(o.id);
+          if (rec && (rec.email_sent_at || ["sending", "sent", "delivered", "recovered", "cancelled"].includes(rec.recovery_status))) {
+            return false;
+          }
+          return true;
+        })
+        .map((o) => ({ ...o }));
     },
   };
 }
@@ -461,6 +551,149 @@ export function createSupabaseCommerceStore() {
       }
 
       return { claimedOrdersCount, claimedEntitlementsCount };
+    },
+
+    async getOrderById(orderId) {
+      const { data } = await supabaseAdmin
+        .from("consumer_orders")
+        .select("*")
+        .eq("id", orderId)
+        .maybeSingle();
+      return data || null;
+    },
+
+    async getPaymentsByOrderId(orderId) {
+      const { data } = await supabaseAdmin
+        .from("consumer_payments")
+        .select("*")
+        .eq("order_id", orderId)
+        .order("created_at", { ascending: false });
+      return data || [];
+    },
+
+    async getRecoveryByOrderId(orderId) {
+      const { data } = await supabaseAdmin
+        .from("consumer_payment_recoveries")
+        .select("*")
+        .eq("order_id", orderId)
+        .maybeSingle();
+      return data || null;
+    },
+
+    async findRecoveryByTokenHash(tokenHash) {
+      const { data } = await supabaseAdmin
+        .from("consumer_payment_recoveries")
+        .select("*")
+        .eq("recovery_token_hash", tokenHash)
+        .maybeSingle();
+      return data || null;
+    },
+
+    async upsertRecoveryRecord(record) {
+      const now = new Date().toISOString();
+      const { data, error } = await supabaseAdmin
+        .from("consumer_payment_recoveries")
+        .upsert(
+          [{ ...record, updated_at: now }],
+          { onConflict: "order_id" }
+        )
+        .select()
+        .single();
+      if (error) throw new Error(error.message);
+      return data;
+    },
+
+    async claimRecoveryForSending(orderId, { customerEmail, triggerType, tokenHash, tokenExpiresAt }) {
+      const now = new Date().toISOString();
+      const existing = await this.getRecoveryByOrderId(orderId);
+      if (
+        existing &&
+        (existing.email_sent_at ||
+          ["sending", "sent", "delivered", "recovered", "cancelled"].includes(existing.recovery_status))
+      ) {
+        return { claimed: false, recovery: existing };
+      }
+
+      if (!existing) {
+        const { data, error } = await supabaseAdmin
+          .from("consumer_payment_recoveries")
+          .insert([
+            {
+              order_id: orderId,
+              customer_email: customerEmail,
+              trigger_type: triggerType,
+              recovery_status: "sending",
+              eligible_after: now,
+              recovery_token_hash: tokenHash,
+              token_expires_at: tokenExpiresAt,
+              updated_at: now,
+            },
+          ])
+          .select()
+          .maybeSingle();
+
+        if (!error && data) {
+          return { claimed: true, recovery: data };
+        }
+        // If concurrent insert won, re-fetch and fall through to atomic conditional update
+      }
+
+      const { data: updated, error: updErr } = await supabaseAdmin
+        .from("consumer_payment_recoveries")
+        .update({
+          recovery_status: "sending",
+          recovery_token_hash: tokenHash,
+          token_expires_at: tokenExpiresAt,
+          updated_at: now,
+        })
+        .eq("order_id", orderId)
+        .is("email_sent_at", null)
+        .in("recovery_status", ["pending_delay", "eligible", "failed"])
+        .select()
+        .maybeSingle();
+
+      if (updErr || !updated) {
+        const latest = await this.getRecoveryByOrderId(orderId);
+        return { claimed: false, recovery: latest };
+      }
+      return { claimed: true, recovery: updated };
+    },
+
+    async listDueRecoveries({ nowIso = new Date().toISOString() } = {}) {
+      const { data } = await supabaseAdmin
+        .from("consumer_payment_recoveries")
+        .select("*")
+        .is("email_sent_at", null)
+        .in("recovery_status", ["pending_delay", "eligible"])
+        .lte("eligible_after", nowIso)
+        .order("eligible_after", { ascending: true })
+        .limit(50);
+      return data || [];
+    },
+
+    async listAbandonedPendingOrders({ cutoffIso } = {}) {
+      const { data: ordersList } = await supabaseAdmin
+        .from("consumer_orders")
+        .select("*")
+        .in("status", ["pending", "failed"])
+        .lte("created_at", cutoffIso)
+        .order("created_at", { ascending: true })
+        .limit(100);
+
+      if (!ordersList || ordersList.length === 0) return [];
+      const orderIds = ordersList.map((o) => o.id);
+      const { data: existingRecoveries } = await supabaseAdmin
+        .from("consumer_payment_recoveries")
+        .select("order_id, email_sent_at, recovery_status")
+        .in("order_id", orderIds);
+
+      const recMap = new Map((existingRecoveries || []).map((r) => [r.order_id, r]));
+      return ordersList.filter((o) => {
+        const rec = recMap.get(o.id);
+        if (!rec) return true;
+        if (rec.email_sent_at) return false;
+        return !["sending", "sent", "delivered", "recovered", "cancelled"].includes(rec.recovery_status);
+      });
     },
   };
 }

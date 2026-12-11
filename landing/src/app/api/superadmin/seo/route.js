@@ -1,6 +1,17 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { authorizeSuperadminRequest } from "../../../lib/superadminAuth";
+import {
+  ELIGIBLE_PUBLIC_SEO_ROUTES,
+  validatePageMetaInput,
+} from "@/lib/seo";
+
+function isRouteAppliedToPublicHtml(route) {
+  if (!route) return false;
+  if (ELIGIBLE_PUBLIC_SEO_ROUTES.includes(route)) return true;
+  if (route.startsWith("/blog/") || route.startsWith("/products/")) return true;
+  return false;
+}
 
 export async function GET(request) {
   const auth = await authorizeSuperadminRequest(request);
@@ -19,7 +30,19 @@ export async function GET(request) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ success: true, seoSettings: data || [] }, { status: 200 });
+  const seoSettings = (data || []).map((row) => ({
+    ...row,
+    appliedToPublicHtml: isRouteAppliedToPublicHtml(row.page_route),
+  }));
+
+  return NextResponse.json(
+    {
+      success: true,
+      seoSettings,
+      eligibleRoutes: ELIGIBLE_PUBLIC_SEO_ROUTES,
+    },
+    { status: 200 }
+  );
 }
 
 export async function POST(request) {
@@ -27,16 +50,10 @@ export async function POST(request) {
   if (!auth.ok) return auth.response;
 
   try {
-    const { 
-      page_route, meta_title, meta_description, meta_keywords,
-      og_title, og_description, og_image,
-      twitter_card, twitter_title, twitter_description, twitter_image,
-      canonical_url, noindex, nofollow, structured_data,
-      ai_summary, target_entities
-    } = await request.json();
-
-    if (!page_route || !meta_title) {
-      return NextResponse.json({ success: false, message: "Page route and title are required." }, { status: 400 });
+    const body = await request.json();
+    const validated = validatePageMetaInput(body);
+    if (!validated.ok) {
+      return NextResponse.json({ success: false, message: validated.message }, { status: 400 });
     }
 
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -45,32 +62,33 @@ export async function POST(request) {
 
     const { data, error } = await supabase
       .from("seo_settings")
-      .upsert({
-        page_route,
-        meta_title,
-        meta_description,
-        meta_keywords,
-        og_title, 
-        og_description, 
-        og_image,
-        twitter_card: twitter_card || 'summary_large_image', 
-        twitter_title, 
-        twitter_description, 
-        twitter_image,
-        canonical_url, 
-        noindex: noindex || false, 
-        nofollow: nofollow || false, 
-        structured_data,
-        ai_summary,
-        target_entities,
-        updated_at: new Date().toISOString()
-      }, { onConflict: "page_route" });
+      .upsert(
+        {
+          ...validated.value,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "page_route" }
+      )
+      .select()
+      .single();
 
     if (error) {
       throw error;
     }
 
-    return NextResponse.json({ success: true, message: "SEO settings saved." }, { status: 200 });
+    const appliedToPublicHtml = isRouteAppliedToPublicHtml(validated.value.page_route);
+
+    return NextResponse.json(
+      {
+        success: true,
+        message: appliedToPublicHtml
+          ? `Saved and applied to server-rendered public HTML for ${validated.value.page_route}.`
+          : `Saved metadata for ${validated.value.page_route}.`,
+        appliedToPublicHtml,
+        record: data,
+      },
+      { status: 200 }
+    );
   } catch (error) {
     console.error("SEO Upsert Error:", error);
     return NextResponse.json({ success: false, message: "Internal server error" }, { status: 500 });

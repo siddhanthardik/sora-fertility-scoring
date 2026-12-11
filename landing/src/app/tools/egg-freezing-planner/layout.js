@@ -1,31 +1,16 @@
+import { buildMetadata } from "@/lib/seo";
+
 const TITLE = "Egg Freezing Planner – Understand Your Options | SORA";
 const DESCRIPTION =
   "Explore the factors involved in planning egg freezing, understand the process and use SORA's free egg freezing planner to organise your next steps.";
 const CANONICAL_URL = "https://www.sorafertility.com/tools/egg-freezing-planner";
 
-export const metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
-  alternates: {
-    canonical: CANONICAL_URL,
-  },
-  robots: {
-    index: true,
-    follow: true,
-  },
-  openGraph: {
-    title: TITLE,
-    description: DESCRIPTION,
-    url: CANONICAL_URL,
-    type: "website",
-    images: [
-      {
-        url: "https://www.sorafertility.com/egg-freezing-hero.jpg",
-        alt: "Woman sitting calmly by a sunlit window with a notebook and tea",
-      },
-    ],
-  },
-};
+export async function generateMetadata() {
+  return buildMetadata("/tools/egg-freezing-planner", TITLE, DESCRIPTION, {
+    defaultCanonical: CANONICAL_URL,
+    defaultOgImage: "https://www.sorafertility.com/egg-freezing-hero.jpg",
+  });
+}
 
 const JSON_LD = JSON.stringify([
   {

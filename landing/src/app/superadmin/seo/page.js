@@ -60,8 +60,37 @@ export default function SuperadminSeoCommandCentre() {
   const [aeoState, setAeoState] = useState({ targetRoutes: [], latestAeoAudit: null });
   const [contentPlans, setContentPlans] = useState([]);
   const [settingsData, setSettingsData] = useState(null);
+  const [settingsForm, setSettingsForm] = useState(null);
   const [pageMetaList, setPageMetaList] = useState([]);
+  const [eligibleRoutes, setEligibleRoutes] = useState([]);
   const [editingPageMeta, setEditingPageMeta] = useState(null);
+
+  // Respect ?tab= and ?oauth= redirect query parameters (e.g., after Google OAuth callback)
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    let cancelled = false;
+    const params = new URLSearchParams(window.location.search);
+    const tabParam = params.get("tab");
+    const oauthParam = params.get("oauth");
+    queueMicrotask(() => {
+      if (cancelled) return;
+      if (tabParam && TABS.some((t) => t.id === tabParam)) {
+        setActiveTab(tabParam);
+      }
+      if (oauthParam === "connected") {
+        setActionMsg("Google account connected and encrypted refresh token saved.");
+      } else if (oauthParam === "denied") {
+        setError("Google OAuth authorization was denied.");
+      } else if (oauthParam === "no_refresh_token") {
+        setError("Google did not return a refresh token. Revoke prior app access in Google Account settings and reconnect.");
+      } else if (oauthParam === "storage_error" || oauthParam === "storage_unavailable") {
+        setError("Google authorized, but server credential storage is unavailable. Verify phase11_seo_settings_and_google_oauth.sql is applied.");
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Interactive form states
   const [busy, setBusy] = useState(false);
@@ -162,8 +191,30 @@ export default function SuperadminSeoCommandCentre() {
     else if (tab === "competitors") setCompetitors(json.competitors || []);
     else if (tab === "aeo") setAeoState(json);
     else if (tab === "content") setContentPlans(json.plans || []);
-    else if (tab === "pagemeta") setPageMetaList(json.seoSettings || []);
-    else if (tab === "settings") setSettingsData(json);
+    else if (tab === "pagemeta") {
+      setPageMetaList(json.seoSettings || []);
+      setEligibleRoutes(json.eligibleRoutes || []);
+    } else if (tab === "settings") {
+      setSettingsData(json);
+      if (json.globalSettings) {
+        setSettingsForm({
+          canonical_domain: json.globalSettings.canonical_domain || "",
+          default_title_template: json.globalSettings.default_title_template || "",
+          default_meta_description: json.globalSettings.default_meta_description || "",
+          default_og_image: json.globalSettings.default_og_image || "",
+          sitemap_enabled: json.globalSettings.sitemap_enabled !== false,
+          robots_allow_indexing: json.globalSettings.robots_allow_indexing !== false,
+          organization_schema: json.globalSettings.organization_schema
+            ? JSON.stringify(json.globalSettings.organization_schema, null, 2)
+            : "",
+          website_schema: json.globalSettings.website_schema
+            ? JSON.stringify(json.globalSettings.website_schema, null, 2)
+            : "",
+          gsc_site_url: json.globalSettings.gsc_site_url || "",
+          ga4_property_id: json.globalSettings.ga4_property_id || "",
+        });
+      }
+    }
   }, []);
 
   const loadTabData = useCallback(async () => {
@@ -207,11 +258,15 @@ export default function SuperadminSeoCommandCentre() {
       const res = await fetch("/api/superadmin/seo/crawler", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ maxPages: 25 }),
+        body: JSON.stringify({ maxPages: 100 }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.message || "Crawl failed.");
-      setActionMsg(`Technical crawl completed: ${json.crawl?.summary?.pagesCrawled || 0} pages inspected.`);
+      const summary = json.crawl?.summary || {};
+      const statusText = summary.reachedLimit
+        ? `stopped at configured limit (${summary.maxPagesLimit} pages; ${summary.remainingQueueCount} remaining)`
+        : "completed";
+      setActionMsg(`Technical crawl ${statusText}: ${summary.pagesCrawled || 0} pages inspected.`);
       await loadTabData();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Crawl failed.");
@@ -384,10 +439,53 @@ export default function SuperadminSeoCommandCentre() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.message || "Failed to save page meta.");
       setEditingPageMeta(null);
-      setActionMsg("Saved page SEO metadata.");
+      setActionMsg(json.message || "Saved page SEO metadata.");
       await loadTabData();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save page meta.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveGlobalSettings(e) {
+    e.preventDefault();
+    if (!settingsForm) return;
+    setBusy(true);
+    setError("");
+    setActionMsg("");
+    try {
+      const res = await fetch("/api/superadmin/seo/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(settingsForm),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.message || "Failed to save global SEO settings.");
+      setActionMsg(json.message || "Global SEO settings saved.");
+      await loadTabData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save global SEO settings.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function disconnectGoogle() {
+    setBusy(true);
+    setError("");
+    setActionMsg("");
+    try {
+      const res = await fetch("/api/superadmin/seo/google/disconnect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.message || "Failed to disconnect Google account.");
+      setActionMsg(json.message || "Google OAuth disconnected.");
+      await loadTabData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to disconnect Google account.");
     } finally {
       setBusy(false);
     }
@@ -682,12 +780,31 @@ export default function SuperadminSeoCommandCentre() {
                 </button>
               </div>
               {latestAuditSummary && (
-                <div className={styles.grid4} style={{ marginTop: 14, marginBottom: 0 }}>
-                  <div><p className={styles.metricLabel}>Pages Crawled</p><p className={styles.metricValue}>{latestAuditSummary.pagesCrawled}</p></div>
-                  <div><p className={styles.metricLabel}>Broken Links</p><p className={styles.metricValue}>{latestAuditSummary.brokenLinksCount}</p></div>
-                  <div><p className={styles.metricLabel}>Missing Canonicals</p><p className={styles.metricValue}>{latestAuditSummary.missingCanonicalsCount}</p></div>
-                  <div><p className={styles.metricLabel}>Orphan Pages</p><p className={styles.metricValue}>{latestAuditSummary.orphanPagesCount}</p></div>
-                </div>
+                <>
+                  <div className={styles.grid4} style={{ marginTop: 14, marginBottom: 0 }}>
+                    <div>
+                      <p className={styles.metricLabel}>Pages Crawled</p>
+                      <p className={styles.metricValue}>{latestAuditSummary.pagesCrawled}</p>
+                      {latestAuditSummary.crawlStatus && (
+                        <p className={styles.metricMeta}>
+                          {latestAuditSummary.reachedLimit
+                            ? `Stopped at limit (${latestAuditSummary.maxPagesLimit})`
+                            : "Completed"}
+                        </p>
+                      )}
+                    </div>
+                    <div>
+                      <p className={styles.metricLabel}>Avg Technical Score</p>
+                      <p className={styles.metricValue}>
+                        {latestAuditSummary.averageSeoScore !== undefined
+                          ? `${latestAuditSummary.averageSeoScore}/100`
+                          : "—"}
+                      </p>
+                    </div>
+                    <div><p className={styles.metricLabel}>Missing Canonicals</p><p className={styles.metricValue}>{latestAuditSummary.missingCanonicalsCount}</p></div>
+                    <div><p className={styles.metricLabel}>Orphan Pages</p><p className={styles.metricValue}>{latestAuditSummary.orphanPagesCount}</p></div>
+                  </div>
+                </>
               )}
             </div>
 
@@ -719,7 +836,11 @@ export default function SuperadminSeoCommandCentre() {
                           <td>{p.title || "—"}</td>
                           <td>{p.h1Count}</td>
                           <td>{p.wordCount}</td>
-                          <td>{(p.issues || []).join(", ") || "None"}</td>
+                          <td>
+                            {Array.isArray(p.scoreBreakdown) && p.scoreBreakdown.length > 0
+                              ? p.scoreBreakdown.map((b) => `${b.reason} (-${b.deduction})`).join(", ")
+                              : (p.issues || []).join(", ") || "None"}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -957,17 +1078,30 @@ export default function SuperadminSeoCommandCentre() {
         {!loading && activeTab === "pagemeta" && (
           <div className={styles.card}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14, flexWrap: "wrap", gap: 10 }}>
-              <h3 className={styles.cardTitle} style={{ margin: 0 }}>Per-Route Meta &amp; AEO Overrides ({pageMetaList.length})</h3>
+              <div>
+                <h3 className={styles.cardTitle} style={{ margin: 0 }}>Per-Route Meta &amp; AEO Overrides ({pageMetaList.length})</h3>
+                <p className={styles.metricMeta} style={{ marginTop: 4 }}>
+                  Saved overrides apply directly to server-rendered HTML across {eligibleRoutes.length || 22} static routes plus dynamic /blog/[slug] and /products/[slug] pages.
+                </p>
+              </div>
               <button
                 type="button"
                 className={styles.btnPrimary}
                 onClick={() =>
                   setEditingPageMeta({
-                    page_route: "/",
+                    page_route: "/about",
                     meta_title: "",
                     meta_description: "",
                     meta_keywords: "",
                     canonical_url: "",
+                    og_title: "",
+                    og_description: "",
+                    og_image: "",
+                    twitter_card: "summary_large_image",
+                    twitter_title: "",
+                    twitter_description: "",
+                    twitter_image: "",
+                    structured_data: "",
                     noindex: false,
                     nofollow: false,
                     ai_summary: "",
@@ -980,10 +1114,40 @@ export default function SuperadminSeoCommandCentre() {
             </div>
             {editingPageMeta ? (
               <form onSubmit={savePageMeta} style={{ display: "grid", gap: 12 }}>
-                <input className={styles.input} required placeholder="Route (e.g. / or /tools)" value={editingPageMeta.page_route || ""} onChange={(e) => setEditingPageMeta({ ...editingPageMeta, page_route: e.target.value })} />
-                <input className={styles.input} required placeholder="Meta Title" value={editingPageMeta.meta_title || ""} onChange={(e) => setEditingPageMeta({ ...editingPageMeta, meta_title: e.target.value })} />
-                <textarea className={styles.input} rows={2} placeholder="Meta Description" value={editingPageMeta.meta_description || ""} onChange={(e) => setEditingPageMeta({ ...editingPageMeta, meta_description: e.target.value })} />
-                <input className={styles.input} placeholder="Canonical URL" value={editingPageMeta.canonical_url || ""} onChange={(e) => setEditingPageMeta({ ...editingPageMeta, canonical_url: e.target.value })} />
+                <input
+                  className={styles.input}
+                  list="sora-eligible-routes"
+                  required
+                  placeholder="Route (e.g. /about, /tools/ovulation-calculator, /blog/my-slug)"
+                  value={editingPageMeta.page_route || ""}
+                  onChange={(e) => setEditingPageMeta({ ...editingPageMeta, page_route: e.target.value })}
+                />
+                <datalist id="sora-eligible-routes">
+                  {eligibleRoutes.map((route) => (
+                    <option key={route} value={route} />
+                  ))}
+                </datalist>
+                <input className={styles.input} required placeholder="SEO Meta Title (required)" value={editingPageMeta.meta_title || ""} onChange={(e) => setEditingPageMeta({ ...editingPageMeta, meta_title: e.target.value })} />
+                <textarea className={styles.input} required rows={2} placeholder="Meta Description (required)" value={editingPageMeta.meta_description || ""} onChange={(e) => setEditingPageMeta({ ...editingPageMeta, meta_description: e.target.value })} />
+                <input className={styles.input} placeholder="Canonical URL (https://www.sorafertility.com/...)" value={editingPageMeta.canonical_url || ""} onChange={(e) => setEditingPageMeta({ ...editingPageMeta, canonical_url: e.target.value })} />
+                <div className={styles.formRow}>
+                  <input className={styles.input} placeholder="OG Title (optional)" value={editingPageMeta.og_title || ""} onChange={(e) => setEditingPageMeta({ ...editingPageMeta, og_title: e.target.value })} />
+                  <input className={styles.input} placeholder="OG Image URL or /path (optional)" value={editingPageMeta.og_image || ""} onChange={(e) => setEditingPageMeta({ ...editingPageMeta, og_image: e.target.value })} />
+                </div>
+                <textarea className={styles.input} rows={2} placeholder="OG Description (optional)" value={editingPageMeta.og_description || ""} onChange={(e) => setEditingPageMeta({ ...editingPageMeta, og_description: e.target.value })} />
+                <textarea
+                  className={styles.input}
+                  rows={3}
+                  placeholder='Page JSON-LD Structured Data (optional valid JSON, e.g. {"@context":"https://schema.org","@type":"WebPage"})'
+                  value={
+                    typeof editingPageMeta.structured_data === "string"
+                      ? editingPageMeta.structured_data
+                      : editingPageMeta.structured_data
+                        ? JSON.stringify(editingPageMeta.structured_data, null, 2)
+                        : ""
+                  }
+                  onChange={(e) => setEditingPageMeta({ ...editingPageMeta, structured_data: e.target.value })}
+                />
                 <textarea className={styles.input} rows={2} placeholder="AI Assistant Summary (AIO)" value={editingPageMeta.ai_summary || ""} onChange={(e) => setEditingPageMeta({ ...editingPageMeta, ai_summary: e.target.value })} />
                 <div style={{ display: "flex", gap: 16 }}>
                   <label><input type="checkbox" checked={Boolean(editingPageMeta.noindex)} onChange={(e) => setEditingPageMeta({ ...editingPageMeta, noindex: e.target.checked })} /> NoIndex</label>
@@ -997,12 +1161,17 @@ export default function SuperadminSeoCommandCentre() {
             ) : (
               <div className={styles.tableWrap}>
                 <table className={styles.table}>
-                  <thead><tr><th>Route</th><th>Meta Title</th><th></th></tr></thead>
+                  <thead><tr><th>Route</th><th>Meta Title</th><th>Status</th><th></th></tr></thead>
                   <tbody>
                     {pageMetaList.map((row) => (
                       <tr key={row.page_route}>
                         <td><code>{row.page_route}</code></td>
                         <td>{row.meta_title}</td>
+                        <td>
+                          <span className={styles.badge}>
+                            {row.appliedToPublicHtml ? "Saved & Applied" : "Saved"}
+                          </span>
+                        </td>
                         <td><button type="button" className={styles.btnSecondary} onClick={() => setEditingPageMeta(row)}>Edit</button></td>
                       </tr>
                     ))}
@@ -1015,7 +1184,36 @@ export default function SuperadminSeoCommandCentre() {
 
         {!loading && activeTab === "settings" && settingsData && (
           <div className={styles.card}>
-            <h3 className={styles.cardTitle}>SEO Command Centre Settings</h3>
+            <h3 className={styles.cardTitle}>Global SEO Settings &amp; Integrations</h3>
+            <p className={styles.metricMeta} style={{ marginBottom: 14 }}>
+              Website-wide defaults and Search Console / GA4 connections. Per-route overrides are managed separately in Page Meta Settings.
+            </p>
+            {settingsForm && (
+              <form onSubmit={saveGlobalSettings} style={{ display: "grid", gap: 12, marginBottom: 20 }}>
+                <div className={styles.formRow}>
+                  <input className={styles.input} required placeholder="Primary Canonical Domain (https://www.sorafertility.com)" value={settingsForm.canonical_domain} onChange={(e) => setSettingsForm({ ...settingsForm, canonical_domain: e.target.value })} />
+                  <input className={styles.input} required placeholder="Default Title Template (%s | SORA Fertility)" value={settingsForm.default_title_template} onChange={(e) => setSettingsForm({ ...settingsForm, default_title_template: e.target.value })} />
+                </div>
+                <textarea className={styles.input} required rows={2} placeholder="Default Meta Description" value={settingsForm.default_meta_description} onChange={(e) => setSettingsForm({ ...settingsForm, default_meta_description: e.target.value })} />
+                <div className={styles.formRow}>
+                  <input className={styles.input} required placeholder="Default OG Image (/sora-logo.png or https://...)" value={settingsForm.default_og_image} onChange={(e) => setSettingsForm({ ...settingsForm, default_og_image: e.target.value })} />
+                  <input className={styles.input} placeholder="Search Console Property (https://www.sorafertility.com/ or sc-domain:...)" value={settingsForm.gsc_site_url} onChange={(e) => setSettingsForm({ ...settingsForm, gsc_site_url: e.target.value })} />
+                  <input className={styles.input} placeholder="GA4 Property ID (numeric, e.g. 123456789)" value={settingsForm.ga4_property_id} onChange={(e) => setSettingsForm({ ...settingsForm, ga4_property_id: e.target.value })} />
+                </div>
+                <div style={{ display: "flex", gap: 18 }}>
+                  <label><input type="checkbox" checked={Boolean(settingsForm.sitemap_enabled)} onChange={(e) => setSettingsForm({ ...settingsForm, sitemap_enabled: e.target.checked })} /> Sitemap Enabled</label>
+                  <label><input type="checkbox" checked={Boolean(settingsForm.robots_allow_indexing)} onChange={(e) => setSettingsForm({ ...settingsForm, robots_allow_indexing: e.target.checked })} /> Allow Public Indexing (Robots)</label>
+                </div>
+                <div className={styles.formRow}>
+                  <textarea className={styles.input} rows={3} placeholder="Organization JSON-LD Schema" value={settingsForm.organization_schema} onChange={(e) => setSettingsForm({ ...settingsForm, organization_schema: e.target.value })} />
+                  <textarea className={styles.input} rows={3} placeholder="Website JSON-LD Schema" value={settingsForm.website_schema} onChange={(e) => setSettingsForm({ ...settingsForm, website_schema: e.target.value })} />
+                </div>
+                <div>
+                  <button type="submit" disabled={busy} className={styles.btnPrimary}>Save Global SEO Settings</button>
+                </div>
+              </form>
+            )}
+
             <div className={styles.tableWrap}>
               <table className={styles.table}>
                 <tbody>
@@ -1026,16 +1224,16 @@ export default function SuperadminSeoCommandCentre() {
                     <th>Google Search Console</th>
                     <td>
                       {settingsData.googleStatus?.gscConfigured
-                        ? `Connected (${settingsData.googleStatus.authMode})`
-                        : `Disconnected — Missing: ${(settingsData.googleStatus?.missingEnvVars || []).join(", ")}`}
+                        ? `Connected (${settingsData.googleStatus.authMode}) — Property: ${settingsData.googleStatus.gscExpectedProperty}`
+                        : `Status: ${settingsData.googleStatus?.credentialState || "disconnected"}${settingsData.googleStatus?.credentialLastError ? ` (${settingsData.googleStatus.credentialLastError})` : ""}${settingsData.googleStatus?.missingEnvVars?.length ? ` · Missing: ${settingsData.googleStatus.missingEnvVars.join(", ")}` : ""}`}
                     </td>
                   </tr>
                   <tr>
                     <th>Google Analytics 4</th>
                     <td>
                       {settingsData.googleStatus?.ga4Configured
-                        ? `Connected (${settingsData.googleStatus.authMode})`
-                        : "Disconnected — Configure Google credentials + GA4_PROPERTY_ID"}
+                        ? `Connected (${settingsData.googleStatus.authMode}) — Property: ${settingsData.googleStatus.ga4PropertyId}`
+                        : "Disconnected — Connect Google OAuth/Service Account + configure GA4 Property ID"}
                     </td>
                   </tr>
                   <tr><th>Crawler Limits</th><td>Max {settingsData.crawlerLimits?.maxPagesPerCrawl} pages/crawl · {settingsData.crawlerLimits?.minDelayMs}ms delay · Scheduled crawls disabled</td></tr>
@@ -1044,13 +1242,18 @@ export default function SuperadminSeoCommandCentre() {
                 </tbody>
               </table>
             </div>
-            {settingsData.googleStatus?.oauthConfigured && (
-              <div style={{ marginTop: 14 }}>
+            <div style={{ marginTop: 14, display: "flex", gap: 10, flexWrap: "wrap" }}>
+              {settingsData.googleStatus?.oauthConfigured && (
                 <a href="/api/superadmin/seo/google/auth" className={styles.btnPrimary} style={{ textDecoration: "none", display: "inline-block" }}>
-                  Connect Google Account (OAuth 2.0)
+                  {settingsData.googleStatus?.connected ? "Reconnect Google Account (OAuth 2.0)" : "Connect Google Account (OAuth 2.0)"}
                 </a>
-              </div>
-            )}
+              )}
+              {settingsData.googleStatus?.storedInDatabase && (
+                <button type="button" disabled={busy} className={styles.btnSecondary} onClick={disconnectGoogle}>
+                  Disconnect Google Account
+                </button>
+              )}
+            </div>
           </div>
         )}
       </div>

@@ -49,6 +49,80 @@ const SORA_TOPIC_MAP = [
   },
 ];
 
+export function normalizeKeywordValue(raw) {
+  return String(raw || "")
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
+/**
+ * Case- and whitespace-insensitive keyword upsert compatible with the
+ * expression-based unique index `idx_seo_keyword_projects_keyword_norm (LOWER(TRIM(keyword)))`.
+ */
+export async function upsertKeywordRecord(supabase, payload) {
+  const normalized = normalizeKeywordValue(payload?.keyword);
+  if (!normalized) {
+    return { data: null, error: new Error("Keyword is required.") };
+  }
+
+  const normalizedLower = normalized.toLowerCase();
+  const nextPayload = {
+    ...payload,
+    keyword: normalized,
+  };
+
+  const findExisting = async () => {
+    const { data, error } = await supabase
+      .from("seo_keyword_projects")
+      .select("id, keyword")
+      .ilike("keyword", normalized)
+      .limit(10);
+    if (error) return { match: null, error };
+    const match = (data || []).find(
+      (row) => normalizeKeywordValue(row.keyword).toLowerCase() === normalizedLower
+    );
+    return { match: match || null, error: null };
+  };
+
+  const { match: existing, error: lookupError } = await findExisting();
+  if (lookupError) {
+    return { data: null, error: lookupError };
+  }
+
+  if (existing) {
+    const { data, error } = await supabase
+      .from("seo_keyword_projects")
+      .update(nextPayload)
+      .eq("id", existing.id)
+      .select()
+      .single();
+    return { data, error };
+  }
+
+  const inserted = await supabase
+    .from("seo_keyword_projects")
+    .insert(nextPayload)
+    .select()
+    .single();
+
+  // Handle concurrent insert racing against LOWER(TRIM(keyword)) unique index
+  if (inserted.error && inserted.error.code === "23505") {
+    const { match: raced, error: retryLookupError } = await findExisting();
+    if (retryLookupError || !raced) {
+      return { data: null, error: retryLookupError || inserted.error };
+    }
+    const { data, error } = await supabase
+      .from("seo_keyword_projects")
+      .update(nextPayload)
+      .eq("id", raced.id)
+      .select()
+      .single();
+    return { data, error };
+  }
+
+  return inserted;
+}
+
 export function classifySearchIntent(keyword) {
   const q = String(keyword || "").trim().toLowerCase();
   if (!q) return "informational";

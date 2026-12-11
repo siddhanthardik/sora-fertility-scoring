@@ -15,6 +15,7 @@ const ORDER_BADGES = {
 
 export default function SuperadminOrdersPage() {
   const [metrics, setMetrics] = useState(null);
+  const [recoveryMetrics, setRecoveryMetrics] = useState(null);
   const [orders, setOrders] = useState([]);
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -31,6 +32,8 @@ export default function SuperadminOrdersPage() {
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [reconcileMsg, setReconcileMsg] = useState("");
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
+  const [recoveryMsg, setRecoveryMsg] = useState("");
 
   async function loadAll(targetPage = page) {
     setLoading(true);
@@ -60,7 +63,10 @@ export default function SuperadminOrdersPage() {
         setOrders(ordersData.orders || []);
         setPagination(ordersData.pagination || { page: 1, totalPages: 1, total: 0 });
       }
-      if (analyticsRes.ok && analyticsData.success) setMetrics(analyticsData.metrics);
+      if (analyticsRes.ok && analyticsData.success) {
+        setMetrics(analyticsData.metrics);
+        setRecoveryMetrics(analyticsData.recoveryAnalytics || null);
+      }
       if (productsRes.ok && productsData.success) setProducts(productsData.products || []);
     } catch {
       setError("Network error while loading orders & sales.");
@@ -90,6 +96,7 @@ export default function SuperadminOrdersPage() {
   async function openOrderDetail(orderId) {
     setDetailLoading(true);
     setReconcileMsg("");
+    setRecoveryMsg("");
     setSelectedOrder(null);
     const res = await fetch(`/api/superadmin/commerce/orders/${orderId}`);
     const data = await res.json().catch(() => ({}));
@@ -97,6 +104,28 @@ export default function SuperadminOrdersPage() {
       setSelectedOrder(data);
     }
     setDetailLoading(false);
+  }
+
+  async function handleSendRecoveryEmail(orderId) {
+    setRecoveryBusy(true);
+    setRecoveryMsg("");
+    try {
+      const res = await fetch(`/api/superadmin/commerce/orders/${orderId}/recover`, {
+        method: "POST",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        setRecoveryMsg(data.message || "Unable to send recovery email.");
+        return;
+      }
+      setRecoveryMsg(`Recovery email sent (Message ID: ${data.messageId || "recorded"}).`);
+      await openOrderDetail(orderId);
+      loadAll();
+    } catch {
+      setRecoveryMsg("Network error while sending recovery email.");
+    } finally {
+      setRecoveryBusy(false);
+    }
   }
 
   async function handleReconcileOrder(orderId) {
@@ -212,6 +241,30 @@ export default function SuperadminOrdersPage() {
           Apply Filters
         </button>
       </form>
+
+      {recoveryMetrics && (
+        <section style={{ marginBottom: "22px", background: "#fff", border: "1px solid #EAE0D8", borderRadius: "14px", padding: "14px 16px" }}>
+          <div style={{ fontSize: "0.78rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "#7C6D73", marginBottom: "10px" }}>
+            Payment Recovery Analytics
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "10px" }}>
+            {[
+              { label: "Eligible Unpaid", value: String(recoveryMetrics.eligibleUnpaidOrders ?? 0) },
+              { label: "Emails Sent", value: String(recoveryMetrics.recoveryEmailsSent ?? 0) },
+              { label: "Delivered", value: String(recoveryMetrics.emailsDelivered ?? 0) },
+              { label: "Bounced / Failed", value: String(recoveryMetrics.emailsBouncedOrFailed ?? 0) },
+              { label: "Recovered Orders", value: String(recoveryMetrics.recoveredOrdersCount ?? 0) },
+              { label: "Conversion Rate", value: `${recoveryMetrics.recoveryConversionRate ?? 0}%` },
+              { label: "Recovered Revenue", value: formatPriceMinorUnits(recoveryMetrics.recoveredRevenuePaise ?? 0, "INR") },
+            ].map((card) => (
+              <div key={card.label} style={{ background: "#FAF6F2", borderRadius: "10px", padding: "10px 12px" }}>
+                <div style={{ fontSize: "0.72rem", color: "#7C6D73", fontWeight: 600 }}>{card.label}</div>
+                <div style={{ fontSize: "1.05rem", fontWeight: 700, color: "#3C1628", marginTop: "2px" }}>{card.value}</div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {error && (
         <div style={{ background: "#FCE8E6", color: "#9E2A2B", padding: "12px 16px", borderRadius: "10px", marginBottom: "16px" }}>{error}</div>
@@ -397,6 +450,55 @@ export default function SuperadminOrdersPage() {
                       Guest token created {new Date(t.created_at).toLocaleDateString("en-IN")} • Last accessed: {t.last_accessed_at ? new Date(t.last_accessed_at).toLocaleString("en-IN") : "Never"} {t.revoked_at ? "• Revoked" : ""}
                     </div>
                   ))}
+                </div>
+
+                <div style={{ background: "#FAF6F2", padding: "14px", borderRadius: "10px", border: "1px solid #EAE0D8" }}>
+                  <h3 style={{ margin: "0 0 8px", fontSize: "0.95rem", color: "#3C1628" }}>Payment Recovery</h3>
+                  {(() => {
+                    const ord = selectedOrder.order;
+                    const rec = selectedOrder.recovery;
+                    const isPaid = ord.status === "paid";
+                    const isEligible = !isPaid && ord.status !== "refunded" && ord.status !== "cancelled";
+                    const latestFailed = (selectedOrder.payments || []).find((p) => p.status === "failed");
+                    const failureReason =
+                      rec?.failure_reason ||
+                      latestFailed?.raw_summary?.error_description ||
+                      latestFailed?.raw_summary?.error_reason ||
+                      "-";
+                    return (
+                      <div style={{ display: "grid", gap: "5px", fontSize: "0.84rem" }}>
+                        <div><strong>Payment Status:</strong> {ord.status}</div>
+                        <div><strong>Failure Reason:</strong> {failureReason}</div>
+                        <div><strong>Recovery Eligibility:</strong> {isPaid ? "Completed (Paid)" : rec?.email_sent_at ? "Already Sent" : isEligible ? "Eligible" : "Not Eligible"}</div>
+                        <div><strong>Recovery Email Status:</strong> {rec?.recovery_status || "Not initiated"}</div>
+                        <div><strong>Email Sent At:</strong> {rec?.email_sent_at ? new Date(rec.email_sent_at).toLocaleString("en-IN") : "-"}</div>
+                        <div><strong>Resend Message ID:</strong> <code>{rec?.resend_message_id || "-"}</code></div>
+                        <div><strong>Recovery Link Expiry:</strong> {rec?.token_expires_at ? new Date(rec.token_expires_at).toLocaleString("en-IN") : "-"}</div>
+                        <div><strong>Recovery Attempts / Retries:</strong> {rec?.retry_count ?? 0}</div>
+                        <div><strong>Completed After Recovery:</strong> {rec?.recovered_at ? `Yes (${new Date(rec.recovered_at).toLocaleString("en-IN")})` : isPaid && rec?.email_sent_at ? "Yes" : "No"}</div>
+                        {rec?.last_error && (
+                          <div style={{ color: "#9E2A2B" }}><strong>Last Error:</strong> {rec.last_error}</div>
+                        )}
+                        {isEligible && !rec?.email_sent_at && (
+                          <div style={{ marginTop: "8px" }}>
+                            <button
+                              type="button"
+                              disabled={recoveryBusy}
+                              onClick={() => handleSendRecoveryEmail(ord.id)}
+                              style={{ padding: "8px 14px", borderRadius: "8px", border: "none", background: "#B85D6F", color: "#fff", fontWeight: 600, cursor: recoveryBusy ? "wait" : "pointer" }}
+                            >
+                              {recoveryBusy ? "Sending..." : "Send Recovery Email"}
+                            </button>
+                          </div>
+                        )}
+                        {recoveryMsg && (
+                          <div style={{ marginTop: "6px", fontWeight: 600, color: "#3C1628" }}>
+                            {recoveryMsg}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
             )}

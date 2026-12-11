@@ -18,6 +18,7 @@ export default async function CheckoutPage({ searchParams }) {
   const params = (await searchParams) || {};
   const slug = typeof params.product === "string" ? params.product : "";
   const cartMode = params.cart === "1" || params.cart === "true";
+  const recoverToken = typeof params.recover === "string" ? params.recover.trim() : "";
   const product = slug ? await getPublishedProductBySlug(slug) : null;
   const published = cartMode ? await listPublishedProducts() : [];
 
@@ -33,6 +34,7 @@ export default async function CheckoutPage({ searchParams }) {
     <ClientCheckout
       product={toPublicProductDTO(product)}
       cartMode={cartMode}
+      recoverToken={recoverToken}
       catalogProducts={published.map(toPublicProductDTO)}
       initialEmail={consumerEmail}
     />
