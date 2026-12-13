@@ -12,17 +12,6 @@ import {
   DEFAULT_GLOBAL_SEO_SETTINGS,
   validateGlobalSeoSettings,
 } from "../src/lib/seo-command/global-settings.js";
-import {
-  encryptGoogleSecret,
-  decryptGoogleSecret,
-  saveGoogleRefreshToken,
-  loadStoredGoogleCredential,
-  disconnectGoogleCredential,
-  getGoogleConnectionStatusAsync,
-  getGoogleAccessToken,
-} from "../src/lib/seo-command/google-auth.js";
-import { getSearchConsoleDashboardData } from "../src/lib/seo-command/gsc-client.js";
-import { getGa4DashboardData } from "../src/lib/seo-command/ga4-client.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const landingRoot = path.resolve(__dirname, "..");
@@ -62,7 +51,7 @@ test("Page Meta validation rejects empty title/description, invalid canonical, p
 test("Metadata resolution applies page overrides over global defaults and never falls back to homepage metadata", () => {
   const globalSettings = {
     ...DEFAULT_GLOBAL_SEO_SETTINGS,
-    canonical_domain: "https://www.sorafertility.com",
+    canonical_domain: "https://sorafertility.com",
     default_og_image: "/custom-default-og.png",
   };
 
@@ -75,7 +64,7 @@ test("Metadata resolution applies page overrides over global defaults and never 
   });
   assert.equal(fallbackMeta.title, "Contact SORA Fertility");
   assert.equal(fallbackMeta.description, "Contact SORA support.");
-  assert.equal(fallbackMeta.alternates.canonical, "https://www.sorafertility.com/contact");
+  assert.equal(fallbackMeta.alternates.canonical, "https://sorafertility.com/contact");
   assert.equal(fallbackMeta.openGraph.images[0].url, "/custom-default-og.png");
   assert.deepEqual(fallbackMeta.robots, { index: true, follow: true });
 
@@ -154,136 +143,26 @@ test("Global SEO settings validation preserves existing values on partial save a
   assert.equal(partial.value.ga4_property_id, "412345678");
 });
 
-test("Google OAuth encrypted refresh-token persistence, refresh, revoked state, disconnect, and mocked GSC/GA4 retrieval", async () => {
-  const env = {
-    GOOGLE_CLIENT_ID: "cid-123",
-    GOOGLE_CLIENT_SECRET: "csec-xyz",
-    GOOGLE_REDIRECT_URI: "https://www.sorafertility.com/api/superadmin/seo/google/callback",
-    GOOGLE_OAUTH_TOKEN_SECRET: "super-strong-encryption-secret-32-chars!!",
-  };
+test("SEO Command Centre cleanly removes GSC/GA4 integrations while preserving native SEO and AEO", () => {
+  const removedPaths = [
+    "src/app/api/superadmin/seo/gsc/route.js",
+    "src/app/api/superadmin/seo/ga4/route.js",
+    "src/app/api/superadmin/seo/google/auth/route.js",
+    "src/app/api/superadmin/seo/google/callback/route.js",
+    "src/app/api/superadmin/seo/google/disconnect/route.js",
+    "src/lib/seo-command/gsc-client.js",
+    "src/lib/seo-command/ga4-client.js",
+    "src/lib/seo-command/google-auth.js",
+  ];
+  for (const rel of removedPaths) {
+    assert.equal(fs.existsSync(path.join(landingRoot, rel)), false, `${rel} must be removed`);
+  }
 
-  // Round-trip AES-256-GCM encryption
-  const encrypted = encryptGoogleSecret("1//secret-refresh-token-abc", env);
-  assert.ok(!encrypted.includes("1//secret-refresh-token-abc"));
-  assert.equal(decryptGoogleSecret(encrypted, env), "1//secret-refresh-token-abc");
-
-  // In-memory mock Supabase for seo_google_credentials
-  let storedRow = null;
-  const mockSupabase = {
-    from(table) {
-      assert.equal(table, "seo_google_credentials");
-      return {
-        upsert(row) {
-          storedRow = { ...row };
-          return Promise.resolve({ error: null });
-        },
-        select() {
-          return {
-            eq() {
-              return {
-                maybeSingle() {
-                  return Promise.resolve({ data: storedRow, error: null });
-                },
-              };
-            },
-          };
-        },
-        update(patch) {
-          return {
-            eq() {
-              if (storedRow) storedRow = { ...storedRow, ...patch };
-              return Promise.resolve({ error: null });
-            },
-          };
-        },
-        delete() {
-          return {
-            eq() {
-              storedRow = null;
-              return Promise.resolve({ error: null });
-            },
-          };
-        },
-      };
-    },
-  };
-
-  // 1. Disconnected initially
-  const globalSettings = {
-    ...DEFAULT_GLOBAL_SEO_SETTINGS,
-    gsc_site_url: "https://www.sorafertility.com/",
-    ga4_property_id: "987654321",
-  };
-  const discStatus = await getGoogleConnectionStatusAsync({ env, supabase: mockSupabase, globalSettings });
-  assert.equal(discStatus.connected, false);
-  assert.equal(discStatus.credentialState, "disconnected");
-
-  // 2. Save encrypted refresh token
-  const saved = await saveGoogleRefreshToken({
-    refreshToken: "1//persisted-refresh-token",
-    scope: "https://www.googleapis.com/auth/webmasters.readonly https://www.googleapis.com/auth/analytics.readonly",
-    supabase: mockSupabase,
-    env,
-  });
-  assert.equal(saved.ok, true);
-  assert.ok(!JSON.stringify(storedRow).includes("1//persisted-refresh-token"));
-
-  // 3. Connected status never exposes refresh token
-  const connStatus = await getGoogleConnectionStatusAsync({ env, supabase: mockSupabase, globalSettings });
-  assert.equal(connStatus.connected, true);
-  assert.equal(connStatus.gscConfigured, true);
-  assert.equal(connStatus.ga4Configured, true);
-  assert.equal(connStatus.storedInDatabase, true);
-  assert.ok(!JSON.stringify(connStatus).includes("1//persisted-refresh-token"));
-
-  // 4. Mocked GSC & GA4 retrieval using DB-stored refresh token
-  const mockFetch = async (url) => {
-    if (url.includes("oauth2.googleapis.com/token")) {
-      return { ok: true, status: 200, json: async () => ({ access_token: "ya29.db-access" }) };
-    }
-    if (url.includes("/searchAnalytics/query")) {
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({ rows: [{ keys: ["fertility test"], clicks: 25, impressions: 400, ctr: 0.0625, position: 4.2 }] }),
-      };
-    }
-    if (url.includes(":runReport")) {
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({ rows: [{ dimensionValues: [{ value: "/blog" }], metricValues: [{ value: "55" }, { value: "48" }, { value: "0.74" }, { value: "120" }, { value: "4" }] }] }),
-      };
-    }
-    return { ok: false, status: 404, json: async () => ({}) };
-  };
-
-  const gscRes = await getSearchConsoleDashboardData({ env, fetchImpl: mockFetch, supabase: mockSupabase, globalSettings });
-  assert.equal(gscRes.connected, true);
-  assert.equal(gscRes.data.queries[0].query, "fertility test");
-
-  const ga4Res = await getGa4DashboardData({ env, fetchImpl: mockFetch, supabase: mockSupabase, globalSettings });
-  assert.equal(ga4Res.connected, true);
-  assert.equal(ga4Res.data.summary.sessions, 55);
-
-  // 5. Revoked token (invalid_grant) marks credential revoked cleanly
-  const revokedFetch = async () => ({
-    ok: false,
-    status: 400,
-    json: async () => ({ error: "invalid_grant", error_description: "Token has been expired or revoked." }),
-  });
-  await assert.rejects(
-    () => getGoogleAccessToken({ env, fetchImpl: revokedFetch, supabase: mockSupabase }),
-    /expired or revoked/i
-  );
-  const loadedAfterRevoke = await loadStoredGoogleCredential({ supabase: mockSupabase, env });
-  assert.equal(loadedAfterRevoke.status, "revoked");
-  const statusAfterRevoke = await getGoogleConnectionStatusAsync({ env, supabase: mockSupabase, globalSettings });
-  assert.equal(statusAfterRevoke.connected, false);
-  assert.equal(statusAfterRevoke.credentialState, "revoked");
-
-  // 6. Disconnect removes stored credential
-  const discRes = await disconnectGoogleCredential({ supabase: mockSupabase });
-  assert.equal(discRes.ok, true);
-  assert.equal(storedRow, null);
+  const seoPageSrc = fs.readFileSync(path.join(landingRoot, "src/app/superadmin/seo/page.js"), "utf8");
+  assert.equal(/\/api\/superadmin\/seo\/(gsc|ga4|google)/.test(seoPageSrc), false);
+  assert.equal(/id:\s*"(gsc|ga4)"/.test(seoPageSrc), false);
+  assert.match(seoPageSrc, /id:\s*"aeo",\s*label:\s*"AEO Intelligence"/);
+  assert.match(seoPageSrc, /id:\s*"crawler",\s*label:\s*"Technical Crawler"/);
+  assert.match(seoPageSrc, /id:\s*"settings",\s*label:\s*"SEO Settings"/);
+  assert.match(seoPageSrc, /https:\/\/sorafertility\.com/);
 });

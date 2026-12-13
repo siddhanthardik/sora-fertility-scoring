@@ -57,8 +57,8 @@ const nextConfig = {
     return [
       {
         source: "/:path*",
-        has: [{ type: "host", value: "sorafertility.com" }],
-        destination: "https://www.sorafertility.com/:path*",
+        has: [{ type: "host", value: "www.sorafertility.com" }],
+        destination: "https://sorafertility.com/:path*",
         permanent: true,
       },
     ];

@@ -10,7 +10,7 @@ export async function generateMetadata() {
   return {
     ...base,
     alternates: {
-      canonical: base.alternates?.canonical || "https://www.sorafertility.com/ivf-clinics",
+      canonical: base.alternates?.canonical || "https://sorafertility.com/ivf-clinics",
     },
     robots: base.robots || { index: true, follow: true },
   };

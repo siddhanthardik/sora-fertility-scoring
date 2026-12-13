@@ -1,9 +1,9 @@
-export const CANONICAL_ORIGIN = "https://www.sorafertility.com";
+export const CANONICAL_ORIGIN = "https://sorafertility.com";
 
 /**
  * Normalizes a page URL for social sharing:
  * - Prefers an explicit canonicalUrl when provided.
- * - Normalizes apex host `sorafertility.com` -> `www.sorafertility.com` over HTTPS.
+ * - Normalizes `www.sorafertility.com` -> `sorafertility.com` over HTTPS.
  * - Strips tracking/fragment noise (e.g., fbclid, utm_*, hash) so crawlers hit one canonical cache key.
  */
 export function resolveCanonicalShareUrl(rawUrl, canonicalUrl = "") {

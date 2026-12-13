@@ -56,7 +56,7 @@ export async function generateMetadata({ params }) {
   const title = meta.seo_title || `${product.title} | SORA Digital Store`;
   const description = meta.seo_description || product.short_description;
   const routePath = `/products/${product.slug}`;
-  const canonicalUrl = `https://www.sorafertility.com${routePath}`;
+  const canonicalUrl = `https://sorafertility.com${routePath}`;
   const coverUrl = resolveProductCover(product);
 
   return buildMetadata(routePath, title, description, {
@@ -105,7 +105,7 @@ export default async function ProductDetailPage({ params }) {
       priceCurrency: product.currency || "INR",
       price: (product.price_paise / 100).toFixed(2),
       availability: "https://schema.org/InStock",
-      url: `https://www.sorafertility.com/products/${product.slug}`,
+      url: `https://sorafertility.com/products/${product.slug}`,
     },
   };
 

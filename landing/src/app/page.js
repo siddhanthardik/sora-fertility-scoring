@@ -7,7 +7,7 @@ export const revalidate = 0;
 const HOME_TITLE = "SORA Fertility | Your Reproductive-Health Companion";
 const HOME_DESCRIPTION =
   "Understand your reproductive health, explore free fertility planning tools, and keep your personal fertility journey organised in one place.";
-const HOME_CANONICAL = "https://www.sorafertility.com";
+const HOME_CANONICAL = "https://sorafertility.com";
 
 export async function generateMetadata() {
   const base = await buildMetadata("/", HOME_TITLE, HOME_DESCRIPTION);
@@ -75,7 +75,7 @@ export default async function Home() {
         "@type": "Organization",
         name: "SORA Fertility",
         url: HOME_CANONICAL,
-        logo: "https://www.sorafertility.com/sora-logo.png",
+        logo: "https://sorafertility.com/sora-logo.png",
       },
     ]);
 

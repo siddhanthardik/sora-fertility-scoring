@@ -12,36 +12,36 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const landingRoot = path.resolve(__dirname, "..");
 
-test("resolveCanonicalShareUrl normalizes non-www apex host and strips tracking params", () => {
+test("resolveCanonicalShareUrl normalizes www host to non-www and strips tracking params", () => {
   assert.equal(
-    resolveCanonicalShareUrl("https://sorafertility.com/blog/fertile-window?fbclid=IwAR123&utm_source=fb#top"),
-    "https://www.sorafertility.com/blog/fertile-window"
+    resolveCanonicalShareUrl("https://www.sorafertility.com/blog/fertile-window?fbclid=IwAR123&utm_source=fb#top"),
+    "https://sorafertility.com/blog/fertile-window"
   );
   assert.equal(
     resolveCanonicalShareUrl(
-      "https://sorafertility.com/blog/fertile-window?utm_medium=social",
-      "https://www.sorafertility.com/blog/fertile-window"
+      "https://www.sorafertility.com/blog/fertile-window?utm_medium=social",
+      "https://sorafertility.com/blog/fertile-window"
     ),
-    "https://www.sorafertility.com/blog/fertile-window"
+    "https://sorafertility.com/blog/fertile-window"
   );
-  assert.equal(resolveCanonicalShareUrl("https://www.sorafertility.com/"), "https://www.sorafertility.com");
+  assert.equal(resolveCanonicalShareUrl("https://www.sorafertility.com/"), "https://sorafertility.com");
   assert.equal(resolveCanonicalShareUrl(""), "");
 });
 
 test("buildSocialShareLinks produces modern encoded Facebook, X, LinkedIn share-offsite, and WhatsApp URLs", () => {
   const links = buildSocialShareLinks({
-    url: "https://sorafertility.com/blog/fertile-window?fbclid=abc",
+    url: "https://www.sorafertility.com/blog/fertile-window?fbclid=abc",
     title: "Understanding Your Fertile Window",
   });
 
-  assert.equal(links.shareUrl, "https://www.sorafertility.com/blog/fertile-window");
+  assert.equal(links.shareUrl, "https://sorafertility.com/blog/fertile-window");
   assert.equal(
     links.facebook,
-    "https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fwww.sorafertility.com%2Fblog%2Ffertile-window"
+    "https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fsorafertility.com%2Fblog%2Ffertile-window"
   );
   assert.equal(
     links.linkedin,
-    "https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.sorafertility.com%2Fblog%2Ffertile-window"
+    "https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fsorafertility.com%2Fblog%2Ffertile-window"
   );
   assert.match(links.twitter, /^https:\/\/twitter\.com\/intent\/tweet\?url=/);
   assert.match(links.whatsapp, /^https:\/\/wa\.me\/\?text=/);
@@ -52,10 +52,10 @@ test("blog/[slug]/page.js exports ISR revalidate, full OpenGraph + Twitter metad
   assert.match(src, /export const revalidate = 300;/);
   assert.match(src, /buildMetadata\(/);
   assert.match(src, /twitter:\s*\{[\s\S]*summary_large_image[\s\S]*ogTitle/);
-  assert.match(src, /canonicalUrl=\{`https:\/\/www\.sorafertility\.com\/blog\/\$\{blog\.slug\}`\}/);
+  assert.match(src, /canonicalUrl=\{`https:\/\/sorafertility\.com\/blog\/\$\{blog\.slug\}`\}/);
 });
 
-test("root layout defines default OG and Twitter images via global SEO settings, and next.config.mjs redirects apex to www", () => {
+test("root layout defines default OG and Twitter images via global SEO settings, and next.config.mjs redirects www to non-www", () => {
   const layoutSrc = fs.readFileSync(path.join(landingRoot, "src/app/layout.js"), "utf8");
   assert.match(layoutSrc, /defaultOgImage\s*=\s*globalSeo\.default_og_image\s*\|\|\s*"\/sora-logo\.png"/);
   assert.match(layoutSrc, /openGraph:\s*\{[\s\S]*images:\s*\[[\s\S]*url:\s*defaultOgImage/);
@@ -63,7 +63,7 @@ test("root layout defines default OG and Twitter images via global SEO settings,
 
   const nextConfigSrc = fs.readFileSync(path.join(landingRoot, "next.config.mjs"), "utf8");
   assert.match(nextConfigSrc, /async redirects\(\)/);
-  assert.match(nextConfigSrc, /value:\s*"sorafertility\.com"/);
-  assert.match(nextConfigSrc, /destination:\s*"https:\/\/www\.sorafertility\.com\/:path\*"/);
+  assert.match(nextConfigSrc, /value:\s*"www\.sorafertility\.com"/);
+  assert.match(nextConfigSrc, /destination:\s*"https:\/\/sorafertility\.com\/:path\*"/);
   assert.match(nextConfigSrc, /permanent:\s*true/);
 });

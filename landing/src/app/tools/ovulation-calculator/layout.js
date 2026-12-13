@@ -3,12 +3,12 @@ import { buildMetadata } from "@/lib/seo";
 const TITLE = "Ovulation Calculator – Estimate Your Fertile Window | SORA";
 const DESCRIPTION =
   "Estimate your ovulation date and fertile window with SORA's free ovulation calculator. Understand your cycle, fertile days and the limits of calendar predictions.";
-const CANONICAL_URL = "https://www.sorafertility.com/tools/ovulation-calculator";
+const CANONICAL_URL = "https://sorafertility.com/tools/ovulation-calculator";
 
 export async function generateMetadata() {
   return buildMetadata("/tools/ovulation-calculator", TITLE, DESCRIPTION, {
     defaultCanonical: CANONICAL_URL,
-    defaultOgImage: "https://www.sorafertility.com/ovulation-hero.jpg",
+    defaultOgImage: "https://sorafertility.com/ovulation-hero.jpg",
   });
 }
 
@@ -22,7 +22,7 @@ const JSON_LD = JSON.stringify([
     isPartOf: {
       "@type": "WebSite",
       name: "SORA Fertility",
-      url: "https://www.sorafertility.com",
+      url: "https://sorafertility.com",
     },
   },
   {
@@ -33,13 +33,13 @@ const JSON_LD = JSON.stringify([
         "@type": "ListItem",
         position: 1,
         name: "Home",
-        item: "https://www.sorafertility.com",
+        item: "https://sorafertility.com",
       },
       {
         "@type": "ListItem",
         position: 2,
         name: "Fertility Tools",
-        item: "https://www.sorafertility.com/tools",
+        item: "https://sorafertility.com/tools",
       },
       {
         "@type": "ListItem",

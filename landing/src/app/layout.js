@@ -4,14 +4,14 @@ import { getGlobalSeoSettings } from "@/lib/seo-command/global-settings";
 
 export async function generateMetadata() {
   const globalSeo = await getGlobalSeoSettings();
-  const canonicalDomain = globalSeo.canonical_domain || "https://www.sorafertility.com";
+  const canonicalDomain = globalSeo.canonical_domain || "https://sorafertility.com";
   const defaultOgImage = globalSeo.default_og_image || "/sora-logo.png";
 
   let metadataBase;
   try {
     metadataBase = new URL(canonicalDomain);
   } catch {
-    metadataBase = new URL("https://www.sorafertility.com");
+    metadataBase = new URL("https://sorafertility.com");
   }
 
   return {

@@ -9,8 +9,6 @@ import {
   normalizeKeywordValue,
   upsertKeywordRecord,
 } from "../../../../../lib/seo-command/keywords";
-import { getSearchConsoleDashboardData } from "../../../../../lib/seo-command/gsc-client";
-import { getGoogleConnectionStatus } from "../../../../../lib/seo-command/google-auth";
 import { getSeoSupabaseClient, logSeoAction } from "../../../../../lib/seo-command/logger";
 
 export async function GET(request) {
@@ -42,14 +40,11 @@ export async function GET(request) {
     trends = await fetchGoogleTrendsRss({ geo: "IN" });
   }
 
-  const gscStatus = getGoogleConnectionStatus();
-
   return NextResponse.json({
     success: true,
     savedKeywords,
     autocomplete,
     trends,
-    gscConnected: gscStatus.gscConfigured,
     disclaimer: "Search intent and topic clusters are rule-based inferences. Paid search volume, CPC, and keyword difficulty are not used or fabricated.",
   });
 }
@@ -64,47 +59,6 @@ export async function POST(request) {
   }
 
   const body = await request.json().catch(() => ({}));
-
-  // Optional: import actual queries from GSC when connected
-  if (body.action === "sync_gsc") {
-    const gsc = await getSearchConsoleDashboardData({ days: 28 });
-    if (!gsc.connected) {
-      return NextResponse.json({ success: false, status: "disconnected", message: gsc.reason }, { status: 400 });
-    }
-    const rows = (gsc.data?.queries || []).slice(0, 30).map((q) => {
-      const intent = classifySearchIntent(q.query);
-      const { topicCluster, targetUrl } = inferTopicClusterAndTarget(q.query);
-      return {
-        keyword: q.query,
-        source: "gsc",
-        search_intent: intent,
-        topic_cluster: topicCluster,
-        target_url: targetUrl,
-        gsc_clicks: q.clicks,
-        gsc_impressions: q.impressions,
-        gsc_ctr: Number((q.ctr || 0).toFixed(4)),
-        gsc_position: Number((q.position || 0).toFixed(2)),
-        priority: inferPriority({ impressions: q.impressions, ctr: q.ctr, position: q.position, intent }),
-      };
-    });
-
-    let importedCount = 0;
-    for (const row of rows) {
-      const { error } = await upsertKeywordRecord(supabase, row);
-      if (error) {
-        return NextResponse.json({ success: false, message: error.message }, { status: 500 });
-      }
-      importedCount += 1;
-    }
-
-    await logSeoAction({
-      actionType: "sync_gsc_keywords",
-      module: "keywords",
-      details: { importedCount },
-    });
-
-    return NextResponse.json({ success: true, importedCount });
-  }
 
   const keyword = normalizeKeywordValue(body.keyword);
   if (!keyword) {

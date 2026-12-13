@@ -166,9 +166,13 @@ export function resolveMetadataFromRecords({
   const normalizedRoute = normalizePageRoute(pageRoute || "/");
   const canonicalOrigin = String(
     globalSettings?.canonical_domain || DEFAULT_GLOBAL_SEO_SETTINGS.canonical_domain
-  ).replace(/\/+$/, "");
+  )
+    .replace(/\/+$/, "")
+    .replace(/^https?:\/\/www\.sorafertility\.com$/i, "https://sorafertility.com");
   const computedCanonical =
-    defaultCanonical ||
+    (defaultCanonical
+      ? String(defaultCanonical).replace(/^https?:\/\/www\.sorafertility\.com(?=\/|$)/i, "https://sorafertility.com")
+      : "") ||
     (normalizedRoute === "/" ? canonicalOrigin : `${canonicalOrigin}${normalizedRoute}`);
 
   const title = pageRecord?.meta_title || defaultTitle;

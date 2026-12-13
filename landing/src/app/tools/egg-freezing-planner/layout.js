@@ -3,12 +3,12 @@ import { buildMetadata } from "@/lib/seo";
 const TITLE = "Egg Freezing Planner – Understand Your Options | SORA";
 const DESCRIPTION =
   "Explore the factors involved in planning egg freezing, understand the process and use SORA's free egg freezing planner to organise your next steps.";
-const CANONICAL_URL = "https://www.sorafertility.com/tools/egg-freezing-planner";
+const CANONICAL_URL = "https://sorafertility.com/tools/egg-freezing-planner";
 
 export async function generateMetadata() {
   return buildMetadata("/tools/egg-freezing-planner", TITLE, DESCRIPTION, {
     defaultCanonical: CANONICAL_URL,
-    defaultOgImage: "https://www.sorafertility.com/egg-freezing-hero.jpg",
+    defaultOgImage: "https://sorafertility.com/egg-freezing-hero.jpg",
   });
 }
 
@@ -22,7 +22,7 @@ const JSON_LD = JSON.stringify([
     isPartOf: {
       "@type": "WebSite",
       name: "SORA Fertility",
-      url: "https://www.sorafertility.com",
+      url: "https://sorafertility.com",
     },
   },
   {
@@ -33,13 +33,13 @@ const JSON_LD = JSON.stringify([
         "@type": "ListItem",
         position: 1,
         name: "Home",
-        item: "https://www.sorafertility.com",
+        item: "https://sorafertility.com",
       },
       {
         "@type": "ListItem",
         position: 2,
         name: "Fertility Tools",
-        item: "https://www.sorafertility.com/tools",
+        item: "https://sorafertility.com/tools",
       },
       {
         "@type": "ListItem",

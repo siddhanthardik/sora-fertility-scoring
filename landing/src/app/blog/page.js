@@ -8,7 +8,13 @@ import AdsterraAd from "../components/AdsterraAd";
 import styles from "./page.module.css";
 import { buildMetadata, getStructuredData } from "@/lib/seo";
 
-export async function generateMetadata() {
+export async function generateMetadata({ searchParams }) {
+  const params = (await searchParams) || {};
+  const selectedCategory =
+    typeof params.category === "string" && params.category && params.category !== "All"
+      ? params.category
+      : null;
+
   const base = await buildMetadata(
     "/blog",
     "SORA Learning Hub | Reproductive-Health Education",
@@ -17,9 +23,11 @@ export async function generateMetadata() {
   return {
     ...base,
     alternates: {
-      canonical: base.alternates?.canonical || "https://www.sorafertility.com/blog",
+      canonical: base.alternates?.canonical || "https://sorafertility.com/blog",
     },
-    robots: base.robots || { index: true, follow: true },
+    robots: selectedCategory
+      ? { index: false, follow: true }
+      : base.robots || { index: true, follow: true },
   };
 }
 

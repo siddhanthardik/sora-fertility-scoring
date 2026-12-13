@@ -3,12 +3,12 @@ import { buildMetadata } from "@/lib/seo";
 const TITLE = "BMI Fertility Calculator – Understand BMI & Reproductive Health | SORA";
 const DESCRIPTION =
   "Calculate your Body Mass Index (BMI) in metric or imperial units and understand how BMI relates to ovulation, fertility, and pregnancy planning—along with its limitations.";
-const CANONICAL_URL = "https://www.sorafertility.com/tools/bmi-calculator";
+const CANONICAL_URL = "https://sorafertility.com/tools/bmi-calculator";
 
 export async function generateMetadata() {
   return buildMetadata("/tools/bmi-calculator", TITLE, DESCRIPTION, {
     defaultCanonical: CANONICAL_URL,
-    defaultOgImage: "https://www.sorafertility.com/bmi-hero.jpg",
+    defaultOgImage: "https://sorafertility.com/bmi-hero.jpg",
   });
 }
 
@@ -22,7 +22,7 @@ const JSON_LD = JSON.stringify([
     isPartOf: {
       "@type": "WebSite",
       name: "SORA Fertility",
-      url: "https://www.sorafertility.com",
+      url: "https://sorafertility.com",
     },
   },
   {
@@ -33,13 +33,13 @@ const JSON_LD = JSON.stringify([
         "@type": "ListItem",
         position: 1,
         name: "Home",
-        item: "https://www.sorafertility.com",
+        item: "https://sorafertility.com",
       },
       {
         "@type": "ListItem",
         position: 2,
         name: "Fertility Tools",
-        item: "https://www.sorafertility.com/tools",
+        item: "https://sorafertility.com/tools",
       },
       {
         "@type": "ListItem",

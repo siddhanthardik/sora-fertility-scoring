@@ -22,14 +22,19 @@ export async function generateMetadata({ params }) {
       const supabase = createClient(supabaseUrl, supabaseKey);
       
       const resolvedParams = await params;
-      const { data: blog } = await supabase.from("blog_posts").select("*").eq("slug", resolvedParams.slug).single();
+      const { data: blog } = await supabase
+        .from("blog_posts")
+        .select("*")
+        .eq("slug", resolvedParams.slug)
+        .eq("published", true)
+        .single();
 
       if (blog) {
         const routePath = `/blog/${blog.slug}`;
-        const canonicalUrl = `https://www.sorafertility.com${routePath}`;
+        const canonicalUrl = `https://sorafertility.com${routePath}`;
         const ogTitle = blog.meta_title || blog.title;
         const ogDescription = blog.meta_description || blog.excerpt || `Read ${blog.title} on the SORA Fertility Blog.`;
-        const shareImage = blog.cover_image || "https://www.sorafertility.com/sora-logo.png";
+        const shareImage = blog.cover_image || "https://sorafertility.com/sora-logo.png";
 
         const base = await buildMetadata(
           routePath,
@@ -188,7 +193,7 @@ export default async function BlogPost({ params }) {
       "name": "SORA Fertility",
       "logo": {
         "@type": "ImageObject",
-        "url": "https://www.sorafertility.com/sora-logo.png"
+        "url": "https://sorafertility.com/sora-logo.png"
       }
     }
   };
@@ -235,7 +240,7 @@ export default async function BlogPost({ params }) {
                 
                 <SocialShare
                   title={blog.title}
-                  canonicalUrl={`https://www.sorafertility.com/blog/${blog.slug}`}
+                  canonicalUrl={`https://sorafertility.com/blog/${blog.slug}`}
                 />
               </header>
 

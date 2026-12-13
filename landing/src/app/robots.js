@@ -37,7 +37,7 @@ export default function robots() {
         disallow: ["/api/", "/widget/", "/_next/"],
       },
     ],
-    sitemap: "https://www.sorafertility.com/sitemap.xml",
-    host: "https://www.sorafertility.com",
+    sitemap: "https://sorafertility.com/sitemap.xml",
+    host: "https://sorafertility.com",
   };
 }

@@ -48,7 +48,7 @@ export async function POST(request) {
   const results = [];
   for (let i = 0; i < routes.length; i++) {
     const route = routes[i];
-    const targetUrl = `https://www.sorafertility.com${route}`;
+    const targetUrl = `https://sorafertility.com${route}`;
     if (i > 0) {
       await new Promise((r) => setTimeout(r, 250));
     }
@@ -87,7 +87,7 @@ export async function POST(request) {
   if (supabase) {
     await supabase.from("seo_audit_history").insert({
       audit_type: "aeo",
-      target_domain: "https://www.sorafertility.com",
+      target_domain: "https://sorafertility.com",
       status: "completed",
       pages_crawled: results.length,
       aeo_summary: aeoSummary,

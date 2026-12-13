@@ -6,7 +6,7 @@ export const revalidate = 0;
 const DEFAULT_TITLE = "Free Online Fertility Assessment for Women | SORA";
 const DEFAULT_DESCRIPTION =
   "Explore your reproductive health with SORA's free fertility assessment. Understand relevant fertility factors and prepare for an informed conversation with a specialist.";
-const CANONICAL_URL = "https://www.sorafertility.com/fertility-assessment";
+const CANONICAL_URL = "https://sorafertility.com/fertility-assessment";
 
 export async function generateMetadata() {
   const base = await buildMetadata(
@@ -32,7 +32,7 @@ export async function generateMetadata() {
           ? base.openGraph.images
           : [
               {
-                url: "https://www.sorafertility.com/hero-fertility.jpg",
+                url: "https://sorafertility.com/hero-fertility.jpg",
                 alt: "Woman reflecting calmly in natural morning light",
               },
             ],
@@ -50,7 +50,7 @@ const DEFAULT_JSON_LD = JSON.stringify([
     isPartOf: {
       "@type": "WebSite",
       name: "SORA Fertility",
-      url: "https://www.sorafertility.com",
+      url: "https://sorafertility.com",
     },
   },
   {
@@ -61,13 +61,13 @@ const DEFAULT_JSON_LD = JSON.stringify([
         "@type": "ListItem",
         position: 1,
         name: "Home",
-        item: "https://www.sorafertility.com",
+        item: "https://sorafertility.com",
       },
       {
         "@type": "ListItem",
         position: 2,
         name: "Fertility Tools",
-        item: "https://www.sorafertility.com/tools",
+        item: "https://sorafertility.com/tools",
       },
       {
         "@type": "ListItem",

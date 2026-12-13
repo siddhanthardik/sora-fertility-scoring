@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-export const CANONICAL_SITEMAP_ORIGIN = "https://www.sorafertility.com";
+export const CANONICAL_SITEMAP_ORIGIN = "https://sorafertility.com";
 
 const STATIC_PUBLIC_ROUTES = [
   "",
@@ -115,35 +115,41 @@ export function buildSitemapEntries({
 }
 
 export default async function sitemap() {
-  let posts = [];
-  let products = [];
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseKey =
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-  try {
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const supabaseKey =
-      process.env.SUPABASE_SERVICE_ROLE_KEY ||
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-    if (supabaseUrl && supabaseKey) {
-      const supabase = createClient(supabaseUrl, supabaseKey);
-
-      const [postsRes, productsRes] = await Promise.all([
-        supabase
-          .from("blog_posts")
-          .select("slug, published, updated_at, created_at")
-          .eq("published", true),
-        supabase
-          .from("consumer_products")
-          .select("slug, status, updated_at, created_at, metadata")
-          .eq("status", "published"),
-      ]);
-
-      if (Array.isArray(postsRes?.data)) posts = postsRes.data;
-      if (Array.isArray(productsRes?.data)) products = productsRes.data;
-    }
-  } catch (error) {
-    console.error("Error generating sitemap for dynamic routes:", error);
+  if (!supabaseUrl || !supabaseKey) {
+    const msg = "Sitemap error: Supabase credentials are missing; refusing to serve an incomplete sitemap.";
+    console.error(msg);
+    throw new Error(msg);
   }
+
+  const supabase = createClient(supabaseUrl, supabaseKey);
+
+  const [postsRes, productsRes] = await Promise.all([
+    supabase
+      .from("blog_posts")
+      .select("slug, published, updated_at, created_at")
+      .eq("published", true),
+    supabase
+      .from("consumer_products")
+      .select("slug, status, updated_at, created_at, metadata")
+      .eq("status", "published"),
+  ]);
+
+  if (postsRes?.error) {
+    console.error("Sitemap error querying blog_posts:", postsRes.error);
+    throw new Error(`Sitemap blog_posts query failed: ${postsRes.error.message}`);
+  }
+  if (productsRes?.error) {
+    console.error("Sitemap error querying consumer_products:", productsRes.error);
+    throw new Error(`Sitemap consumer_products query failed: ${productsRes.error.message}`);
+  }
+
+  const posts = Array.isArray(postsRes?.data) ? postsRes.data : [];
+  const products = Array.isArray(productsRes?.data) ? productsRes.data : [];
 
   return buildSitemapEntries({ posts, products, baseUrl: CANONICAL_SITEMAP_ORIGIN });
 }

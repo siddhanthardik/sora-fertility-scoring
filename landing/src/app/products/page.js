@@ -16,13 +16,13 @@ export async function generateMetadata() {
   return {
     ...base,
     alternates: {
-      canonical: base.alternates?.canonical || "https://www.sorafertility.com/products",
+      canonical: base.alternates?.canonical || "https://sorafertility.com/products",
     },
     openGraph: {
       title: "SORA Digital Store — Fertility Guides, Workbooks & Programmes",
       description:
         "Evidence-aligned digital guides, workbooks, and educational programmes for fertility awareness, PCOS, IVF preparation, and family planning.",
-      url: "https://www.sorafertility.com/products",
+      url: "https://sorafertility.com/products",
       type: "website",
     },
     robots: base.robots || { index: true, follow: true },

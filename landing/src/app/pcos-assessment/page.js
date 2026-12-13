@@ -6,7 +6,7 @@ export const revalidate = 0;
 const DEFAULT_TITLE = "PCOS Symptoms & Risk Assessment – Free Online Tool | SORA";
 const DEFAULT_DESCRIPTION =
   "Explore common PCOS symptoms with SORA's free risk assessment. Understand menstrual, hormonal and reproductive health signs and when to seek medical advice.";
-const CANONICAL_URL = "https://www.sorafertility.com/pcos-assessment";
+const CANONICAL_URL = "https://sorafertility.com/pcos-assessment";
 
 export async function generateMetadata() {
   const base = await buildMetadata(
@@ -32,7 +32,7 @@ export async function generateMetadata() {
           ? base.openGraph.images
           : [
               {
-                url: "https://www.sorafertility.com/hero-pcos.png",
+                url: "https://sorafertility.com/hero-pcos.png",
                 alt: "Woman in natural light reflecting on menstrual and hormonal health",
               },
             ],
@@ -50,7 +50,7 @@ const DEFAULT_JSON_LD = JSON.stringify([
     isPartOf: {
       "@type": "WebSite",
       name: "SORA Fertility",
-      url: "https://www.sorafertility.com",
+      url: "https://sorafertility.com",
     },
   },
   {
@@ -61,13 +61,13 @@ const DEFAULT_JSON_LD = JSON.stringify([
         "@type": "ListItem",
         position: 1,
         name: "Home",
-        item: "https://www.sorafertility.com",
+        item: "https://sorafertility.com",
       },
       {
         "@type": "ListItem",
         position: 2,
         name: "Fertility Tools",
-        item: "https://www.sorafertility.com/tools",
+        item: "https://sorafertility.com/tools",
       },
       {
         "@type": "ListItem",

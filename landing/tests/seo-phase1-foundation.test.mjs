@@ -43,9 +43,9 @@ test("sitemap: dynamic export, includes published blogs/products, excludes draft
   });
 
   const urls = entries.map((e) => e.url);
-  assert.equal(urls.includes("https://www.sorafertility.com/blog/fertile-window-guide"), true);
-  assert.equal(urls.includes("https://www.sorafertility.com/products/practical-pcos-reversal-handbook"), true);
-  assert.equal(urls.includes("https://www.sorafertility.com/membership/plans"), true);
+  assert.equal(urls.includes("https://sorafertility.com/blog/fertile-window-guide"), true);
+  assert.equal(urls.includes("https://sorafertility.com/products/practical-pcos-reversal-handbook"), true);
+  assert.equal(urls.includes("https://sorafertility.com/membership/plans"), true);
   assert.equal(urls.some((u) => u.includes("draft-post") || u.includes("draft-ebook") || u.includes("unavailable-guide")), false);
   assert.equal(urls.some((u) => u.includes("superadmin") || u.includes("bad slug")), false);
   assert.equal(new Set(urls).size, urls.length, "Sitemap must not contain duplicate URLs");

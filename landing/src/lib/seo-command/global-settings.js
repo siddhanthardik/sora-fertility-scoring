@@ -1,8 +1,26 @@
 import { getSeoSupabaseClient } from "./logger.js";
 
+export const CANONICAL_PUBLIC_ORIGIN = "https://sorafertility.com";
+
+export function normalizeSoraCanonicalDomain(domain) {
+  const raw = String(domain || "").trim().replace(/\/+$/, "");
+  if (!raw) return CANONICAL_PUBLIC_ORIGIN;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.hostname.toLowerCase() === "www.sorafertility.com") {
+      parsed.hostname = "sorafertility.com";
+      parsed.protocol = "https:";
+      return parsed.toString().replace(/\/+$/, "");
+    }
+    return raw;
+  } catch {
+    return raw;
+  }
+}
+
 export const DEFAULT_GLOBAL_SEO_SETTINGS = {
   id: "default",
-  canonical_domain: "https://www.sorafertility.com",
+  canonical_domain: CANONICAL_PUBLIC_ORIGIN,
   default_title_template: "%s | SORA Fertility",
   default_meta_description:
     "Understand your reproductive health, explore free fertility planning tools, and keep your personal fertility journey organised in one place.",
@@ -14,14 +32,14 @@ export const DEFAULT_GLOBAL_SEO_SETTINGS = {
     "@context": "https://schema.org",
     "@type": "Organization",
     name: "SORA Fertility",
-    url: "https://www.sorafertility.com",
-    logo: "https://www.sorafertility.com/sora-logo.png",
+    url: CANONICAL_PUBLIC_ORIGIN,
+    logo: `${CANONICAL_PUBLIC_ORIGIN}/sora-logo.png`,
   },
   website_schema: {
     "@context": "https://schema.org",
     "@type": "WebSite",
     name: "SORA Fertility",
-    url: "https://www.sorafertility.com",
+    url: CANONICAL_PUBLIC_ORIGIN,
   },
   default_structured_data: null,
   gsc_site_url: "",
@@ -188,7 +206,9 @@ export async function getGlobalSeoSettings({ supabase = null } = {}) {
     return {
       ...DEFAULT_GLOBAL_SEO_SETTINGS,
       ...data,
-      canonical_domain: data.canonical_domain || DEFAULT_GLOBAL_SEO_SETTINGS.canonical_domain,
+      canonical_domain: normalizeSoraCanonicalDomain(
+        data.canonical_domain || DEFAULT_GLOBAL_SEO_SETTINGS.canonical_domain
+      ),
       default_title_template: data.default_title_template || DEFAULT_GLOBAL_SEO_SETTINGS.default_title_template,
       default_meta_description:
         data.default_meta_description || DEFAULT_GLOBAL_SEO_SETTINGS.default_meta_description,

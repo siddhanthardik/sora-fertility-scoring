@@ -41,7 +41,7 @@ export async function POST(request) {
 
   try {
     const crawl = await runTechnicalCrawl({
-      baseUrl: "https://www.sorafertility.com",
+      baseUrl: "https://sorafertility.com",
       maxPages,
       delayMs: 350,
       checkImages,

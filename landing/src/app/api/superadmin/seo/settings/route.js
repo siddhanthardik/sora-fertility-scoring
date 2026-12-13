@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { authorizeSuperadminRequest } from "../../../../lib/superadminAuth";
-import { getGoogleConnectionStatusAsync } from "../../../../../lib/seo-command/google-auth";
 import {
   getGlobalSeoSettings,
   saveGlobalSeoSettings,
@@ -15,8 +14,7 @@ export async function GET(request) {
 
   const supabase = getSeoSupabaseClient();
   const globalSettings = await getGlobalSeoSettings({ supabase });
-  const [googleStatus, sitemapEntries, robotsConfig] = await Promise.all([
-    getGoogleConnectionStatusAsync({ supabase, globalSettings }),
+  const [sitemapEntries, robotsConfig] = await Promise.all([
     sitemap().catch(() => []),
     Promise.resolve(robots()),
   ]);
@@ -36,7 +34,7 @@ export async function GET(request) {
     competitorCount = compRes.count || 0;
   }
 
-  const canonicalHostname = globalSettings.canonical_domain || "https://www.sorafertility.com";
+  const canonicalHostname = globalSettings.canonical_domain || "https://sorafertility.com";
 
   return NextResponse.json({
     success: true,
@@ -52,7 +50,6 @@ export async function GET(request) {
       sitemap: robotsConfig?.sitemap || `${canonicalHostname}/sitemap.xml`,
       host: robotsConfig?.host || canonicalHostname,
     },
-    googleStatus,
     crawlerLimits: {
       maxPagesPerCrawl: 100,
       hardCap: 150,
@@ -88,20 +85,12 @@ export async function POST(request) {
       canonical_domain: result.settings.canonical_domain,
       sitemap_enabled: result.settings.sitemap_enabled,
       robots_allow_indexing: result.settings.robots_allow_indexing,
-      hasGscSite: Boolean(result.settings.gsc_site_url),
-      hasGa4Property: Boolean(result.settings.ga4_property_id),
     },
-  });
-
-  const googleStatus = await getGoogleConnectionStatusAsync({
-    supabase,
-    globalSettings: result.settings,
   });
 
   return NextResponse.json({
     success: true,
     message: "Global SEO settings saved.",
     globalSettings: result.settings,
-    googleStatus,
   });
 }

@@ -4,32 +4,19 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Activity,
-  BarChart3,
   Bug,
   FileCheck2,
   Globe,
   KeyRound,
   LayoutDashboard,
-  Search,
   Settings,
   Sparkles,
 } from "lucide-react";
 import { SuperadminShell } from "@/components/superadmin";
-import {
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import styles from "./seo.module.css";
 
 const TABS = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
-  { id: "gsc", label: "Search Console", icon: Search },
-  { id: "ga4", label: "Google Analytics 4", icon: BarChart3 },
   { id: "crawler", label: "Technical Crawler", icon: Bug },
   { id: "keywords", label: "Keyword Intelligence", icon: KeyRound },
   { id: "competitors", label: "Competitors", icon: Globe },
@@ -42,18 +29,12 @@ const TABS = [
 export default function SuperadminSeoCommandCentre() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState("overview");
-  const [days, setDays] = useState("28");
-  const [customStart, setCustomStart] = useState("");
-  const [customEnd, setCustomEnd] = useState("");
-  const [selectedSite, setSelectedSite] = useState("");
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [actionMsg, setActionMsg] = useState("");
 
   const [overview, setOverview] = useState(null);
-  const [gscData, setGscData] = useState(null);
-  const [ga4Data, setGa4Data] = useState(null);
   const [audits, setAudits] = useState([]);
   const [keywordsState, setKeywordsState] = useState({ savedKeywords: [], autocomplete: null, trends: null });
   const [competitors, setCompetitors] = useState([]);
@@ -65,26 +46,16 @@ export default function SuperadminSeoCommandCentre() {
   const [eligibleRoutes, setEligibleRoutes] = useState([]);
   const [editingPageMeta, setEditingPageMeta] = useState(null);
 
-  // Respect ?tab= and ?oauth= redirect query parameters (e.g., after Google OAuth callback)
+  // Respect ?tab= query parameter for direct tab navigation
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
     let cancelled = false;
     const params = new URLSearchParams(window.location.search);
     const tabParam = params.get("tab");
-    const oauthParam = params.get("oauth");
     queueMicrotask(() => {
       if (cancelled) return;
       if (tabParam && TABS.some((t) => t.id === tabParam)) {
         setActiveTab(tabParam);
-      }
-      if (oauthParam === "connected") {
-        setActionMsg("Google account connected and encrypted refresh token saved.");
-      } else if (oauthParam === "denied") {
-        setError("Google OAuth authorization was denied.");
-      } else if (oauthParam === "no_refresh_token") {
-        setError("Google did not return a refresh token. Revoke prior app access in Google Account settings and reconnect.");
-      } else if (oauthParam === "storage_error" || oauthParam === "storage_unavailable") {
-        setError("Google authorized, but server credential storage is unavailable. Verify phase11_seo_settings_and_google_oauth.sql is applied.");
       }
     });
     return () => {
@@ -103,17 +74,9 @@ export default function SuperadminSeoCommandCentre() {
   const [planBrief, setPlanBrief] = useState("");
   const [planRefs, setPlanRefs] = useState("ASRM, ESHRE");
 
-  const buildDateQuery = useCallback(() => {
-    if (days === "custom" && customStart && customEnd) {
-      return `startDate=${encodeURIComponent(customStart)}&endDate=${encodeURIComponent(customEnd)}`;
-    }
-    return `days=${encodeURIComponent(days === "custom" ? "28" : days)}`;
-  }, [days, customStart, customEnd]);
-
   const fetchTabPayload = useCallback(async () => {
-    const dq = buildDateQuery();
     if (activeTab === "overview") {
-      const res = await fetch(`/api/superadmin/seo/overview?${dq}`);
+      const res = await fetch("/api/superadmin/seo/overview");
       if (res.status === 401) {
         router.push("/superadmin/login");
         return null;
@@ -121,19 +84,6 @@ export default function SuperadminSeoCommandCentre() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.message || "Failed to load SEO overview.");
       return { tab: "overview", json };
-    }
-    if (activeTab === "gsc") {
-      const siteParam = selectedSite ? `&siteUrl=${encodeURIComponent(selectedSite)}` : "";
-      const res = await fetch(`/api/superadmin/seo/gsc?${dq}${siteParam}`);
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.message || "Failed to load Search Console.");
-      return { tab: "gsc", json };
-    }
-    if (activeTab === "ga4") {
-      const res = await fetch(`/api/superadmin/seo/ga4?${dq}`);
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.message || "Failed to load GA4.");
-      return { tab: "ga4", json };
     }
     if (activeTab === "crawler") {
       const res = await fetch("/api/superadmin/seo/crawler");
@@ -178,14 +128,12 @@ export default function SuperadminSeoCommandCentre() {
       return { tab: "pagemeta", json };
     }
     return null;
-  }, [activeTab, buildDateQuery, selectedSite, router]);
+  }, [activeTab, router]);
 
   const applyTabResult = useCallback((result) => {
     if (!result) return;
     const { tab, json } = result;
     if (tab === "overview") setOverview(json);
-    else if (tab === "gsc") setGscData(json);
-    else if (tab === "ga4") setGa4Data(json);
     else if (tab === "crawler") setAudits(json.audits || []);
     else if (tab === "keywords") setKeywordsState({ savedKeywords: json.savedKeywords || [], autocomplete: null, trends: null });
     else if (tab === "competitors") setCompetitors(json.competitors || []);
@@ -210,8 +158,6 @@ export default function SuperadminSeoCommandCentre() {
           website_schema: json.globalSettings.website_schema
             ? JSON.stringify(json.globalSettings.website_schema, null, 2)
             : "",
-          gsc_site_url: json.globalSettings.gsc_site_url || "",
-          ga4_property_id: json.globalSettings.ga4_property_id || "",
         });
       }
     }
@@ -471,47 +417,15 @@ export default function SuperadminSeoCommandCentre() {
     }
   }
 
-  async function disconnectGoogle() {
-    setBusy(true);
-    setError("");
-    setActionMsg("");
-    try {
-      const res = await fetch("/api/superadmin/seo/google/disconnect", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.message || "Failed to disconnect Google account.");
-      setActionMsg(json.message || "Google OAuth disconnected.");
-      await loadTabData();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to disconnect Google account.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   const latestAuditSummary = audits[0]?.issues_summary || overview?.latestAudit?.issues_summary || null;
 
   return (
     <SuperadminShell
       title="SEO Command Centre"
-      subtitle="Native SORA organic intelligence · ₹0 third-party SEO subscriptions · Canonical: www.sorafertility.com"
+      subtitle="Native SORA organic intelligence · ₹0 third-party SEO subscriptions · Canonical: sorafertility.com"
       actions={
-        (activeTab === "overview" || activeTab === "gsc" || activeTab === "ga4") ? (
+        activeTab === "overview" ? (
           <div className={styles.controls}>
-            <select className={styles.select} value={days} onChange={(e) => setDays(e.target.value)}>
-              <option value="7">Last 7 days</option>
-              <option value="28">Last 28 days</option>
-              <option value="90">Last 90 days</option>
-              <option value="custom">Custom range</option>
-            </select>
-            {days === "custom" && (
-              <>
-                <input type="date" className={styles.input} value={customStart} onChange={(e) => setCustomStart(e.target.value)} />
-                <input type="date" className={styles.input} value={customEnd} onChange={(e) => setCustomEnd(e.target.value)} />
-              </>
-            )}
             <button type="button" className={styles.btnSecondary} onClick={loadTabData}>
               Refresh
             </button>
@@ -560,67 +474,46 @@ export default function SuperadminSeoCommandCentre() {
 
         {!loading && activeTab === "overview" && overview && (
           <>
-            {!overview.gsc?.connected && (
-              <div className={styles.notice}>
-                <strong>Google Search Console disconnected:</strong> {overview.gsc?.reason} Unavailable metrics are shown as{" "}
-                <code>Unavailable</code> rather than 0.
-              </div>
-            )}
-
             <div className={styles.grid4}>
               <div className={styles.card}>
-                <p className={styles.metricLabel}>Google Organic Clicks</p>
-                <p className={styles.metricValue}>
-                  {overview.gsc?.connected ? overview.gsc.data.summary.clicks : "Unavailable"}
+                <p className={styles.metricLabel}>Canonical Domain</p>
+                <p className={styles.metricValue} style={{ fontSize: "1.05rem" }}>
+                  {overview.canonicalDomain || "https://sorafertility.com"}
                 </p>
                 <p className={styles.metricMeta}>
-                  {overview.gsc?.connected ? `GSC (${overview.gsc.range?.days}d)` : "Connect Search Console"}
-                </p>
-              </div>
-              <div className={styles.card}>
-                <p className={styles.metricLabel}>Google Impressions</p>
-                <p className={styles.metricValue}>
-                  {overview.gsc?.connected ? overview.gsc.data.summary.impressions : "Unavailable"}
-                </p>
-                <p className={styles.metricMeta}>
-                  {overview.gsc?.connected ? `Avg Pos: ${overview.gsc.data.summary.position.toFixed(1)}` : "Connect Search Console"}
-                </p>
-              </div>
-              <div className={styles.card}>
-                <p className={styles.metricLabel}>GA4 Organic Sessions</p>
-                <p className={styles.metricValue}>
-                  {overview.ga4?.connected ? overview.ga4.data.summary.sessions : "Unavailable"}
-                </p>
-                <p className={styles.metricMeta}>
-                  {overview.ga4?.connected ? "Google Analytics 4" : "Connect GA4 Data API"}
+                  Sitemap: {overview.sitemapEnabled ? "Enabled" : "Disabled"} · Robots:{" "}
+                  {overview.robotsAllowIndexing ? "Indexable" : "Noindex"}
                 </p>
               </div>
               <div className={styles.card}>
                 <p className={styles.metricLabel}>Public Indexable Pages</p>
                 <p className={styles.metricValue}>{overview.publicIndexablePages}</p>
                 <p className={styles.metricMeta}>
-                  Sitemap routes: {overview.sitemapRouteCount} · Saved keywords: {overview.keywordCount}
+                  Dynamic sitemap routes: {overview.sitemapRouteCount}
+                </p>
+              </div>
+              <div className={styles.card}>
+                <p className={styles.metricLabel}>Technical Readiness</p>
+                <p className={styles.metricValue}>
+                  {overview.latestAudit?.issues_summary?.technicalScore ?? "Not run"}
+                </p>
+                <p className={styles.metricMeta}>
+                  {overview.latestAudit
+                    ? `${overview.latestAudit.pages_crawled} pages crawled (heuristic)`
+                    : "Run Technical Crawler"}
+                </p>
+              </div>
+              <div className={styles.card}>
+                <p className={styles.metricLabel}>AEO &amp; Content Workspace</p>
+                <p className={styles.metricValue}>
+                  {overview.latestAeoAudit?.aeo_summary?.averageScore ?? "Not run"}
+                </p>
+                <p className={styles.metricMeta}>
+                  Keywords: {overview.keywordCount} · Plans: {overview.contentPlansCount} · Competitors:{" "}
+                  {overview.competitorCount ?? 0}
                 </p>
               </div>
             </div>
-
-            {overview.gsc?.connected && overview.gsc.data?.daily?.length > 0 && (
-              <div className={styles.card}>
-                <h3 className={styles.cardTitle}>Search Console Trend ({overview.gsc.range?.startDate} → {overview.gsc.range?.endDate})</h3>
-                <div style={{ width: "100%", height: 260 }}>
-                  <ResponsiveContainer>
-                    <LineChart data={overview.gsc.data.daily}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#eee6de" />
-                      <XAxis dataKey="date" tick={{ fontSize: 11 }} />
-                      <YAxis tick={{ fontSize: 11 }} />
-                      <Tooltip />
-                      <Line type="monotone" dataKey="clicks" stroke="#b85d6f" strokeWidth={2} dot={false} />
-                      <Line type="monotone" dataKey="impressions" stroke="#5e7c6b" strokeWidth={2} dot={false} />
-                    </LineChart>
-                  </ResponsiveContainer>
-                </div>
-              </div>
-            )}
 
             <div className={styles.grid2}>
               <div className={styles.card}>
@@ -669,100 +562,6 @@ export default function SuperadminSeoCommandCentre() {
               </div>
             </div>
           </>
-        )}
-
-        {!loading && activeTab === "gsc" && gscData && (
-          <div className={styles.card}>
-            <h3 className={styles.cardTitle}>Google Search Console</h3>
-            {!gscData.performance?.connected ? (
-              <div className={styles.notice}>
-                <strong>Disconnected:</strong> {gscData.performance?.reason}
-                <div style={{ marginTop: 8 }}>
-                  Required server-side env vars: <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code>,{" "}
-                  <code>GOOGLE_OAUTH_REFRESH_TOKEN</code> (or <code>GOOGLE_SERVICE_ACCOUNT_JSON</code>).
-                </div>
-              </div>
-            ) : (
-              <>
-                <div className={styles.formRow}>
-                  <select
-                    className={styles.select}
-                    value={selectedSite || gscData.sites?.selectedProperty || ""}
-                    onChange={(e) => setSelectedSite(e.target.value)}
-                  >
-                    {(gscData.sites?.sites || []).map((s) => (
-                      <option key={s.siteUrl} value={s.siteUrl}>
-                        {s.siteUrl} ({s.permissionLevel})
-                      </option>
-                    ))}
-                  </select>
-                  <span className={styles.badge}>
-                    Reporting: {gscData.performance.range.startDate} to {gscData.performance.range.endDate}
-                  </span>
-                </div>
-                <div className={styles.tableWrap}>
-                  <table className={styles.table}>
-                    <thead>
-                      <tr>
-                        <th>Query</th>
-                        <th>Clicks</th>
-                        <th>Impressions</th>
-                        <th>CTR</th>
-                        <th>Avg Position</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(gscData.performance.data?.queries || []).slice(0, 20).map((q) => (
-                        <tr key={q.query}>
-                          <td>{q.query}</td>
-                          <td>{q.clicks}</td>
-                          <td>{q.impressions}</td>
-                          <td>{(q.ctr * 100).toFixed(2)}%</td>
-                          <td>{q.position.toFixed(1)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            )}
-          </div>
-        )}
-
-        {!loading && activeTab === "ga4" && ga4Data && (
-          <div className={styles.card}>
-            <h3 className={styles.cardTitle}>Google Analytics 4 (Non-PHI Organic Reporting)</h3>
-            {!ga4Data.ga4?.connected ? (
-              <div className={styles.notice}>
-                <strong>Disconnected:</strong> {ga4Data.ga4?.reason}
-              </div>
-            ) : (
-              <div className={styles.tableWrap}>
-                <table className={styles.table}>
-                  <thead>
-                    <tr>
-                      <th>Landing Page</th>
-                      <th>Organic Sessions</th>
-                      <th>Users</th>
-                      <th>Engagement Rate</th>
-                      <th>Key Events</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(ga4Data.ga4.data?.landingPages || []).map((row) => (
-                      <tr key={row.landingPage}>
-                        <td>{row.landingPage}</td>
-                        <td>{row.sessions}</td>
-                        <td>{row.totalUsers}</td>
-                        <td>{(row.engagementRate * 100).toFixed(1)}%</td>
-                        <td>{row.keyEvents}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
         )}
 
         {!loading && activeTab === "crawler" && (
@@ -855,7 +654,7 @@ export default function SuperadminSeoCommandCentre() {
           <div className={styles.card}>
             <h3 className={styles.cardTitle}>Keyword Intelligence (Free Native Workspace)</h3>
             <p className={styles.subHeading} style={{ marginBottom: 14 }}>
-              Combines GSC queries, public Google Autocomplete (India), Google Trends RSS, and manual entries. Paid search volume/KD is never fabricated.
+              Combines public Google Autocomplete (India), Google Trends RSS, and manual keyword entries. Paid search volume/KD is never fabricated.
             </p>
             <form onSubmit={discoverAutocomplete} className={styles.formRow}>
               <input
@@ -1129,7 +928,7 @@ export default function SuperadminSeoCommandCentre() {
                 </datalist>
                 <input className={styles.input} required placeholder="SEO Meta Title (required)" value={editingPageMeta.meta_title || ""} onChange={(e) => setEditingPageMeta({ ...editingPageMeta, meta_title: e.target.value })} />
                 <textarea className={styles.input} required rows={2} placeholder="Meta Description (required)" value={editingPageMeta.meta_description || ""} onChange={(e) => setEditingPageMeta({ ...editingPageMeta, meta_description: e.target.value })} />
-                <input className={styles.input} placeholder="Canonical URL (https://www.sorafertility.com/...)" value={editingPageMeta.canonical_url || ""} onChange={(e) => setEditingPageMeta({ ...editingPageMeta, canonical_url: e.target.value })} />
+                <input className={styles.input} placeholder="Canonical URL (https://sorafertility.com/...)" value={editingPageMeta.canonical_url || ""} onChange={(e) => setEditingPageMeta({ ...editingPageMeta, canonical_url: e.target.value })} />
                 <div className={styles.formRow}>
                   <input className={styles.input} placeholder="OG Title (optional)" value={editingPageMeta.og_title || ""} onChange={(e) => setEditingPageMeta({ ...editingPageMeta, og_title: e.target.value })} />
                   <input className={styles.input} placeholder="OG Image URL or /path (optional)" value={editingPageMeta.og_image || ""} onChange={(e) => setEditingPageMeta({ ...editingPageMeta, og_image: e.target.value })} />
@@ -1184,29 +983,43 @@ export default function SuperadminSeoCommandCentre() {
 
         {!loading && activeTab === "settings" && settingsData && (
           <div className={styles.card}>
-            <h3 className={styles.cardTitle}>Global SEO Settings &amp; Integrations</h3>
+            <h3 className={styles.cardTitle}>Global SEO Settings</h3>
             <p className={styles.metricMeta} style={{ marginBottom: 14 }}>
-              Website-wide defaults and Search Console / GA4 connections. Per-route overrides are managed separately in Page Meta Settings.
+              Website-wide canonical domain, default metadata, sitemap/robots controls, and structured data. Per-route overrides are managed in Page Meta Settings.
             </p>
             {settingsForm && (
-              <form onSubmit={saveGlobalSettings} style={{ display: "grid", gap: 12, marginBottom: 20 }}>
+              <form onSubmit={saveGlobalSettings} style={{ display: "grid", gap: 14, marginBottom: 22 }}>
                 <div className={styles.formRow}>
-                  <input className={styles.input} required placeholder="Primary Canonical Domain (https://www.sorafertility.com)" value={settingsForm.canonical_domain} onChange={(e) => setSettingsForm({ ...settingsForm, canonical_domain: e.target.value })} />
-                  <input className={styles.input} required placeholder="Default Title Template (%s | SORA Fertility)" value={settingsForm.default_title_template} onChange={(e) => setSettingsForm({ ...settingsForm, default_title_template: e.target.value })} />
+                  <label style={{ display: "grid", gap: 4, flex: 1, fontSize: "0.82rem", fontWeight: 600 }}>
+                    Primary Canonical Domain
+                    <input className={styles.input} required placeholder="https://sorafertility.com" value={settingsForm.canonical_domain} onChange={(e) => setSettingsForm({ ...settingsForm, canonical_domain: e.target.value })} />
+                  </label>
+                  <label style={{ display: "grid", gap: 4, flex: 1, fontSize: "0.82rem", fontWeight: 600 }}>
+                    Default SEO Title Template
+                    <input className={styles.input} required placeholder="%s | SORA Fertility" value={settingsForm.default_title_template} onChange={(e) => setSettingsForm({ ...settingsForm, default_title_template: e.target.value })} />
+                  </label>
                 </div>
-                <textarea className={styles.input} required rows={2} placeholder="Default Meta Description" value={settingsForm.default_meta_description} onChange={(e) => setSettingsForm({ ...settingsForm, default_meta_description: e.target.value })} />
-                <div className={styles.formRow}>
-                  <input className={styles.input} required placeholder="Default OG Image (/sora-logo.png or https://...)" value={settingsForm.default_og_image} onChange={(e) => setSettingsForm({ ...settingsForm, default_og_image: e.target.value })} />
-                  <input className={styles.input} placeholder="Search Console Property (https://www.sorafertility.com/ or sc-domain:...)" value={settingsForm.gsc_site_url} onChange={(e) => setSettingsForm({ ...settingsForm, gsc_site_url: e.target.value })} />
-                  <input className={styles.input} placeholder="GA4 Property ID (numeric, e.g. 123456789)" value={settingsForm.ga4_property_id} onChange={(e) => setSettingsForm({ ...settingsForm, ga4_property_id: e.target.value })} />
-                </div>
-                <div style={{ display: "flex", gap: 18 }}>
+                <label style={{ display: "grid", gap: 4, fontSize: "0.82rem", fontWeight: 600 }}>
+                  Default Meta Description
+                  <textarea className={styles.input} required rows={2} placeholder="Default Meta Description" value={settingsForm.default_meta_description} onChange={(e) => setSettingsForm({ ...settingsForm, default_meta_description: e.target.value })} />
+                </label>
+                <label style={{ display: "grid", gap: 4, fontSize: "0.82rem", fontWeight: 600 }}>
+                  Default Open Graph Image
+                  <input className={styles.input} required placeholder="/sora-logo.png or https://sorafertility.com/sora-logo.png" value={settingsForm.default_og_image} onChange={(e) => setSettingsForm({ ...settingsForm, default_og_image: e.target.value })} />
+                </label>
+                <div style={{ display: "flex", gap: 18, flexWrap: "wrap" }}>
                   <label><input type="checkbox" checked={Boolean(settingsForm.sitemap_enabled)} onChange={(e) => setSettingsForm({ ...settingsForm, sitemap_enabled: e.target.checked })} /> Sitemap Enabled</label>
                   <label><input type="checkbox" checked={Boolean(settingsForm.robots_allow_indexing)} onChange={(e) => setSettingsForm({ ...settingsForm, robots_allow_indexing: e.target.checked })} /> Allow Public Indexing (Robots)</label>
                 </div>
                 <div className={styles.formRow}>
-                  <textarea className={styles.input} rows={3} placeholder="Organization JSON-LD Schema" value={settingsForm.organization_schema} onChange={(e) => setSettingsForm({ ...settingsForm, organization_schema: e.target.value })} />
-                  <textarea className={styles.input} rows={3} placeholder="Website JSON-LD Schema" value={settingsForm.website_schema} onChange={(e) => setSettingsForm({ ...settingsForm, website_schema: e.target.value })} />
+                  <label style={{ display: "grid", gap: 4, flex: 1, fontSize: "0.82rem", fontWeight: 600 }}>
+                    Organization Structured Data (JSON-LD)
+                    <textarea className={styles.input} rows={4} placeholder="Organization JSON-LD Schema" value={settingsForm.organization_schema} onChange={(e) => setSettingsForm({ ...settingsForm, organization_schema: e.target.value })} />
+                  </label>
+                  <label style={{ display: "grid", gap: 4, flex: 1, fontSize: "0.82rem", fontWeight: 600 }}>
+                    Website Structured Data (JSON-LD)
+                    <textarea className={styles.input} rows={4} placeholder="Website JSON-LD Schema" value={settingsForm.website_schema} onChange={(e) => setSettingsForm({ ...settingsForm, website_schema: e.target.value })} />
+                  </label>
                 </div>
                 <div>
                   <button type="submit" disabled={busy} className={styles.btnPrimary}>Save Global SEO Settings</button>
@@ -1220,39 +1033,11 @@ export default function SuperadminSeoCommandCentre() {
                   <tr><th>Canonical Hostname</th><td>{settingsData.canonicalHostname}</td></tr>
                   <tr><th>Sitemap Status</th><td>{settingsData.sitemapStatus?.active ? `Active (${settingsData.sitemapStatus.urlCount} URLs)` : "Inactive"}</td></tr>
                   <tr><th>Robots.txt Status</th><td>{settingsData.robotsStatus?.active ? `Active (${settingsData.robotsStatus.host})` : "Inactive"}</td></tr>
-                  <tr>
-                    <th>Google Search Console</th>
-                    <td>
-                      {settingsData.googleStatus?.gscConfigured
-                        ? `Connected (${settingsData.googleStatus.authMode}) — Property: ${settingsData.googleStatus.gscExpectedProperty}`
-                        : `Status: ${settingsData.googleStatus?.credentialState || "disconnected"}${settingsData.googleStatus?.credentialLastError ? ` (${settingsData.googleStatus.credentialLastError})` : ""}${settingsData.googleStatus?.missingEnvVars?.length ? ` · Missing: ${settingsData.googleStatus.missingEnvVars.join(", ")}` : ""}`}
-                    </td>
-                  </tr>
-                  <tr>
-                    <th>Google Analytics 4</th>
-                    <td>
-                      {settingsData.googleStatus?.ga4Configured
-                        ? `Connected (${settingsData.googleStatus.authMode}) — Property: ${settingsData.googleStatus.ga4PropertyId}`
-                        : "Disconnected — Connect Google OAuth/Service Account + configure GA4 Property ID"}
-                    </td>
-                  </tr>
                   <tr><th>Crawler Limits</th><td>Max {settingsData.crawlerLimits?.maxPagesPerCrawl} pages/crawl · {settingsData.crawlerLimits?.minDelayMs}ms delay · Scheduled crawls disabled</td></tr>
                   <tr><th>Competitor Domains</th><td>{settingsData.competitorCount}</td></tr>
                   <tr><th>Last Audit</th><td>{settingsData.lastAudit ? new Date(settingsData.lastAudit.created_at).toLocaleString() : "None yet"}</td></tr>
                 </tbody>
               </table>
-            </div>
-            <div style={{ marginTop: 14, display: "flex", gap: 10, flexWrap: "wrap" }}>
-              {settingsData.googleStatus?.oauthConfigured && (
-                <a href="/api/superadmin/seo/google/auth" className={styles.btnPrimary} style={{ textDecoration: "none", display: "inline-block" }}>
-                  {settingsData.googleStatus?.connected ? "Reconnect Google Account (OAuth 2.0)" : "Connect Google Account (OAuth 2.0)"}
-                </a>
-              )}
-              {settingsData.googleStatus?.storedInDatabase && (
-                <button type="button" disabled={busy} className={styles.btnSecondary} onClick={disconnectGoogle}>
-                  Disconnect Google Account
-                </button>
-              )}
             </div>
           </div>
         )}

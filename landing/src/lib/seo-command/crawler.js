@@ -342,7 +342,7 @@ export async function safeFetchWithRedirects(
         redirect: "manual",
         signal: controller.signal,
         headers: {
-          "User-Agent": "SORA-Native-SEO-Crawler/1.0 (+https://www.sorafertility.com)",
+          "User-Agent": "SORA-Native-SEO-Crawler/1.0 (+https://sorafertility.com)",
           Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         },
       };
@@ -641,7 +641,7 @@ function analyzePageHtml(url, html, status, redirectChain, xRobotsTag) {
  * Run a rate-limited native technical SEO crawl starting from sitemap.xml.
  */
 export async function runTechnicalCrawl({
-  baseUrl = "https://www.sorafertility.com",
+  baseUrl = "https://sorafertility.com",
   allowedHostnames = DEFAULT_ALLOWED_HOSTNAMES,
   maxPages = DEFAULT_CRAWL_MAX_PAGES,
   delayMs = 350,
