@@ -1,13 +1,19 @@
 import { createClient } from "@supabase/supabase-js";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ArrowRight, Activity, CalendarHeart, Scale, Baby, Snowflake } from "lucide-react";
+import { ArrowLeft, ArrowRight, Activity, CalendarHeart, Baby, Snowflake } from "lucide-react";
 import Navbar from "../../components/Navbar";
 import Footer from "../../components/Footer";
 import SubscribeForm from "../../components/SubscribeForm";
 import SocialShare from "../../components/SocialShare";
 import AdsterraAd from "../../components/AdsterraAd";
 import { buildMetadata } from "@/lib/seo";
+import {
+  buildBlogUrl,
+  estimateReadMinutes,
+  formatPublishDate,
+  getPublishedTopicCounts,
+} from "@/lib/blog";
 import styles from "../page.module.css";
 
 
@@ -80,34 +86,34 @@ export async function generateMetadata({ params }) {
 // Map related_tool to friendly titles and paths
 const TOOL_MAP = {
   "egg-freezing-planner": {
-    title: "Egg Freezing Planner™",
-    description: "Understand your future fertility options and timeline based on age and clinical factors.",
+    title: "Egg Freezing Planner",
+    description: "Explore age-based timeline and planning considerations.",
     href: "/tools/egg-freezing-planner",
-    icon: <Snowflake size={32} color="#4338ca" />
+    icon: <Snowflake size={24} color="#783447" />
   },
   "fertility-assessment": {
     title: "Fertility Assessment",
-    description: "Get a personalized risk assessment based on clinical guidelines.",
+    description: "Get a structured overview of cycle and reproductive factors.",
     href: "/fertility-assessment",
-    icon: <Activity size={32} color="#4338ca" />
+    icon: <Activity size={24} color="#783447" />
   },
   "pcos-assessment": {
     title: "PCOS Risk Assessment",
-    description: "Evaluate your symptoms against clinical criteria for PCOS.",
+    description: "Evaluate common symptoms against Rotterdam clinical criteria.",
     href: "/pcos-assessment",
-    icon: <Activity size={32} color="#4338ca" />
+    icon: <Activity size={24} color="#783447" />
   },
   "due-date-calculator": {
     title: "Due Date Calculator",
-    description: "Calculate your estimated due date for natural pregnancy, IUI, and IVF.",
+    description: "Calculate estimated delivery dates for natural, IUI and IVF cycles.",
     href: "/tools/due-date-calculator",
-    icon: <Baby size={32} color="#4338ca" />
+    icon: <Baby size={24} color="#783447" />
   },
   "ovulation-calculator": {
     title: "Ovulation Calculator",
-    description: "Estimate your fertile window to optimize your chances of conceiving.",
+    description: "Estimate your fertile window from cycle length and luteal phase.",
     href: "/tools/ovulation-calculator",
-    icon: <CalendarHeart size={32} color="#4338ca" />
+    icon: <CalendarHeart size={24} color="#783447" />
   }
 };
 
@@ -121,17 +127,23 @@ export default async function BlogPost({ params }) {
 
   let blog = null;
   let relatedPosts = [];
+  let topicData = { categories: [], categoryCounts: {} };
   let serverError = null;
 
   try {
     const resolvedParams = await params;
     const supabase = createClient(supabaseUrl, supabaseKey);
 
-    const { data, error } = await supabase
-      .from("blog_posts")
-      .select("*")
-      .eq("slug", resolvedParams.slug)
-      .single();
+    const [{ data, error }, loadedTopics] = await Promise.all([
+      supabase
+        .from("blog_posts")
+        .select("*")
+        .eq("slug", resolvedParams.slug)
+        .single(),
+      getPublishedTopicCounts(),
+    ]);
+
+    topicData = loadedTopics;
 
     if (error || !data) {
       notFound();
@@ -199,8 +211,13 @@ export default async function BlogPost({ params }) {
   };
 
   const relatedTool = blog.related_tool && TOOL_MAP[blog.related_tool] ? TOOL_MAP[blog.related_tool] : null;
-  const blogDate = new Date(blog.created_at);
-  const formattedDate = blogDate.toISOString().split('T')[0];
+  const sidebarTool = relatedTool || {
+    title: "Free Fertility Tools",
+    description: "Cycle, ovulation, due date and planning calculators.",
+    href: "/tools",
+  };
+  const formattedDate = formatPublishDate(blog.published_at || blog.created_at) || new Date(blog.created_at).toISOString().split('T')[0];
+  const readMinutes = estimateReadMinutes(blog.content);
 
   return (
     <div className={styles.container}>
@@ -212,30 +229,32 @@ export default async function BlogPost({ params }) {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
       
-      <main style={{ paddingBottom: '96px', background: 'var(--color-ivory, #faf7f2)' }}>
-        <div style={{ maxWidth: '1120px', margin: '0 auto', padding: '36px 20px 0' }}>
+      <main style={{ paddingBottom: '72px', background: 'var(--color-ivory, #faf7f2)' }}>
+        <div style={{ maxWidth: '1120px', margin: '0 auto', padding: '32px 20px 0' }}>
           <div className={styles.articleLayout}>
             {/* Main Content Column */}
             <div className={styles.articleMain}>
-              <div style={{ marginBottom: '20px' }}>
+              <div style={{ marginBottom: '18px' }}>
                 <Link href="/blog" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', color: '#5c5658', fontSize: '0.88rem', fontWeight: '600', textDecoration: 'none' }}>
-                  <ArrowLeft size={16} /> Back to Learning Hub
+                  <ArrowLeft size={16} /> Back to Articles &amp; Guides
                 </Link>
               </div>
 
-              <header style={{ width: '100%', marginBottom: '28px' }}>
+              <header style={{ width: '100%', marginBottom: '26px' }}>
                 {blog.category && (
-                  <span style={{ display: 'inline-block', color: '#b85d6f', fontSize: '0.75rem', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: '10px' }}>
+                  <span style={{ display: 'inline-block', color: '#783447', fontSize: '0.75rem', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: '10px' }}>
                     {blog.category}
                   </span>
                 )}
-                <h1 style={{ fontSize: 'clamp(1.85rem, 3.8vw, 2.65rem)', fontWeight: '500', color: '#242124', lineHeight: '1.15', marginBottom: '14px', fontFamily: 'var(--font-display)', letterSpacing: '-0.02em', width: '100%' }}>
+                <h1 style={{ fontSize: 'clamp(1.85rem, 3.8vw, 2.55rem)', fontWeight: '600', color: '#242124', lineHeight: '1.16', marginBottom: '14px', fontFamily: '"Playfair Display", Georgia, serif', letterSpacing: '-0.02em', width: '100%' }}>
                   {blog.title}
                 </h1>
-                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px', color: '#5c5658', fontSize: '0.9rem', marginBottom: '14px' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', color: '#5c5658', fontSize: '0.9rem', marginBottom: '14px' }}>
                   {blog.author_name && <span style={{ fontWeight: '600', color: '#242124' }}>By {blog.author_name}</span>}
-                  {blog.author_name && <span>•</span>}
+                  {blog.author_name && <span aria-hidden="true">&middot;</span>}
                   <span>{formattedDate}</span>
+                  {readMinutes && <span aria-hidden="true">&middot;</span>}
+                  {readMinutes && <span>{readMinutes} min read</span>}
                 </div>
                 
                 <SocialShare
@@ -289,8 +308,68 @@ export default async function BlogPost({ params }) {
             </div>
 
             {/* Sidebar Column */}
-            <aside className={styles.articleSidebar}>
-              <SubscribeForm source={`blog/${blog.slug}`} />
+            <aside className={styles.articleSidebar} aria-label="Article resources">
+              <div className={styles.sidebarCardMuted}>
+                <span className={styles.sidebarEyebrow}>Relevant Tool</span>
+                <h2 className={styles.sidebarHeading}>{sidebarTool.title}</h2>
+                <p className={styles.sidebarDesc}>{sidebarTool.description}</p>
+                <Link href={sidebarTool.href} className={styles.sidebarActionLink}>
+                  Open tool <ArrowRight size={15} aria-hidden="true" />
+                </Link>
+              </div>
+
+              {relatedPosts.length > 0 && (
+                <div className={styles.sidebarCard}>
+                  <h2 className={styles.sidebarHeading}>Related articles</h2>
+                  <ul className={styles.sidebarList}>
+                    {relatedPosts.map((post) => {
+                      const postDate = formatPublishDate(post.published_at || post.created_at);
+                      return (
+                        <li key={post.id} className={styles.sidebarListItem}>
+                          <Link href={`/blog/${post.slug}`} className={styles.sidebarArticleLink}>
+                            <span className={styles.sidebarArticleTitle}>{post.title}</span>
+                            {postDate && (
+                              <span className={styles.sidebarArticleMeta}>{postDate}</span>
+                            )}
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+
+              {topicData.categories.length > 0 && (
+                <div className={styles.sidebarCard}>
+                  <h2 className={styles.sidebarHeading}>Explore topics</h2>
+                  <div className={styles.sidebarTopics}>
+                    {topicData.categories.map((cat) => {
+                      const count = Number(topicData.categoryCounts[cat] ?? 0);
+                      const isEmpty = cat !== "All" && count === 0;
+                      return (
+                        <Link
+                          key={cat}
+                          href={buildBlogUrl({ category: cat })}
+                          className={`${styles.sidebarTopicChip} ${
+                            isEmpty ? styles.sidebarTopicChipEmpty : ""
+                          }`}
+                        >
+                          <span>{cat === "All" ? "All Articles" : cat}</span>
+                          <span>({count})</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <SubscribeForm
+                source={`blog/${blog.slug}`}
+                title="Stay informed"
+                description="Get occasional updates when we publish new articles and guides."
+                placeholder="Your email address"
+                buttonLabel="Subscribe"
+              />
               <AdsterraAd size="300x250" />
             </aside>
           </div>
